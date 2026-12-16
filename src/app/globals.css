@@ -1,26 +1,118 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:is(.dark *));
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: oklch(0.985 0.003 85);
+  --foreground: oklch(0.145 0.008 275);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0.008 275);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0.008 275);
+  --primary: oklch(0.205 0.014 275);
+  --primary-foreground: oklch(0.985 0.002 90);
+  --secondary: oklch(0.955 0.005 85);
+  --secondary-foreground: oklch(0.205 0.014 275);
+  --muted: oklch(0.95 0.005 85);
+  --muted-foreground: oklch(0.48 0.012 275);
+  --accent: oklch(0.945 0.012 75);
+  --accent-foreground: oklch(0.205 0.014 275);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.895 0.006 85);
+  --input: oklch(0.895 0.006 85);
+  --ring: oklch(0.62 0.12 58);
+  --radius: 0.625rem;
+}
+
+.dark {
+  --background: oklch(0.125 0.008 275);
+  --foreground: oklch(0.96 0.005 85);
+  --card: oklch(0.165 0.009 275);
+  --card-foreground: oklch(0.96 0.005 85);
+  --popover: oklch(0.165 0.009 275);
+  --popover-foreground: oklch(0.96 0.005 85);
+  --primary: oklch(0.93 0.012 80);
+  --primary-foreground: oklch(0.145 0.008 275);
+  --secondary: oklch(0.22 0.01 275);
+  --secondary-foreground: oklch(0.96 0.005 85);
+  --muted: oklch(0.215 0.01 275);
+  --muted-foreground: oklch(0.67 0.012 275);
+  --accent: oklch(0.245 0.014 275);
+  --accent-foreground: oklch(0.96 0.005 85);
+  --destructive: oklch(0.56 0.22 25);
+  --destructive-foreground: oklch(0.985 0 0);
+  --border: oklch(0.265 0.01 275);
+  --input: oklch(0.265 0.01 275);
+  --ring: oklch(0.7 0.12 62);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground selection:bg-amber-500/20 selection:text-foreground;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Transparency checkerboard for 4K PNG cutouts */
+.bg-checkerboard {
+  background-color: #f4f4f5;
+  background-image:
+    linear-gradient(45deg, #e4e4e7 25%, transparent 25%),
+    linear-gradient(-45deg, #e4e4e7 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #e4e4e7 75%),
+    linear-gradient(-45deg, transparent 75%, #e4e4e7 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+.dark .bg-checkerboard {
+  background-color: #16181d;
+  background-image:
+    linear-gradient(45deg, #22252d 25%, transparent 25%),
+    linear-gradient(-45deg, #22252d 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #22252d 75%),
+    linear-gradient(-45deg, transparent 75%, #22252d 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+/* Subtle studio canvas dot grid */
+.bg-studio-grid {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in oklab, var(--foreground) 7%, transparent) 1px,
+    transparent 0
+  );
+  background-size: 24px 24px;
 }

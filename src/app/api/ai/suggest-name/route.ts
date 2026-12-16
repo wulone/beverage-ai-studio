@@ -1,0 +1,100 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import type { SuggestNameResponse } from "@/types/studio";
+import {
+  GeminiApiError,
+  errorToApiResponse,
+  extractJson,
+  extractTextFromResponse,
+  fileToInlineData,
+  getGeminiClient,
+  getTextModel,
+  withRetry,
+} from "@/lib/ai/gemini-client";
+import { buildSuggestNamePrompt } from "@/lib/ai/prompts";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+const SuggestNameOutputSchema = z.object({
+  suggestions: z
+    .array(
+      z.object({
+        nameZhTW: z.string().min(1),
+        nameEn: z.string().min(1),
+        rationaleZhTW: z.string().min(1),
+        rationaleEn: z.string().min(1),
+      })
+    )
+    .min(1),
+  bilingualPrompt: z.object({
+    zhTW: z.string().min(1),
+    en: z.string().min(1),
+    reasoningZhTW: z.string().optional(),
+    reasoningEn: z.string().optional(),
+  }),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    const formData = await req.formData();
+    const imageEntry = formData.get("image");
+    const drinkName = String(formData.get("drinkName") ?? "").trim();
+    const ingredients = String(formData.get("ingredients") ?? "").trim();
+
+    const hasImage = imageEntry instanceof File && imageEntry.size > 0;
+    if (!hasImage && !drinkName && !ingredients) {
+      throw new GeminiApiError({
+        message:
+          "Please provide at least a beverage image, drink name, or ingredients to suggest names.",
+        status: 400,
+        retryable: false,
+        code: "EMPTY_INPUT",
+      });
+    }
+
+    const parts: Array<
+      { inlineData: { data: string; mimeType: string } } | { text: string }
+    > = [];
+
+    if (hasImage && imageEntry instanceof File) {
+      const { inlineData } = await fileToInlineData(imageEntry, "image");
+      parts.push({ inlineData });
+    }
+
+    const promptText = buildSuggestNamePrompt({
+      drinkName,
+      ingredients,
+      hasImage,
+    });
+    parts.push({ text: promptText });
+
+    const ai = getGeminiClient();
+    const model = getTextModel();
+
+    const response = await withRetry(
+      () =>
+        ai.models.generateContent({
+          model,
+          contents: [{ role: "user", parts }],
+          config: {
+            responseMimeType: "application/json",
+            temperature: 0.75,
+          },
+        }),
+      { operationName: "suggest-name" }
+    );
+
+    const rawText = extractTextFromResponse(response);
+    const parsed = SuggestNameOutputSchema.parse(extractJson<unknown>(rawText));
+
+    const payload: SuggestNameResponse = {
+      suggestions: parsed.suggestions.slice(0, 4),
+      bilingualPrompt: parsed.bilingualPrompt,
+    };
+
+    return NextResponse.json<SuggestNameResponse>(payload, { status: 200 });
+  } catch (err) {
+    return errorToApiResponse(err);
+  }
+}

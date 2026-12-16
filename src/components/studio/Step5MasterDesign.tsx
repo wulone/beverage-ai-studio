@@ -1,0 +1,877 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  CloudUpload,
+  Expand,
+  Film,
+  Grid2X2,
+  Layers,
+  Loader2,
+  Lock,
+  LockOpen,
+  MessageSquarePlus,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Wand2,
+} from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { base64ToBlob } from "@/lib/storage/workspace-db";
+import { cn } from "@/lib/utils";
+import type { StudioController } from "@/hooks/useStudioState";
+import type {
+  GenerateMasterMode,
+  GenerateMasterResponse,
+  MasterVariant,
+} from "@/types/studio";
+import { parseApiError } from "./deliverables";
+
+interface Step5MasterDesignProps {
+  studio: StudioController;
+}
+
+const PHOTOGRAPHY_DIRECTIVES = [
+  "Suzanne Clements",
+  "Joe Pellegrini",
+  "Trust",
+  "WENYAstudio",
+  "Backlit Rim Light",
+  "Macro Condensation",
+  "Natural Stone / Wood / Terrazzo",
+  "60% Safe Zone / 20% Bleed",
+];
+
+function SafeZoneGuidesOverlay() {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden select-none">
+      {/* Outer 20% Bleed Shading (4 strips) */}
+      <div className="absolute inset-x-0 top-0 h-[20%] bg-black/30" />
+      <div className="absolute inset-x-0 bottom-0 h-[20%] bg-black/30" />
+      <div className="absolute inset-y-[20%] left-0 w-[20%] bg-black/30" />
+      <div className="absolute inset-y-[20%] right-0 w-[20%] bg-black/30" />
+
+      {/* 16:9 Landscape Crop Guide (height = 56.25% => 21.875% top & bottom) */}
+      <div className="absolute inset-x-0 top-[21.875%] bottom-[21.875%] border-y border-dashed border-sky-400/90">
+        <span className="absolute top-1 left-1.5 rounded bg-sky-500/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white">
+          16:9 Crop
+        </span>
+      </div>
+
+      {/* 9:16 Portrait Crop Guide (width = 56.25% => 21.875% left & right) */}
+      <div className="absolute inset-y-0 right-[21.875%] left-[21.875%] border-x border-dashed border-violet-400/90">
+        <span className="absolute top-1 right-1.5 rounded bg-violet-500/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white">
+          9:16 Crop
+        </span>
+      </div>
+
+      {/* Central 60% Safe Zone Box */}
+      <div className="absolute inset-[20%] border-2 border-dashed border-emerald-400 shadow-[0_0_0_1px_rgba(0,0,0,0.45)]">
+        <span className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-emerald-600/95 px-2 py-0.5 font-mono text-[10px] font-semibold text-white shadow">
+          60% Safe Zone
+        </span>
+      </div>
+
+      {/* 20% Bleed Label */}
+      <span className="absolute right-2 bottom-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] text-white/90">
+        20% Bleed Margin
+      </span>
+    </div>
+  );
+}
+
+export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
+  const {
+    state,
+    activeItem,
+    selectedVariant,
+    blobUrls,
+    updateState,
+    storeBlob,
+    removeBlob,
+    getBlob,
+    setActiveStep,
+  } = studio;
+
+  const [generatingMode, setGeneratingMode] =
+    useState<GenerateMasterMode | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showGuides, setShowGuides] = useState(false);
+  const [showRevisionForm, setShowRevisionForm] = useState(false);
+  const [translatedRevisionEn, setTranslatedRevisionEn] = useState<
+    string | null
+  >(null);
+  const [lightboxVariant, setLightboxVariant] = useState<MasterVariant | null>(
+    null
+  );
+
+  const hasCutout = Boolean(
+    activeItem && activeItem.cutoutStatus === "done" && activeItem.cutoutBlobKey
+  );
+  const sourceBlobKey = hasCutout
+    ? activeItem?.cutoutBlobKey
+    : activeItem?.rawBlobKey;
+
+  const handleGenerate = async (mode: GenerateMasterMode) => {
+    if (!sourceBlobKey) {
+      setError(
+        "Please upload a beverage photo in Step 1 before generating 4K Master Variants."
+      );
+      return;
+    }
+
+    if (mode === "revise" && (!selectedVariant || !state.revisionInput.trim())) {
+      setError(
+        "Please select one of the 3 variants and enter your revision instructions."
+      );
+      return;
+    }
+
+    setGeneratingMode(mode);
+    setError(null);
+
+    try {
+      const cutoutBlob = await getBlob(sourceBlobKey);
+      if (!cutoutBlob) {
+        throw new Error(
+          "Beverage cutout blob was not found in IndexedDB. Please re-run Step 1."
+        );
+      }
+
+      const formData = new FormData();
+      formData.append(
+        "cutoutImage",
+        new File([cutoutBlob], "cutout.png", {
+          type: cutoutBlob.type || "image/png",
+        })
+      );
+      formData.append(
+        "drinkName",
+        state.drinkName.trim() || "Signature Craft Beverage"
+      );
+      formData.append("ingredients", state.ingredients.trim());
+      formData.append(
+        "atmosphereEn",
+        state.atmospherePrompt?.en?.trim() ||
+          "Editorial sunlit commercial beverage studio photography on natural stone tabletop with crisp backlit glow and refreshing condensation."
+      );
+      formData.append(
+        "includeCopy",
+        state.includeMarketingCopy ? "true" : "false"
+      );
+      formData.append(
+        "copyEn",
+        state.includeMarketingCopy ? state.copyPrompt?.en?.trim() || "" : ""
+      );
+      formData.append("mode", mode);
+
+      if (mode === "revise" && selectedVariant) {
+        const baseBlob = await getBlob(selectedVariant.imageBlobKey);
+        if (baseBlob) {
+          formData.append(
+            "baseVariantImage",
+            new File([baseBlob], "base_variant.png", {
+              type: baseBlob.type || "image/png",
+            })
+          );
+        }
+        formData.append("revisionInstruction", state.revisionInput.trim());
+      }
+
+      const res = await fetch("/api/ai/generate-master", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      const data = (await res.json()) as GenerateMasterResponse;
+      if (!data.variants || data.variants.length === 0) {
+        throw new Error("The AI engine returned no master graphic variants.");
+      }
+
+      const oldVariantKeys = state.variants.map((v) => v.imageBlobKey);
+      const batchTs = Date.now().toString(36);
+      const createdVariants: MasterVariant[] = [];
+
+      for (const v of data.variants) {
+        const id = `v${v.variantIndex}_${batchTs}`;
+        const imageBlobKey = `variant:${id}`;
+        const blob = base64ToBlob(v.imageBase64, v.mimeType || "image/png");
+        await storeBlob(imageBlobKey, blob);
+
+        createdVariants.push({
+          id,
+          variantIndex: v.variantIndex,
+          styleLabel: v.styleLabel,
+          styleLabelZhTW: v.styleLabelZhTW,
+          imageBlobKey,
+          promptEn: v.promptEn,
+          revisionNote:
+            mode === "revise"
+              ? data.translatedRevisionEn || state.revisionInput.trim()
+              : undefined,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      if (data.translatedRevisionEn) {
+        setTranslatedRevisionEn(data.translatedRevisionEn);
+      }
+
+      updateState({
+        variants: createdVariants,
+        selectedVariantId: createdVariants[0]?.id ?? null,
+        masterLocked: false,
+      });
+
+      // Clean up replaced variant blobs from IndexedDB
+      for (const oldKey of oldVariantKeys) {
+        void removeBlob(oldKey);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to generate 4K Master Variants."
+      );
+    } finally {
+      setGeneratingMode(null);
+    }
+  };
+
+  const handleLockMaster = () => {
+    if (!selectedVariant) return;
+    setShowRevisionForm(false);
+    updateState({ masterLocked: true });
+  };
+
+  const handleUnlockMaster = () => {
+    updateState({ masterLocked: false });
+  };
+
+  const isGenerating = generatingMode !== null;
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="font-mono text-xs">
+              STEP 05
+            </Badge>
+            <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
+              4K 3840×3840 · 60% Safe Zone Composition
+            </Badge>
+          </div>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            4K Master Variants (3× Gallery) &amp; Revision Loop
+          </h2>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Generate 3 distinct 4K 1:1 commercial visual variants with strict
+            60% Safe Zone framing and 20% extendable bleed margins so all 11
+            downstream formats smart-crop cleanly without clipping logos or
+            text.
+          </p>
+        </div>
+
+        <Button
+          size="lg"
+          disabled={isGenerating || !sourceBlobKey}
+          onClick={() => void handleGenerate("initial")}
+          className="gap-2 bg-amber-600 text-white hover:bg-amber-700"
+        >
+          {generatingMode === "initial" ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              Generating 3× 4K Variants…
+            </>
+          ) : (
+            <>
+              <Sparkles className="size-4" />
+              Generate 3 Master Variants (4K 3840×3840)
+            </>
+          )}
+        </Button>
+      </div>
+
+      {/* Warning if Step 1 Cutout not yet run */}
+      {!hasCutout && (
+        <Alert className="border-amber-500/40 bg-amber-500/10">
+          <AlertCircle className="size-4 text-amber-600 dark:text-amber-400" />
+          <AlertTitle>
+            {activeItem
+              ? "4K Cutout Recommended Before Generating"
+              : "No Beverage Uploaded Yet"}
+          </AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {activeItem
+                ? "Your active beverage photo does not have a 4K transparent cutout yet. You can still generate from the raw photo, or run Step 1 background removal first for cleanest results."
+                : "Upload a beverage photo and run 4K background removal in Step 1 first."}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setActiveStep(1)}
+            >
+              Go to Step 1
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="size-4" />
+          <AlertTitle>Master Generation Failed</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void handleGenerate("initial")}
+              className="gap-1.5"
+            >
+              <RefreshCw className="size-3.5" />
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Active English Prompt Summary & Embedded Photography Directives */}
+      <Card className="border-border/80 bg-card/90 shadow-xs">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <ShieldCheck className="size-4 text-emerald-500" />
+              Active English Prompt Payload &amp; Auto-Embedded Photography
+              Directives
+            </CardTitle>
+            <Badge className="border border-amber-500/40 bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
+              English Only → Nano Banana
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-lg border border-border/70 bg-muted/35 p-3">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Atmosphere Direction (EN)
+              </p>
+              <p className="line-clamp-3 font-mono text-xs leading-relaxed text-foreground/90">
+                {state.atmospherePrompt?.en?.trim() ||
+                  "(Default commercial beverage lighting & studio composition will be applied)"}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border/70 bg-muted/35 p-3">
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Marketing Copy (EN)
+              </p>
+              <p className="line-clamp-3 font-mono text-xs leading-relaxed text-foreground/90">
+                {state.includeMarketingCopy
+                  ? state.copyPrompt?.en?.trim() ||
+                    "(Marketing copy enabled — set English copy in Step 4)"
+                  : "Disabled — Pure photographic composition (no text overlay)"}
+              </p>
+            </div>
+          </div>
+
+          {/* Embedded Photography & Lighting Directives Pill Strip */}
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Automatically Injected Art Direction &amp; Lighting Stack
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {PHOTOGRAPHY_DIRECTIVES.map((pill) => (
+                <Badge
+                  key={pill}
+                  variant="secondary"
+                  className="border border-border/80 bg-background/80 px-2.5 py-1 text-[11px] font-medium"
+                >
+                  {pill}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Gallery Controls Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <Layers className="size-4 text-amber-500" />
+          <h3 className="text-sm font-semibold">
+            3-Variant 4K Comparison Gallery
+          </h3>
+          {state.masterLocked && (
+            <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
+              <Lock className="size-3" />
+              Master Locked
+            </Badge>
+          )}
+        </div>
+
+        <Button
+          type="button"
+          size="sm"
+          variant={showGuides ? "default" : "outline"}
+          onClick={() => setShowGuides((prev) => !prev)}
+          className={cn(
+            "gap-1.5 text-xs",
+            showGuides &&
+              "bg-emerald-600 text-white hover:bg-emerald-700"
+          )}
+        >
+          <Grid2X2 className="size-3.5" />
+          60% Safe Zone &amp; Ratio Guides: {showGuides ? "ON" : "OFF"}
+        </Button>
+      </div>
+
+      {/* Loading State / 3-Variant Grid / Empty State */}
+      {isGenerating ? (
+        <Card className="border-amber-500/30 bg-card/85">
+          <CardContent className="flex flex-col items-center justify-center gap-4 py-16 text-center">
+            <div className="relative flex size-16 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-500">
+              <Loader2 className="size-8 animate-spin" />
+            </div>
+            <div className="max-w-md space-y-1.5">
+              <p className="text-base font-semibold">
+                {generatingMode === "revise"
+                  ? "Translating Revision & Rendering 3 Revised 4K Variants…"
+                  : "Rendering 3 Commercial 4K Master Variants (3840×3840)…"}
+              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Crafting Editorial Sunlit Stone, Moody Backlit Terrazzo, and
+                Artisan Raw Wood compositions with strict logo preservation and
+                central 60% Safe Zone geometry. This typically takes 20–45
+                seconds.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      ) : state.variants.length > 0 ? (
+        <div className="grid gap-5 lg:grid-cols-3">
+          {state.variants.map((variant) => {
+            const imgUrl = blobUrls[variant.imageBlobKey];
+            const isSelected = state.selectedVariantId === variant.id;
+            const isLockedWinner = state.masterLocked && isSelected;
+
+            return (
+              <Card
+                key={variant.id}
+                className={cn(
+                  "gap-3 overflow-hidden py-3 transition-all",
+                  isLockedWinner
+                    ? "border-emerald-500 ring-2 ring-emerald-500/25 shadow-md"
+                    : isSelected
+                      ? "border-amber-500 ring-2 ring-amber-500/20 shadow-sm"
+                      : "border-border/80 opacity-90 hover:opacity-100"
+                )}
+              >
+                <CardContent className="space-y-3 px-3.5">
+                  {/* Square 1:1 Preview */}
+                  <div
+                    onClick={() => {
+                      if (!state.masterLocked) {
+                        updateState({ selectedVariantId: variant.id });
+                      }
+                    }}
+                    className={cn(
+                      "group relative aspect-square overflow-hidden rounded-xl border border-border/80 bg-muted/40",
+                      !state.masterLocked && "cursor-pointer"
+                    )}
+                  >
+                    {imgUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={imgUrl}
+                        alt={variant.styleLabel}
+                        className="size-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
+                        Loading 4K preview…
+                      </div>
+                    )}
+
+                    {showGuides && <SafeZoneGuidesOverlay />}
+
+                    {/* Top badges */}
+                    <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
+                      <Badge className="bg-background/90 text-foreground border border-border/70 backdrop-blur-sm font-mono text-[10px]">
+                        Variant {variant.variantIndex} · 4K
+                      </Badge>
+                      {variant.revisionNote && (
+                        <Badge className="bg-violet-600/90 text-white text-[10px] backdrop-blur-sm">
+                          Revised
+                        </Badge>
+                      )}
+                    </div>
+
+                    {/* Lightbox expand button */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setLightboxVariant(variant);
+                      }}
+                      className="absolute top-2.5 right-2.5 z-20 flex size-8 items-center justify-center rounded-lg border border-border/70 bg-background/85 text-foreground opacity-85 shadow-sm backdrop-blur-sm transition-opacity hover:opacity-100 cursor-pointer"
+                      aria-label={`Inspect Variant ${variant.variantIndex} full size`}
+                    >
+                      <Expand className="size-3.5" />
+                    </button>
+
+                    {/* Selected Radio Indicator */}
+                    {isSelected && (
+                      <div className="absolute right-2.5 bottom-2.5 z-20">
+                        <Badge
+                          className={cn(
+                            "gap-1 text-white shadow",
+                            isLockedWinner
+                              ? "bg-emerald-600 hover:bg-emerald-600"
+                              : "bg-amber-600 hover:bg-amber-600"
+                          )}
+                        >
+                          {isLockedWinner ? (
+                            <>
+                              <Lock className="size-3" />
+                              Locked Master
+                            </>
+                          ) : (
+                            <>
+                              <Check className="size-3" />
+                              Selected
+                            </>
+                          )}
+                        </Badge>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Variant Caption & Select Radio Row */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">
+                        {variant.styleLabelZhTW}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {variant.styleLabel}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={isSelected ? "default" : "outline"}
+                      disabled={state.masterLocked}
+                      onClick={() =>
+                        updateState({ selectedVariantId: variant.id })
+                      }
+                      className={cn(
+                        "h-8 shrink-0 text-xs",
+                        isLockedWinner &&
+                          "bg-emerald-600 text-white hover:bg-emerald-600"
+                      )}
+                    >
+                      {isLockedWinner
+                        ? "Locked"
+                        : isSelected
+                          ? "Selected"
+                          : "Select"}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        <Card className="border-dashed border-border/90 bg-muted/20">
+          <CardContent className="flex flex-col items-center justify-center gap-3 py-14 text-center">
+            <div className="flex size-12 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-500">
+              <Wand2 className="size-6" />
+            </div>
+            <div className="max-w-md space-y-1">
+              <p className="text-sm font-semibold">
+                No 4K Master Variants Generated Yet
+              </p>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Click{" "}
+                <span className="font-medium text-foreground">
+                  Generate 3 Master Variants (4K 3840×3840)
+                </span>{" "}
+                above to create 3 commercial hero designs cached directly into
+                IndexedDB.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Review & Revision Loop Panel (Shown when 1 of the 3 variants is selected) */}
+      {selectedVariant && (
+        <Card
+          className={cn(
+            "shadow-sm transition-all",
+            state.masterLocked
+              ? "border-emerald-500/50 bg-emerald-500/[0.04]"
+              : "border-amber-500/40 bg-card/95"
+          )}
+        >
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  {state.masterLocked ? (
+                    <>
+                      <CheckCircle2 className="size-5 text-emerald-500" />
+                      4K Master Graphic Locked — Ready for Video &amp; 12-Format
+                      Export
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="size-5 text-amber-500" />
+                      Satisfied or Request Revisions?（滿意這張 4K 母圖，或需要細節調整？）
+                    </>
+                  )}
+                </CardTitle>
+                <CardDescription>
+                  Selected:{" "}
+                  <span className="font-semibold text-foreground">
+                    Variant {selectedVariant.variantIndex} ·{" "}
+                    {selectedVariant.styleLabelZhTW} ({selectedVariant.styleLabel})
+                  </span>
+                </CardDescription>
+              </div>
+
+              {state.masterLocked && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleUnlockMaster}
+                  className="gap-1.5"
+                >
+                  <LockOpen className="size-3.5" />
+                  Unlock &amp; Re-select
+                </Button>
+              )}
+            </div>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            {state.masterLocked ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  size="lg"
+                  onClick={() => setActiveStep(6)}
+                  className="gap-2 bg-amber-600 text-white hover:bg-amber-700"
+                >
+                  <Film className="size-4" />
+                  Proceed to Step 6: 5s HD Video (Veo)
+                  <ArrowRight className="size-4" />
+                </Button>
+                <Button
+                  size="lg"
+                  variant="outline"
+                  onClick={() => setActiveStep(7)}
+                  className="gap-2"
+                >
+                  <CloudUpload className="size-4" />
+                  Skip to Step 7: Smart Crop &amp; Drive Upload
+                </Button>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    type="button"
+                    size="lg"
+                    onClick={handleLockMaster}
+                    className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
+                  >
+                    <Lock className="size-4" />
+                    Satisfied — Lock 4K Master
+                  </Button>
+                  <Button
+                    type="button"
+                    size="lg"
+                    variant={showRevisionForm ? "secondary" : "outline"}
+                    onClick={() => setShowRevisionForm((prev) => !prev)}
+                    className="gap-2"
+                  >
+                    <MessageSquarePlus className="size-4" />
+                    Request Revisions
+                  </Button>
+                </div>
+
+                {showRevisionForm && (
+                  <div className="space-y-3 rounded-xl border border-border/80 bg-muted/35 p-4">
+                    <div className="space-y-1.5">
+                      <Label
+                        htmlFor="revision-instruction-textarea"
+                        className="text-sm font-medium"
+                      >
+                        Revision Instructions（修改指示 — 支援繁體中文或英文，系統將自動轉譯為英文傳送給
+                        AI）
+                      </Label>
+                      <Textarea
+                        id="revision-instruction-textarea"
+                        value={state.revisionInput}
+                        onChange={(e) =>
+                          updateState({ revisionInput: e.target.value })
+                        }
+                        placeholder="例如：背景色調再明亮一點、增加更多冰塊光澤與葡萄柚果片點綴、杯身水珠更明顯，保持原本商標與中央構圖不變..."
+                        className="min-h-20 bg-background text-sm"
+                      />
+                    </div>
+
+                    {translatedRevisionEn && (
+                      <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] px-3 py-2 text-xs">
+                        <span className="font-semibold text-amber-700 dark:text-amber-300">
+                          Auto-Translated English Revision Sent:{" "}
+                        </span>
+                        <span className="font-mono text-foreground/90">
+                          {translatedRevisionEn}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setShowRevisionForm(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={isGenerating || !state.revisionInput.trim()}
+                        onClick={() => void handleGenerate("revise")}
+                        className="gap-2"
+                      >
+                        {generatingMode === "revise" ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <RefreshCw className="size-4" />
+                        )}
+                        Regenerate from Selected Variant
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Lightbox Full-Size Inspection Dialog */}
+      <Dialog
+        open={Boolean(lightboxVariant)}
+        onOpenChange={(open) => !open && setLightboxVariant(null)}
+      >
+        <DialogContent className="sm:max-w-3xl">
+          {lightboxVariant && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  Variant {lightboxVariant.variantIndex} ·{" "}
+                  {lightboxVariant.styleLabelZhTW}
+                  <Badge variant="outline" className="font-mono text-xs">
+                    3840×3840px
+                  </Badge>
+                </DialogTitle>
+                <DialogDescription>
+                  {lightboxVariant.styleLabel}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="relative mx-auto aspect-square w-full max-w-[600px] overflow-hidden rounded-xl border border-border">
+                {blobUrls[lightboxVariant.imageBlobKey] && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={blobUrls[lightboxVariant.imageBlobKey]}
+                    alt={lightboxVariant.styleLabel}
+                    className="size-full object-cover"
+                  />
+                )}
+                {showGuides && <SafeZoneGuidesOverlay />}
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setShowGuides((prev) => !prev)}
+                  className="gap-1.5"
+                >
+                  <Grid2X2 className="size-3.5" />
+                  {showGuides ? "Hide Safe Zone Guides" : "Show Safe Zone Guides"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setLightboxVariant(null)}
+                >
+                  Close Preview
+                </Button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Footer Nav */}
+      <div className="flex items-center justify-between border-t border-border/70 pt-4">
+        <Button
+          variant="outline"
+          onClick={() => setActiveStep(4)}
+          className="gap-2"
+        >
+          <ArrowLeft className="size-4" />
+          Back to Step 4
+        </Button>
+        <Button
+          size="lg"
+          disabled={!state.masterLocked}
+          onClick={() => setActiveStep(6)}
+          className="gap-2"
+        >
+          {state.masterLocked
+            ? "Next: Step 6 · 5s HD Video (Veo)"
+            : "Lock a 4K Master Variant to Continue"}
+          <ArrowRight className="size-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}

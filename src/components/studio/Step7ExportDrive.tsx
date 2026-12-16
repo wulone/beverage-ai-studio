@@ -1,0 +1,834 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  CloudUpload,
+  Download,
+  ExternalLink,
+  FolderOpen,
+  HardDrive,
+  Loader2,
+  Lock,
+  RefreshCw,
+  RotateCcw,
+  Scissors,
+  Sparkles,
+  Video,
+} from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { formatBytes } from "@/lib/storage/workspace-db";
+import { cn } from "@/lib/utils";
+import type { StudioController } from "@/hooks/useStudioState";
+import type {
+  DeliverableKey,
+  DeliverableSpec,
+  ExportItemProgress,
+  ExportStreamEvent,
+} from "@/types/studio";
+import {
+  CLIENT_DELIVERABLE_SPECS,
+  DEFAULT_DRIVE_FOLDER_ID,
+  getTodayDateYYYYMMDD,
+  parseApiError,
+  previewDeliverableFileName,
+  sanitizeDrinkNameClient,
+} from "./deliverables";
+
+interface Step7ExportDriveProps {
+  studio: StudioController;
+}
+
+function buildInitialProgress(): ExportItemProgress[] {
+  return CLIENT_DELIVERABLE_SPECS.map((spec) => ({
+    key: spec.key,
+    status: "pending",
+  }));
+}
+
+function computeOverallPercent(items: ExportItemProgress[]): number {
+  if (items.length === 0) return 0;
+  let score = 0;
+  for (const item of items) {
+    if (item.status === "done" || item.status === "error") {
+      score += 1;
+    } else if (item.status === "uploading") {
+      score += 0.65;
+    } else if (item.status === "processing") {
+      score += 0.3;
+    }
+  }
+  return Math.round((score / items.length) * 100);
+}
+
+export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
+  const {
+    state,
+    activeItem,
+    selectedVariant,
+    updateState,
+    getBlob,
+    setActiveStep,
+  } = studio;
+
+  const [folderId, setFolderId] = useState(DEFAULT_DRIVE_FOLDER_ID);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [completedFolderUrl, setCompletedFolderUrl] = useState<string | null>(
+    null
+  );
+  const [downloadingKey, setDownloadingKey] = useState<DeliverableKey | null>(
+    null
+  );
+
+  const todayStr = useMemo(() => getTodayDateYYYYMMDD(), []);
+  const sanitizedName = useMemo(
+    () => sanitizeDrinkNameClient(state.drinkName),
+    [state.drinkName]
+  );
+
+  const progressMap = useMemo(() => {
+    const map = new Map<DeliverableKey, ExportItemProgress>();
+    for (const item of state.exportProgress) {
+      map.set(item.key, item);
+    }
+    return map;
+  }, [state.exportProgress]);
+
+  if (!state.masterLocked || !selectedVariant) {
+    return (
+      <Card className="border-amber-500/40 bg-card/90">
+        <CardContent className="flex flex-col items-center justify-center gap-4 py-14 text-center">
+          <div className="flex size-12 items-center justify-center rounded-full bg-amber-500/15 text-amber-500">
+            <Lock className="size-6" />
+          </div>
+          <div className="max-w-md space-y-1">
+            <h3 className="text-base font-semibold">
+              Step 7 Locked Until 4K Master Is Finalized
+            </h3>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Lock your chosen 4K Master Variant in Step 5 first before running
+              the 12-format smart crop &amp; Google Drive auto-upload pipeline.
+            </p>
+          </div>
+          <Button onClick={() => setActiveStep(5)} className="gap-2">
+            <ArrowLeft className="size-4" />
+            Return to Step 5
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const normalizedFolderId = folderId.trim() || DEFAULT_DRIVE_FOLDER_ID;
+  const liveFolderUrl =
+    completedFolderUrl ||
+    `https://drive.google.com/drive/folders/${normalizedFolderId}`;
+
+  const doneCount = state.exportProgress.filter(
+    (i) => i.status === "done"
+  ).length;
+  const errorCount = state.exportProgress.filter(
+    (i) => i.status === "error"
+  ).length;
+  const overallPercent = computeOverallPercent(
+    state.exportProgress.length > 0
+      ? state.exportProgress
+      : buildInitialProgress()
+  );
+
+  const hasCutout = Boolean(
+    activeItem?.cutoutStatus === "done" && activeItem.cutoutBlobKey
+  );
+  const cutoutKey = hasCutout
+    ? activeItem?.cutoutBlobKey
+    : activeItem?.rawBlobKey;
+  const hasVideo = Boolean(
+    state.video?.status === "done" && state.video.videoBlobKey
+  );
+
+  const handleProcessAndUpload = async () => {
+    setIsExporting(true);
+    setExportError(null);
+    setCompletedFolderUrl(null);
+
+    const initial = buildInitialProgress();
+    updateState({ exportProgress: initial });
+
+    try {
+      const masterBlob = await getBlob(selectedVariant.imageBlobKey);
+      if (!masterBlob) {
+        throw new Error(
+          "Locked 4K Master Graphic blob was not found in IndexedDB."
+        );
+      }
+
+      const cutoutBlob = cutoutKey ? await getBlob(cutoutKey) : null;
+      const effectiveCutout = cutoutBlob ?? masterBlob;
+
+      const formData = new FormData();
+      formData.append(
+        "cutoutImage",
+        new File([effectiveCutout], "cutout_4k.png", {
+          type: effectiveCutout.type || "image/png",
+        })
+      );
+      formData.append(
+        "masterImage",
+        new File([masterBlob], "master_4k.png", {
+          type: masterBlob.type || "image/png",
+        })
+      );
+
+      if (hasVideo && state.video?.videoBlobKey) {
+        const videoBlob = await getBlob(state.video.videoBlobKey);
+        if (videoBlob) {
+          formData.append(
+            "videoFile",
+            new File([videoBlob], "commercial_5s.mp4", {
+              type: videoBlob.type || "video/mp4",
+            })
+          );
+        }
+      }
+
+      formData.append("drinkName", sanitizedName);
+      formData.append("folderId", normalizedFolderId);
+      formData.append("dateStr", todayStr);
+
+      const res = await fetch("/api/export/process-and-upload", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      if (!res.body) {
+        throw new Error("Server did not return a readable NDJSON stream.");
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      const applyEvent = (event: ExportStreamEvent) => {
+        if (event.type === "progress") {
+          updateState((prev) => {
+            const existing =
+              prev.exportProgress.length > 0
+                ? prev.exportProgress
+                : buildInitialProgress();
+            const found = existing.some((it) => it.key === event.item.key);
+            const next = found
+              ? existing.map((it) =>
+                  it.key === event.item.key ? event.item : it
+                )
+              : [...existing, event.item];
+            return { ...prev, exportProgress: next };
+          });
+        } else if (event.type === "complete") {
+          updateState({ exportProgress: event.items });
+          setCompletedFolderUrl(event.folderUrl);
+        } else if (event.type === "error") {
+          setExportError(event.message);
+        }
+      };
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+          try {
+            const event = JSON.parse(line) as ExportStreamEvent;
+            applyEvent(event);
+          } catch {
+            // Ignore malformed NDJSON fragments
+          }
+        }
+      }
+
+      // Flush remaining buffered line
+      const remaining = buffer.trim();
+      if (remaining) {
+        try {
+          const event = JSON.parse(remaining) as ExportStreamEvent;
+          applyEvent(event);
+        } catch {
+          // Ignore
+        }
+      }
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : "Smart crop and Google Drive upload failed."
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleLocalDownload = async (spec: DeliverableSpec) => {
+    setDownloadingKey(spec.key);
+    setExportError(null);
+
+    try {
+      // Video downloads directly from IndexedDB
+      if (spec.kind === "video") {
+        if (!state.video?.videoBlobKey) return;
+        const blob = await getBlob(state.video.videoBlobKey);
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = previewDeliverableFileName(
+          todayStr,
+          sanitizedName,
+          spec.key,
+          spec.ext,
+          progressMap.get(spec.key)?.version ?? 0
+        );
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return;
+      }
+
+      const masterBlob = await getBlob(selectedVariant.imageBlobKey);
+      if (!masterBlob) {
+        throw new Error("Locked 4K Master image blob not found.");
+      }
+
+      const formData = new FormData();
+      formData.append(
+        "masterImage",
+        new File([masterBlob], "master_4k.png", {
+          type: masterBlob.type || "image/png",
+        })
+      );
+
+      if (cutoutKey) {
+        const cutoutBlob = await getBlob(cutoutKey);
+        if (cutoutBlob) {
+          formData.append(
+            "cutoutImage",
+            new File([cutoutBlob], "cutout_4k.png", {
+              type: cutoutBlob.type || "image/png",
+            })
+          );
+        }
+      }
+
+      formData.append("key", spec.key);
+      formData.append("drinkName", sanitizedName);
+
+      const res = await fetch("/api/export/download-crop", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      const pngBlob = await res.blob();
+      const url = URL.createObjectURL(pngBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download =
+        progressMap.get(spec.key)?.fileName ||
+        previewDeliverableFileName(
+          todayStr,
+          sanitizedName,
+          spec.key,
+          spec.ext,
+          0
+        );
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : `Failed to download ${spec.key}.`
+      );
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
+  const renderStatusBadge = (
+    item: ExportItemProgress | undefined,
+    spec: DeliverableSpec
+  ) => {
+    const status = item?.status ?? "pending";
+    switch (status) {
+      case "processing":
+        return (
+          <Badge className="gap-1 bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
+            <Scissors className="size-3 animate-pulse" />
+            Cropping
+          </Badge>
+        );
+      case "uploading":
+        return (
+          <Badge className="gap-1 bg-sky-500/15 text-sky-700 hover:bg-sky-500/15 dark:text-sky-300">
+            <Loader2 className="size-3 animate-spin" />
+            Uploading
+          </Badge>
+        );
+      case "done":
+        return (
+          <Badge className="gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
+            <CheckCircle2 className="size-3" />
+            Done
+          </Badge>
+        );
+      case "error":
+        return (
+          <Badge variant="destructive" className="gap-1">
+            <AlertCircle className="size-3" />
+            {spec.kind === "video" && !hasVideo ? "Skipped" : "Error"}
+          </Badge>
+        );
+      default:
+        return (
+          <Badge variant="outline" className="text-muted-foreground">
+            Pending
+          </Badge>
+        );
+    }
+  };
+
+  const showCompleteBanner =
+    !isExporting && (Boolean(completedFolderUrl) || doneCount > 0);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="font-mono text-xs">
+              STEP 07
+            </Badge>
+            <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
+              12-Format Smart Crop · Auto-Versioned Drive Sync
+            </Badge>
+          </div>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            Smart Crop All Formats &amp; Google Drive Auto-Upload
+          </h2>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Losslessly center-crop your locked 4K Master across POS, US Letter
+            print, web banners, social media, and delivery platforms, then
+            auto-upload all 12 versioned deliverables straight into your Google
+            Drive folder without ever overwriting prior versions.
+          </p>
+        </div>
+
+        <Button
+          size="lg"
+          disabled={isExporting}
+          onClick={() => void handleProcessAndUpload()}
+          className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
+        >
+          {isExporting ? (
+            <>
+              <Loader2 className="size-4 animate-spin" />
+              Processing &amp; Uploading ({overallPercent}%)…
+            </>
+          ) : (
+            <>
+              <CloudUpload className="size-4" />
+              Smart Crop All &amp; Upload to Google Drive
+            </>
+          )}
+        </Button>
+      </div>
+
+      {/* Completion Success Banner */}
+      {showCompleteBanner && (
+        <Alert className="border-emerald-500/50 bg-emerald-500/10">
+          <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />
+          <AlertTitle className="text-base font-semibold text-emerald-800 dark:text-emerald-200">
+            Google Drive Delivery Complete — {doneCount} /{" "}
+            {CLIENT_DELIVERABLE_SPECS.length} Deliverables Uploaded
+          </AlertTitle>
+          <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-xs text-emerald-900/80 dark:text-emerald-200/80">
+              {errorCount > 0
+                ? `${doneCount} files uploaded cleanly with auto-incremented version tags (${errorCount} skipped or errored — inspect rows below).`
+                : `All ${doneCount} commercial deliverables were losslessly rendered and archived with strict versioned naming.`}
+            </span>
+            <Button
+              asChild
+              size="sm"
+              className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+            >
+              <a
+                href={liveFolderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <FolderOpen className="size-4" />
+                Open Google Drive Folder
+                <ExternalLink className="size-3.5" />
+              </a>
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {exportError && (
+        <Alert variant="destructive">
+          <AlertCircle className="size-4" />
+          <AlertTitle>Export Pipeline Error</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>{exportError}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void handleProcessAndUpload()}
+              className="gap-1.5"
+            >
+              <RefreshCw className="size-3.5" />
+              Retry Upload
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Drive Folder Target & Live Naming Convention Card */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card className="border-border/80 bg-card/90 shadow-xs">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <HardDrive className="size-4 text-amber-500" />
+              Target Google Drive Folder
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Authenticated via Service Account. Folder ID defaults to your
+              configured commercial archive folder.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="drive-folder-id" className="text-xs font-medium">
+                Google Drive Folder ID (Optional Override)
+              </Label>
+              <div className="flex gap-2">
+                <Input
+                  id="drive-folder-id"
+                  value={folderId}
+                  onChange={(e) => setFolderId(e.target.value)}
+                  disabled={isExporting}
+                  className="font-mono text-xs"
+                  placeholder={DEFAULT_DRIVE_FOLDER_ID}
+                />
+                {folderId !== DEFAULT_DRIVE_FOLDER_ID && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    onClick={() => setFolderId(DEFAULT_DRIVE_FOLDER_ID)}
+                    title="Reset to default folder ID"
+                  >
+                    <RotateCcw className="size-3.5" />
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">
+                Included assets:{" "}
+                <strong className="text-foreground">
+                  {hasVideo ? "11 Images + 5s Video (12/12)" : "11 Images (Video not generated in Step 6)"}
+                </strong>
+              </span>
+              <a
+                href={liveFolderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-amber-600 hover:underline dark:text-amber-400"
+              >
+                Open Folder
+                <ExternalLink className="size-3" />
+              </a>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/80 bg-card/90 shadow-xs">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <Sparkles className="size-4 text-amber-500" />
+                Strict Versioned Naming Convention
+              </CardTitle>
+              <Badge
+                variant="secondary"
+                className="text-[10px] text-emerald-700 dark:text-emerald-300"
+              >
+                V0 → V1 → V2 · Non-Destructive
+              </Badge>
+            </div>
+            <CardDescription className="text-xs">
+              Pattern:{" "}
+              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                YYYY-MM-DD - [Drink Name] - [Image Usage] - V[N].[ext]
+              </code>
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2.5">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.05] px-3.5 py-2.5">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Live Filename Preview
+              </p>
+              <p className="mt-0.5 break-all font-mono text-xs font-semibold text-foreground">
+                {previewDeliverableFileName(
+                  todayStr,
+                  sanitizedName,
+                  "Clover Pos",
+                  "png",
+                  0
+                )}
+              </p>
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              Before uploading, the server inspects the Drive folder and
+              automatically increments <code className="font-mono">V[N]</code>{" "}
+              if an identical filename already exists.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Live Overall Progress Bar */}
+      {(isExporting || state.exportProgress.length > 0) && (
+        <Card className="border-border/80 bg-card/90 py-4 shadow-xs">
+          <CardContent className="space-y-2.5 px-5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold">
+                {isExporting
+                  ? "Live Smart-Crop & Google Drive Upload Progress"
+                  : "Latest Export Run Summary"}
+              </span>
+              <span className="font-mono font-semibold text-foreground">
+                {doneCount} / {CLIENT_DELIVERABLE_SPECS.length} done ({overallPercent}%)
+              </span>
+            </div>
+            <Progress value={overallPercent} className="h-2.5" />
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Full 12-Item Deliverables Table */}
+      <Card className="overflow-hidden border-border/80 bg-card/90 py-0 shadow-xs">
+        <div className="border-b border-border/70 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">
+                Complete 12-Deliverable Asset Matrix
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Download any format locally via Sharp Lanczos3 center-crop or
+                batch sync all 12 to Google Drive.
+              </p>
+            </div>
+            <Badge variant="outline" className="font-mono text-xs">
+              11 PNG + 1 MP4
+            </Badge>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-border/70 bg-muted/40 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <th className="px-4 py-3">#</th>
+                <th className="px-4 py-3">Deliverable Usage</th>
+                <th className="px-4 py-3">Dimensions &amp; Ratio</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Versioned Filename</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {CLIENT_DELIVERABLE_SPECS.map((spec, idx) => {
+                const progress = progressMap.get(spec.key);
+                const previewName =
+                  progress?.fileName ||
+                  previewDeliverableFileName(
+                    todayStr,
+                    sanitizedName,
+                    spec.key,
+                    spec.ext,
+                    0
+                  );
+                const isVideoRow = spec.kind === "video";
+                const canDownloadLocal = !isVideoRow || hasVideo;
+
+                return (
+                  <tr
+                    key={spec.key}
+                    className={cn(
+                      "transition-colors hover:bg-muted/30",
+                      progress?.status === "processing" ||
+                        progress?.status === "uploading"
+                        ? "bg-amber-500/[0.04]"
+                        : ""
+                    )}
+                  >
+                    <td className="px-4 py-3 font-mono text-muted-foreground">
+                      {String(idx + 1).padStart(2, "0")}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        {isVideoRow && (
+                          <Video className="size-3.5 shrink-0 text-amber-500" />
+                        )}
+                        <div>
+                          <p className="font-semibold text-foreground">
+                            {spec.key}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {spec.labelEn}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <p className="font-mono font-medium text-foreground">
+                        {spec.width && spec.height
+                          ? `${spec.width} × ${spec.height}`
+                          : "3840px long edge"}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {spec.aspectLabel} · .{spec.ext.toUpperCase()}
+                      </p>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="space-y-1">
+                        {renderStatusBadge(progress, spec)}
+                        {progress?.error && (
+                          <p className="max-w-[200px] truncate text-[10px] text-destructive" title={progress.error}>
+                            {progress.error}
+                          </p>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <p className="max-w-[300px] truncate font-mono text-[11px] text-foreground/90" title={previewName}>
+                        {previewName}
+                      </p>
+                      {progress?.sizeBytes ? (
+                        <p className="font-mono text-[10px] text-muted-foreground">
+                          {formatBytes(progress.sizeBytes)}
+                        </p>
+                      ) : null}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {progress?.webViewLink && (
+                          <Button
+                            asChild
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 border-emerald-500/40 px-2.5 text-[11px] text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                          >
+                            <a
+                              href={progress.webViewLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              Drive
+                              <ExternalLink className="size-3" />
+                            </a>
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={
+                            !canDownloadLocal || downloadingKey === spec.key
+                          }
+                          onClick={() => void handleLocalDownload(spec)}
+                          className="h-7 gap-1 px-2 text-[11px]"
+                          title={
+                            canDownloadLocal
+                              ? `Download ${spec.key} locally`
+                              : "Generate 5s video in Step 6 first"
+                          }
+                        >
+                          {downloadingKey === spec.key ? (
+                            <Loader2 className="size-3 animate-spin" />
+                          ) : (
+                            <Download className="size-3" />
+                          )}
+                          Download
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* Footer Nav */}
+      <div className="flex items-center justify-between border-t border-border/70 pt-4">
+        <Button
+          variant="outline"
+          onClick={() => setActiveStep(6)}
+          className="gap-2"
+        >
+          <ArrowLeft className="size-4" />
+          Back to Step 6
+        </Button>
+        <Button
+          size="lg"
+          disabled={isExporting}
+          onClick={() => void handleProcessAndUpload()}
+          className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
+        >
+          {isExporting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <CloudUpload className="size-4" />
+          )}
+          Smart Crop All &amp; Upload to Google Drive
+        </Button>
+      </div>
+    </div>
+  );
+}

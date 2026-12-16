@@ -1,0 +1,253 @@
+export interface BilingualText {
+  zhTW: string;
+  en: string;
+  reasoningZhTW?: string;
+  reasoningEn?: string;
+}
+
+export type CutoutStatus = "idle" | "processing" | "done" | "error";
+
+export interface UploadedBeverageItem {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  rawBlobKey: string;
+  cutoutBlobKey?: string;
+  cutoutStatus: CutoutStatus;
+  cutoutError?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface DrinkSuggestion {
+  nameZhTW: string;
+  nameEn: string;
+  rationaleZhTW: string;
+  rationaleEn: string;
+}
+
+export type MasterVariantIndex = 1 | 2 | 3;
+
+export interface MasterVariant {
+  id: string;
+  variantIndex: MasterVariantIndex;
+  styleLabel: string;
+  styleLabelZhTW: string;
+  imageBlobKey: string;
+  promptEn: string;
+  revisionNote?: string;
+  createdAt: string;
+}
+
+export type VideoAspectRatio = "16:9" | "9:16";
+export type VideoGenerationStatus = "idle" | "generating" | "done" | "error";
+
+export interface VideoAsset {
+  aspectRatio: VideoAspectRatio;
+  videoBlobKey?: string;
+  mimeType: string;
+  promptEn: string;
+  status: VideoGenerationStatus;
+  error?: string;
+  durationSeconds: number;
+}
+
+export const DELIVERABLE_KEYS = [
+  "4K去背圖檔",
+  "美工後的4K圖檔",
+  "Clover Pos",
+  "Letter直印",
+  "Letter橫印",
+  "官網電腦版",
+  "官網手機版",
+  "IG",
+  "Facebook",
+  "Uber Eats Menu",
+  "DoorDash Menu",
+  "動態影音",
+] as const;
+
+export type DeliverableKey = (typeof DELIVERABLE_KEYS)[number];
+
+export type DeliverableKind = "cutout" | "master" | "crop" | "video";
+
+export interface DeliverableSpec {
+  key: DeliverableKey;
+  labelEn: string;
+  width: number | null;
+  height: number | null;
+  ext: "png" | "mp4";
+  aspectLabel: string;
+  kind: DeliverableKind;
+}
+
+export type ExportItemStatus =
+  | "pending"
+  | "processing"
+  | "uploading"
+  | "done"
+  | "error";
+
+export interface ExportItemProgress {
+  key: DeliverableKey;
+  fileName?: string;
+  version?: number;
+  status: ExportItemStatus;
+  driveFileId?: string;
+  webViewLink?: string;
+  sizeBytes?: number;
+  error?: string;
+}
+
+export type StudioStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export type StudioTemperature = "cold" | "hot" | "auto";
+
+export interface StudioWorkspaceState {
+  activeStep: StudioStep;
+  items: UploadedBeverageItem[];
+  activeItemId: string | null;
+  drinkName: string;
+  ingredients: string;
+  nameSuggestions: DrinkSuggestion[];
+  namePrompt: BilingualText | null;
+  atmosphereInput: string;
+  temperature: StudioTemperature;
+  atmospherePrompt: BilingualText | null;
+  includeMarketingCopy: boolean;
+  copyInputZhTW: string;
+  copyPrompt: BilingualText | null;
+  variants: MasterVariant[];
+  selectedVariantId: string | null;
+  masterLocked: boolean;
+  revisionInput: string;
+  video: VideoAsset | null;
+  exportProgress: ExportItemProgress[];
+  updatedAt: string;
+}
+
+/* ========================================================================== */
+/* API Request & Response DTOs                                                */
+/* ========================================================================== */
+
+export interface ApiErrorResponse {
+  error: string;
+  details?: string;
+}
+
+/**
+ * POST /api/ai/remove-bg
+ * Request: multipart/form-data { image: File }
+ */
+export interface RemoveBgResponse {
+  imageBase64: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  promptUsedEn: string;
+}
+
+/**
+ * POST /api/ai/suggest-name
+ * Request: multipart/form-data { image?: File, drinkName: string, ingredients: string }
+ */
+export interface SuggestNameResponse {
+  suggestions: DrinkSuggestion[];
+  bilingualPrompt: BilingualText;
+}
+
+/**
+ * POST /api/ai/atmosphere
+ * Request: multipart/form-data {
+ *   image?: File,
+ *   drinkName: string,
+ *   ingredients: string,
+ *   userAtmosphere: string,
+ *   temperature: StudioTemperature
+ * }
+ */
+export interface AtmosphereResponse {
+  bilingualPrompt: BilingualText;
+  detectedTemperature: "cold" | "hot";
+  trendNotesZhTW: string;
+  trendNotesEn: string;
+}
+
+/**
+ * POST /api/ai/copywriting
+ * Request: application/json
+ */
+export interface CopywritingRequest {
+  mode: "translate" | "generate";
+  drinkName: string;
+  ingredients: string;
+  atmosphereEn: string;
+  copyInputZhTW?: string;
+}
+
+export interface CopywritingResponse {
+  bilingualCopy: BilingualText;
+}
+
+/**
+ * POST /api/ai/generate-master
+ * Request: multipart/form-data {
+ *   cutoutImage: File,
+ *   drinkName: string,
+ *   ingredients: string,
+ *   atmosphereEn: string,
+ *   includeCopy: "true" | "false",
+ *   copyEn: string,
+ *   mode: "initial" | "revise",
+ *   baseVariantImage?: File,
+ *   revisionInstruction?: string
+ * }
+ */
+export type GenerateMasterMode = "initial" | "revise";
+
+export interface GeneratedMasterVariantDTO {
+  variantIndex: MasterVariantIndex;
+  styleLabel: string;
+  styleLabelZhTW: string;
+  imageBase64: string;
+  mimeType: string;
+  promptEn: string;
+}
+
+export interface GenerateMasterResponse {
+  variants: GeneratedMasterVariantDTO[];
+  translatedRevisionEn?: string;
+}
+
+/**
+ * POST /api/ai/generate-video
+ * Request: multipart/form-data {
+ *   masterImage: File,
+ *   aspectRatio: VideoAspectRatio,
+ *   drinkName: string,
+ *   atmosphereEn: string
+ * }
+ */
+export interface GenerateVideoResponse {
+  videoBase64: string;
+  mimeType: string;
+  promptEn: string;
+  aspectRatio: VideoAspectRatio;
+  durationSeconds: number;
+}
+
+/**
+ * POST /api/export/process-and-upload
+ * Request: multipart/form-data {
+ *   cutoutImage: File,
+ *   masterImage: File,
+ *   videoFile?: File,
+ *   drinkName: string,
+ *   folderId?: string
+ * }
+ * Response: application/x-ndjson stream of ExportStreamEvent lines
+ */
+export type ExportStreamEvent =
+  | { type: "progress"; item: ExportItemProgress }
+  | { type: "complete"; items: ExportItemProgress[]; folderUrl: string }
+  | { type: "error"; message: string };

@@ -1,0 +1,505 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Download,
+  Film,
+  Loader2,
+  Lock,
+  Monitor,
+  RefreshCw,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+} from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { base64ToBlob } from "@/lib/storage/workspace-db";
+import { cn } from "@/lib/utils";
+import type { StudioController } from "@/hooks/useStudioState";
+import type { GenerateVideoResponse, VideoAspectRatio } from "@/types/studio";
+import { parseApiError, sanitizeDrinkNameClient } from "./deliverables";
+
+interface Step6VideoGenProps {
+  studio: StudioController;
+}
+
+export function Step6VideoGen({ studio }: Step6VideoGenProps) {
+  const {
+    state,
+    selectedVariant,
+    blobUrls,
+    updateState,
+    storeBlob,
+    getBlob,
+    setActiveStep,
+  } = studio;
+
+  const [aspectRatio, setAspectRatio] = useState<VideoAspectRatio>(
+    state.video?.aspectRatio ?? "16:9"
+  );
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isGenerating) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isGenerating]);
+
+  if (!state.masterLocked || !selectedVariant) {
+    return (
+      <Card className="border-amber-500/40 bg-card/90">
+        <CardContent className="flex flex-col items-center justify-center gap-4 py-14 text-center">
+          <div className="flex size-12 items-center justify-center rounded-full bg-amber-500/15 text-amber-500">
+            <Lock className="size-6" />
+          </div>
+          <div className="max-w-md space-y-1">
+            <h3 className="text-base font-semibold">
+              Step 6 Locked Until 4K Master Is Finalized
+            </h3>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Select and lock your preferred 4K Master Variant in Step 5 first
+              so Google Flow / Veo uses it as the exact reference first frame.
+            </p>
+          </div>
+          <Button onClick={() => setActiveStep(5)} className="gap-2">
+            <ArrowLeft className="size-4" />
+            Return to Step 5
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const masterUrl = blobUrls[selectedVariant.imageBlobKey];
+  const videoUrl =
+    state.video?.videoBlobKey ? blobUrls[state.video.videoBlobKey] : undefined;
+
+  const handleGenerateVideo = async () => {
+    setElapsedSec(0);
+    setIsGenerating(true);
+    setError(null);
+
+    updateState({
+      video: {
+        aspectRatio,
+        videoBlobKey: state.video?.videoBlobKey,
+        mimeType: "video/mp4",
+        promptEn: state.video?.promptEn || "",
+        status: "generating",
+        durationSeconds: 5,
+      },
+    });
+
+    try {
+      const masterBlob = await getBlob(selectedVariant.imageBlobKey);
+      if (!masterBlob) {
+        throw new Error(
+          "Locked 4K Master image was not found in IndexedDB. Please re-generate in Step 5."
+        );
+      }
+
+      const formData = new FormData();
+      formData.append(
+        "masterImage",
+        new File([masterBlob], "locked_master_4k.png", {
+          type: masterBlob.type || "image/png",
+        })
+      );
+      formData.append("aspectRatio", aspectRatio);
+      formData.append(
+        "drinkName",
+        state.drinkName.trim() || "Signature Craft Beverage"
+      );
+      formData.append(
+        "atmosphereEn",
+        state.atmospherePrompt?.en?.trim() ||
+          "Editorial sunlit commercial beverage scene with crisp condensation and backlit liquid glow."
+      );
+
+      const res = await fetch("/api/ai/generate-video", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      const data = (await res.json()) as GenerateVideoResponse;
+      const videoBlob = base64ToBlob(
+        data.videoBase64,
+        data.mimeType || "video/mp4"
+      );
+      const videoBlobKey = "video:main";
+      await storeBlob(videoBlobKey, videoBlob);
+
+      updateState({
+        video: {
+          aspectRatio: data.aspectRatio,
+          videoBlobKey,
+          mimeType: data.mimeType || "video/mp4",
+          promptEn: data.promptEn,
+          status: "done",
+          durationSeconds: data.durationSeconds || 5,
+        },
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : "5-second HD video generation failed.";
+      setError(message);
+      updateState({
+        video: {
+          aspectRatio,
+          videoBlobKey: state.video?.videoBlobKey,
+          mimeType: "video/mp4",
+          promptEn: state.video?.promptEn || "",
+          status: "error",
+          error: message,
+          durationSeconds: 5,
+        },
+      });
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  const handleDownloadVideo = async () => {
+    if (!state.video?.videoBlobKey) return;
+    const blob = await getBlob(state.video.videoBlobKey);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${sanitizeDrinkNameClient(state.drinkName)}_5s_HD_${aspectRatio.replace(":", "x")}.mp4`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="font-mono text-xs">
+              STEP 06
+            </Badge>
+            <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
+              Google Flow / Veo · 5s 1080p HD
+            </Badge>
+            <Badge variant="secondary" className="text-xs">
+              Optional Deliverable
+            </Badge>
+          </div>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            5-Second Commercial HD Video
+          </h2>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Animate your locked 4K Master Graphic as a strict reference first
+            frame. Veo adds subtle slow push-in motion, glistening droplets, and
+            shimmering backlit light while keeping brand logos and typography
+            100% static and crisp.
+          </p>
+        </div>
+
+        <Button
+          variant="outline"
+          onClick={() => setActiveStep(7)}
+          className="gap-2"
+        >
+          Continue to Step 7
+          <ArrowRight className="size-4" />
+        </Button>
+      </div>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="size-4" />
+          <AlertTitle>Video Generation Failed</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void handleGenerateVideo()}
+              className="gap-1.5"
+            >
+              <RefreshCw className="size-3.5" />
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Aspect Ratio Selector + Live Reference First Frame Preview */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card className="border-border/80 bg-card/90 shadow-xs">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Film className="size-4 text-amber-500" />
+              Reference First-Frame Aspect Ratio
+            </CardTitle>
+            <CardDescription>
+              Your locked 4K Master is center-cropped losslessly into the exact
+              HD first frame before Veo animation begins.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => setAspectRatio("16:9")}
+                className={cn(
+                  "flex flex-col gap-2 rounded-xl border p-4 text-left transition-all cursor-pointer",
+                  aspectRatio === "16:9"
+                    ? "border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/20"
+                    : "border-border/80 bg-background/70 hover:border-amber-500/40"
+                )}
+              >
+                <div className="flex items-center justify-between">
+                  <Monitor className="size-5 text-amber-500" />
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    1920×1080
+                  </Badge>
+                </div>
+                <div>
+                  <p className="text-sm font-semibold">16:9 Landscape</p>
+                  <p className="text-xs text-muted-foreground">
+                    Website hero, digital signage &amp; YouTube
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => setAspectRatio("9:16")}
+                className={cn(
+                  "flex flex-col gap-2 rounded-xl border p-4 text-left transition-all cursor-pointer",
+                  aspectRatio === "9:16"
+                    ? "border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/20"
+                    : "border-border/80 bg-background/70 hover:border-amber-500/40"
+                )}
+              >
+                <div className="flex items-center justify-between">
+                  <Smartphone className="size-5 text-amber-500" />
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    1080×1920
+                  </Badge>
+                </div>
+                <div>
+                  <p className="text-sm font-semibold">9:16 Portrait</p>
+                  <p className="text-xs text-muted-foreground">
+                    IG Reels, TikTok, Shorts &amp; mobile displays
+                  </p>
+                </div>
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-border/70 bg-muted/35 p-3.5 text-xs space-y-1.5">
+              <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                <ShieldCheck className="size-3.5 text-emerald-500" />
+                Motion Fidelity Lock
+              </div>
+              <p className="leading-relaxed text-muted-foreground">
+                English-only Veo directive: gentle slow camera push-in, subtle
+                sliding condensation droplets, shimmering backlit glow through
+                tea &amp; ice — cup geometry, brand logo, and copy remain 100%
+                crisp and undistorted.
+              </p>
+            </div>
+
+            <Button
+              size="lg"
+              disabled={isGenerating}
+              onClick={() => void handleGenerateVideo()}
+              className="w-full gap-2 bg-amber-600 text-white hover:bg-amber-700"
+            >
+              {isGenerating ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Generating 5s HD Video ({elapsedSec}s)…
+                </>
+              ) : state.video?.status === "done" ? (
+                <>
+                  <RefreshCw className="size-4" />
+                  Regenerate 5-Second HD Video ({aspectRatio})
+                </>
+              ) : (
+                <>
+                  <Sparkles className="size-4" />
+                  Generate 5-Second HD Video (Google Flow / Veo)
+                </>
+              )}
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Live Center-Cropped First Frame Preview */}
+        <Card className="border-border/80 bg-card/90 shadow-xs">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold">
+                Live Center-Cropped First Frame ({aspectRatio})
+              </CardTitle>
+              <Badge variant="secondary" className="font-mono text-[11px]">
+                {aspectRatio === "16:9" ? "1920×1080" : "1080×1920"}
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="flex items-center justify-center py-4">
+            <div
+              className={cn(
+                "relative overflow-hidden rounded-xl border border-border/80 bg-black/80 shadow-md transition-all duration-300",
+                aspectRatio === "16:9"
+                  ? "aspect-video w-full"
+                  : "aspect-[9/16] h-[340px]"
+              )}
+            >
+              {masterUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={masterUrl}
+                  alt="Reference first frame preview"
+                  className="size-full object-cover object-center"
+                />
+              ) : (
+                <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
+                  Loading master frame…
+                </div>
+              )}
+              <Badge className="absolute bottom-2.5 left-2.5 bg-black/75 text-[10px] text-white backdrop-blur-sm">
+                Reference Frame · T=0.0s
+              </Badge>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Animated Generation Progress Panel */}
+      {isGenerating && (
+        <Card className="border-amber-500/40 bg-amber-500/[0.04]">
+          <CardContent className="flex flex-col items-center gap-3 py-8 text-center">
+            <Loader2 className="size-9 animate-spin text-amber-500" />
+            <div className="space-y-1">
+              <p className="text-base font-semibold">
+                Google Flow / Veo is synthesizing your 5-second 1080p HD video…
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Video synthesis typically takes 30–90 seconds. Elapsed:{" "}
+                <span className="font-mono font-semibold text-foreground">
+                  {elapsedSec}s
+                </span>{" "}
+                · The final MP4 will be cached immediately into local IndexedDB.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Resulting Video Player Cached in IndexedDB */}
+      {state.video?.status === "done" && videoUrl && (
+        <Card className="overflow-hidden border-emerald-500/40 bg-card/95 shadow-sm">
+          <CardHeader className="border-b border-border/70 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="size-5 text-emerald-500" />
+                <div>
+                  <CardTitle className="text-base">
+                    5-Second HD Commercial Video Ready
+                  </CardTitle>
+                  <CardDescription>
+                    Cached locally in IndexedDB (`video:main`) ·{" "}
+                    {state.video.aspectRatio} · {state.video.durationSeconds}s
+                    MP4
+                  </CardDescription>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleDownloadVideo()}
+                className="gap-1.5"
+              >
+                <Download className="size-3.5" />
+                Download MP4
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4 pt-5">
+            <div className="flex justify-center rounded-xl bg-black/90 p-3">
+              <video
+                src={videoUrl}
+                controls
+                loop
+                playsInline
+                className={cn(
+                  "max-h-[460px] rounded-lg shadow-lg",
+                  state.video.aspectRatio === "9:16"
+                    ? "aspect-[9/16]"
+                    : "aspect-video w-full max-w-3xl"
+                )}
+              />
+            </div>
+
+            {state.video.promptEn && (
+              <div className="rounded-lg border border-border/70 bg-muted/35 p-3.5">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="text-xs font-semibold">
+                    English Motion Prompt Sent to Veo
+                  </span>
+                  <Badge variant="outline" className="text-[10px]">
+                    English Only
+                  </Badge>
+                </div>
+                <p className="font-mono text-xs leading-relaxed text-muted-foreground">
+                  {state.video.promptEn}
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Footer Nav */}
+      <div className="flex items-center justify-between border-t border-border/70 pt-4">
+        <Button
+          variant="outline"
+          onClick={() => setActiveStep(5)}
+          className="gap-2"
+        >
+          <ArrowLeft className="size-4" />
+          Back to Step 5
+        </Button>
+        <Button size="lg" onClick={() => setActiveStep(7)} className="gap-2">
+          Continue to Step 7 · Smart Crop &amp; Drive Upload
+          <ArrowRight className="size-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,387 @@
+"use client";
+
+import { useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Flame,
+  Loader2,
+  Palette,
+  RefreshCw,
+  Snowflake,
+  Sparkles,
+  TrendingUp,
+} from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import type { StudioController } from "@/hooks/useStudioState";
+import type { AtmosphereResponse, StudioTemperature } from "@/types/studio";
+import { BilingualPromptPanel } from "./BilingualPromptPanel";
+import { parseApiError } from "./deliverables";
+
+interface Step3AtmosphereProps {
+  studio: StudioController;
+}
+
+const TEMPERATURE_OPTIONS: {
+  value: StudioTemperature;
+  label: string;
+  zhLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { value: "auto", label: "Auto Detect", zhLabel: "AI 自動偵測", icon: Sparkles },
+  { value: "cold", label: "Cold Drink", zhLabel: "冰飲 / 冷凝水珠", icon: Snowflake },
+  { value: "hot", label: "Hot Drink", zhLabel: "熱飲 / 溫潤蒸氣", icon: Flame },
+];
+
+const ATMOSPHERE_PRESETS = [
+  "夏日午後陽光灑落天然石材吧台、清透果香與沁涼水珠",
+  "日系極簡原木茶室、溫潤散射自然光、質感手作職人氛圍",
+  "摩登精品咖啡廳水磨石檯面、逆光透亮琥珀茶色與俐落陰影",
+  "微醺都會夜間吧台、高級戲劇光影與冰塊晶透折射",
+];
+
+export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
+  const { state, activeItem, updateState, getBlob, setActiveStep } = studio;
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [detectedTemp, setDetectedTemp] = useState<"cold" | "hot" | null>(null);
+  const [trendNotes, setTrendNotes] = useState<{
+    zhTW: string;
+    en: string;
+  } | null>(null);
+
+  const handleGenerateAtmosphere = async () => {
+    setLoading(true);
+    setError(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("drinkName", state.drinkName.trim());
+      formData.append("ingredients", state.ingredients.trim());
+      formData.append("userAtmosphere", state.atmosphereInput.trim());
+      formData.append("temperature", state.temperature);
+
+      const blobKey =
+        activeItem?.cutoutStatus === "done" && activeItem.cutoutBlobKey
+          ? activeItem.cutoutBlobKey
+          : activeItem?.rawBlobKey;
+
+      if (blobKey) {
+        const blob = await getBlob(blobKey);
+        if (blob) {
+          formData.append(
+            "image",
+            new File([blob], activeItem?.fileName || "beverage.png", {
+              type: blob.type || "image/png",
+            })
+          );
+        }
+      }
+
+      const res = await fetch("/api/ai/atmosphere", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      const data = (await res.json()) as AtmosphereResponse;
+
+      setDetectedTemp(data.detectedTemperature);
+      if (data.trendNotesZhTW || data.trendNotesEn) {
+        setTrendNotes({
+          zhTW: data.trendNotesZhTW,
+          en: data.trendNotesEn,
+        });
+      }
+
+      updateState({
+        temperature:
+          state.temperature === "auto"
+            ? data.detectedTemperature
+            : state.temperature,
+        atmospherePrompt: {
+          zhTW: data.bilingualPrompt.zhTW,
+          en: data.bilingualPrompt.en,
+          reasoningZhTW:
+            data.bilingualPrompt.reasoningZhTW || data.trendNotesZhTW,
+          reasoningEn: data.bilingualPrompt.reasoningEn || data.trendNotesEn,
+        },
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to generate smart atmosphere visual direction."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEnglishEdit = (enValue: string) => {
+    updateState({
+      atmospherePrompt: {
+        zhTW:
+          state.atmospherePrompt?.zhTW ||
+          state.atmosphereInput ||
+          "手動編輯英文視覺提示詞",
+        en: enValue,
+        reasoningZhTW: state.atmospherePrompt?.reasoningZhTW,
+        reasoningEn: state.atmospherePrompt?.reasoningEn,
+      },
+    });
+  };
+
+  const activeTempDisplay =
+    detectedTemp ?? (state.temperature !== "auto" ? state.temperature : null);
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="font-mono text-xs">
+              STEP 03
+            </Badge>
+            <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
+              AI Smart Atmosphere &amp; Trend Styling
+            </Badge>
+          </div>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            Atmosphere &amp; Visual Direction
+          </h2>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            Describe your desired mood in Traditional Chinese or English, choose
+            beverage temperature, and let Gemini compose a high-craft commercial
+            photography scene calibrated to current beverage design trends.
+          </p>
+        </div>
+
+        <Button
+          onClick={handleGenerateAtmosphere}
+          disabled={loading}
+          className="gap-2 bg-amber-600 text-white hover:bg-amber-700"
+        >
+          {loading ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Sparkles className="size-4" />
+          )}
+          AI Smart Atmosphere
+        </Button>
+      </div>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertCircle className="size-4" />
+          <AlertTitle>Atmosphere Generation Failed</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>{error}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleGenerateAtmosphere}
+              className="gap-1.5"
+            >
+              <RefreshCw className="size-3.5" />
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Atmosphere & Temperature Form */}
+      <Card className="border-border/80 bg-card/90 shadow-xs">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Palette className="size-4 text-amber-500" />
+            Scene Direction &amp; Beverage Temperature
+          </CardTitle>
+          <CardDescription>
+            Cold drinks automatically receive frosty macro condensation droplets
+            and sunlit translucent backlighting; hot drinks receive soft rising
+            steam wisps and warm tactile surface contrast.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {/* Temperature Selector */}
+          <div className="space-y-2.5">
+            <Label className="text-sm font-medium">
+              Beverage Temperature（飲品冷熱狀態）
+            </Label>
+            <div className="grid gap-2.5 sm:grid-cols-3">
+              {TEMPERATURE_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = state.temperature === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => updateState({ temperature: opt.value })}
+                    className={cn(
+                      "flex items-center gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer",
+                      active
+                        ? "border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/20"
+                        : "border-border/80 bg-background/70 hover:border-amber-500/40"
+                    )}
+                  >
+                    <div
+                      className={cn(
+                        "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                        active
+                          ? opt.value === "cold"
+                            ? "bg-sky-500 text-white"
+                            : opt.value === "hot"
+                              ? "bg-orange-500 text-white"
+                              : "bg-amber-500 text-white"
+                          : "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      <Icon className="size-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold">{opt.label}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {opt.zhLabel}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Custom Atmosphere Textarea */}
+          <div className="space-y-2.5">
+            <Label htmlFor="atmosphere-textarea" className="text-sm font-medium">
+              Custom Atmosphere &amp; Surface Mood（自訂風格與場景描述）
+            </Label>
+            <Textarea
+              id="atmosphere-textarea"
+              value={state.atmosphereInput}
+              onChange={(e) => updateState({ atmosphereInput: e.target.value })}
+              placeholder="留空可直接交由 AI 依據杯身與配料智慧設計，或輸入您的想法，例如：夏日陽光午後、清爽葡萄柚果片點綴、天然淺灰石材與清新水霧光影..."
+              className="min-h-24 resize-y text-sm leading-relaxed"
+            />
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {ATMOSPHERE_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => updateState({ atmosphereInput: preset })}
+                  className="rounded-full border border-border/80 bg-background px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-amber-500/50 hover:text-foreground cursor-pointer"
+                >
+                  + {preset}
+                </button>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Detected Temperature & Market Trend Insights */}
+      {(activeTempDisplay || trendNotes) && (
+        <Card className="border-amber-500/30 bg-amber-500/[0.03] shadow-xs">
+          <CardContent className="space-y-3 pt-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                className={cn(
+                  "gap-1.5",
+                  activeTempDisplay === "cold"
+                    ? "bg-sky-500/15 text-sky-700 hover:bg-sky-500/15 dark:text-sky-300"
+                    : "bg-orange-500/15 text-orange-700 hover:bg-orange-500/15 dark:text-orange-300"
+                )}
+              >
+                {activeTempDisplay === "cold" ? (
+                  <>
+                    <Snowflake className="size-3.5" />
+                    Detected Temperature: Cold 冰飲 (Macro Condensation Enabled)
+                  </>
+                ) : (
+                  <>
+                    <Flame className="size-3.5" />
+                    Detected Temperature: Hot 熱飲 (Delicate Steam Wisps Enabled)
+                  </>
+                )}
+              </Badge>
+              {trendNotes && (
+                <Badge variant="outline" className="gap-1 text-xs">
+                  <TrendingUp className="size-3 text-amber-500" />
+                  Market Trend Insight
+                </Badge>
+              )}
+            </div>
+
+            {trendNotes && (
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="rounded-lg border border-border/60 bg-background/80 p-3 text-xs leading-relaxed">
+                  <p className="mb-1 font-semibold text-foreground">
+                    市場視覺趨勢洞察（繁體中文）
+                  </p>
+                  <p className="text-muted-foreground">{trendNotes.zhTW}</p>
+                </div>
+                <div className="rounded-lg border border-border/60 bg-background/80 p-3 text-xs leading-relaxed">
+                  <p className="mb-1 font-semibold text-foreground">
+                    Commercial Trend Notes (EN)
+                  </p>
+                  <p className="text-muted-foreground">{trendNotes.en}</p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Bilingual Prompt Transparency (Editable English Payload) */}
+      <BilingualPromptPanel
+        title="Step 3 · Bilingual Atmosphere Prompt (Editable English Payload)"
+        subtitle="Review the Traditional Chinese interpretation on the left. You may fine-tune the English prompt on the right — ONLY this English prompt is sent to Nano Banana in Step 5."
+        prompt={
+          state.atmospherePrompt ?? {
+            zhTW:
+              state.atmosphereInput ||
+              "尚未產生 AI 智慧氛圍提示詞。點擊右上角「AI Smart Atmosphere」，或於右側直接輸入英文場景提示詞。",
+            en: "",
+          }
+        }
+        editableEnglish
+        onEnglishChange={handleEnglishEdit}
+        englishPlaceholder="Click 'AI Smart Atmosphere' above or write custom English commercial scene direction here..."
+      />
+
+      {/* Footer Nav */}
+      <div className="flex items-center justify-between border-t border-border/70 pt-4">
+        <Button
+          variant="outline"
+          onClick={() => setActiveStep(2)}
+          className="gap-2"
+        >
+          <ArrowLeft className="size-4" />
+          Back to Step 2
+        </Button>
+        <Button size="lg" onClick={() => setActiveStep(4)} className="gap-2">
+          Next: Step 4 · Marketing Copy
+          <ArrowRight className="size-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}
