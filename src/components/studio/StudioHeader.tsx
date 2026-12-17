@@ -164,13 +164,13 @@ export function StudioHeader({
             ) : vpsSyncStatus === "synced" ? (
               <>
                 <CheckCircle2 className="size-3.5 text-emerald-500" />
-                <span className="hidden lg:inline">Save to VPS (同步儲存專案)</span>
+                <span className="hidden lg:inline">Save to VPS (同步儲存)</span>
                 <span className="hidden sm:inline lg:hidden">Saved</span>
               </>
             ) : (
               <>
                 <CloudUpload className="size-3.5" />
-                <span className="hidden lg:inline">Save to VPS (同步儲存專案)</span>
+                <span className="hidden lg:inline">Save to VPS (同步儲存)</span>
                 <span className="hidden sm:inline lg:hidden">Save VPS</span>
               </>
             )}

@@ -358,7 +358,7 @@ export function SavedProjectsDrawer({
                             ) : (
                               <>
                                 <FolderOpen className="size-3.5" />
-                                Load &amp; Edit (載入重新編修)
+                                Load &amp; Edit (載入重編)
                               </>
                             )}
                           </Button>
@@ -372,7 +372,7 @@ export function SavedProjectsDrawer({
                             aria-label={`Delete ${project.drinkName}`}
                           >
                             <Trash2 className="size-3.5" />
-                            Delete
+                            Delete (刪除)
                           </Button>
                         </div>
                       )}

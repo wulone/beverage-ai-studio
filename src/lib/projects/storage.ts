@@ -284,11 +284,23 @@ export async function saveProjectToDisk(
   // 5. All Master Variants (up to 3)
   const nextVariants = input.variants ?? existing?.variants ?? [];
   const validVariantIds = new Set(nextVariants.map((v) => v.id));
+  const resolvedSelectedVariantId =
+    input.selectedVariantId !== undefined
+      ? input.selectedVariantId
+      : (existing?.selectedVariantId ?? nextVariants[0]?.id ?? null);
+
+  // Link selected hero variant to master-4k.png so clients don't upload duplicates
+  if (resolvedSelectedVariantId && assets.masterGraphic4KFile) {
+    assets.variantFiles[resolvedSelectedVariantId] = assets.masterGraphic4KFile;
+  }
 
   // Remove orphaned old variant files no longer in the workspace
   for (const [oldVariantId, oldFile] of Object.entries(assets.variantFiles)) {
     if (!validVariantIds.has(oldVariantId)) {
-      if (isValidAssetFileName(oldFile)) {
+      if (
+        isValidAssetFileName(oldFile) &&
+        oldFile !== assets.masterGraphic4KFile
+      ) {
         await fs.unlink(path.join(projectDir, oldFile)).catch(() => {});
       }
       delete assets.variantFiles[oldVariantId];
@@ -315,13 +327,37 @@ export async function saveProjectToDisk(
     pendingCutoutRevision: undefined,
   }));
   const validItemIds = new Set(nextItems.map((i) => i.id));
+  const resolvedActiveItemId =
+    input.activeItemId !== undefined
+      ? input.activeItemId
+      : (existing?.activeItemId ?? nextItems[0]?.id ?? null);
+
+  // Link active hero item to raw-image / cutout-4k.png so clients don't upload duplicates
+  if (resolvedActiveItemId) {
+    const existingHeroEntry = assets.itemFiles[resolvedActiveItemId] ?? {};
+    assets.itemFiles[resolvedActiveItemId] = {
+      ...existingHeroEntry,
+      ...(assets.rawImageFile ? { rawFile: assets.rawImageFile } : {}),
+      ...(assets.cutoutImage4KFile
+        ? { cutoutFile: assets.cutoutImage4KFile }
+        : {}),
+    };
+  }
 
   for (const [oldItemId, entry] of Object.entries(assets.itemFiles)) {
     if (!validItemIds.has(oldItemId)) {
-      if (entry.rawFile && isValidAssetFileName(entry.rawFile)) {
+      if (
+        entry.rawFile &&
+        isValidAssetFileName(entry.rawFile) &&
+        entry.rawFile !== assets.rawImageFile
+      ) {
         await fs.unlink(path.join(projectDir, entry.rawFile)).catch(() => {});
       }
-      if (entry.cutoutFile && isValidAssetFileName(entry.cutoutFile)) {
+      if (
+        entry.cutoutFile &&
+        isValidAssetFileName(entry.cutoutFile) &&
+        entry.cutoutFile !== assets.cutoutImage4KFile
+      ) {
         await fs.unlink(path.join(projectDir, entry.cutoutFile)).catch(() => {});
       }
       delete assets.itemFiles[oldItemId];

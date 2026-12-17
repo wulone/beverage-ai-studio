@@ -135,6 +135,10 @@ export function useStudioState() {
   const blobUrlsRef = useRef<Record<string, string>>({});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncInFlightRef = useRef(false);
+  const syncedBlobsRef = useRef<{ projectId: string | null; keys: Set<string> }>({
+    projectId: null,
+    keys: new Set<string>(),
+  });
 
   useEffect(() => {
     stateRef.current = state;
@@ -336,6 +340,7 @@ export function useStudioState() {
   const storeBlob = useCallback(
     async (key: string, blob: Blob): Promise<string> => {
       await saveMediaBlob(key, blob);
+      syncedBlobsRef.current.keys.delete(key);
       const nextUrl = URL.createObjectURL(blob);
 
       setBlobUrls((prev) => {
@@ -475,14 +480,17 @@ export function useStudioState() {
     const fresh = createInitialWorkspaceState();
     stateRef.current = fresh;
     setState(fresh);
+    syncedBlobsRef.current = { projectId: null, keys: new Set<string>() };
     setVpsSyncStatus("idle");
     setVpsSyncError(null);
     setSaveStatus("saved");
   }, [revokeAllUrls]);
 
   /**
-   * Syncs the active workspace snapshot (all prompts + binary blobs from IndexedDB)
+   * Syncs the active workspace snapshot (all prompts + new/changed binary blobs from IndexedDB)
    * to the VPS local file-system archive (`data/saved-projects/[projectId]/`).
+   * Deduplicates hero files and skips unchanged already-synced blobs so incremental
+   * auto-syncs stay fast and compact on VPS deployments behind Nginx.
    */
   const syncProjectToVps = useCallback(
     async (
@@ -511,6 +519,18 @@ export function useStudioState() {
           snapshot.variants.find((v) => v.id === snapshot.selectedVariantId) ??
           snapshot.variants[0] ??
           null;
+
+        const sameProjectSynced =
+          Boolean(snapshot.projectId) &&
+          syncedBlobsRef.current.projectId === snapshot.projectId
+            ? syncedBlobsRef.current.keys
+            : new Set<string>();
+        const uploadedThisSync = new Set<string>();
+
+        const shouldUploadKey = (blobKey?: string): blobKey is string => {
+          if (!blobKey) return false;
+          return !sameProjectSynced.has(blobKey);
+        };
 
         const formData = new FormData();
         formData.append("trigger", trigger);
@@ -544,8 +564,8 @@ export function useStudioState() {
           })
         );
 
-        // Attach hero raw image, 4K cutout, 4K master graphic, and 5s video
-        if (heroItem?.rawBlobKey) {
+        // Attach hero raw image, 4K cutout, 4K master graphic, and 5s video (deduplicated)
+        if (heroItem && shouldUploadKey(heroItem.rawBlobKey)) {
           const rawBlob = await loadMediaBlob(heroItem.rawBlobKey);
           if (rawBlob) {
             formData.append(
@@ -554,10 +574,11 @@ export function useStudioState() {
                 type: rawBlob.type || heroItem.mimeType || "image/png",
               })
             );
+            uploadedThisSync.add(heroItem.rawBlobKey);
           }
         }
 
-        if (heroItem?.cutoutBlobKey) {
+        if (heroItem && shouldUploadKey(heroItem.cutoutBlobKey)) {
           const cutoutBlob = await loadMediaBlob(heroItem.cutoutBlobKey);
           if (cutoutBlob) {
             formData.append(
@@ -566,10 +587,11 @@ export function useStudioState() {
                 type: cutoutBlob.type || "image/png",
               })
             );
+            uploadedThisSync.add(heroItem.cutoutBlobKey);
           }
         }
 
-        if (heroVariant?.imageBlobKey) {
+        if (heroVariant && shouldUploadKey(heroVariant.imageBlobKey)) {
           const masterBlob = await loadMediaBlob(heroVariant.imageBlobKey);
           if (masterBlob) {
             formData.append(
@@ -578,10 +600,14 @@ export function useStudioState() {
                 type: masterBlob.type || "image/png",
               })
             );
+            uploadedThisSync.add(heroVariant.imageBlobKey);
           }
         }
 
-        if (snapshot.video?.status === "done" && snapshot.video.videoBlobKey) {
+        if (
+          snapshot.video?.status === "done" &&
+          shouldUploadKey(snapshot.video.videoBlobKey)
+        ) {
           const videoBlob = await loadMediaBlob(snapshot.video.videoBlobKey);
           if (videoBlob) {
             formData.append(
@@ -590,11 +616,14 @@ export function useStudioState() {
                 type: videoBlob.type || snapshot.video.mimeType || "video/mp4",
               })
             );
+            uploadedThisSync.add(snapshot.video.videoBlobKey);
           }
         }
 
-        // Attach all 3 generated variants so user can switch/compare after reloading
+        // Attach non-hero generated variants (hero variant is linked to master-4k.png server-side)
         for (const variant of snapshot.variants) {
+          if (heroVariant && variant.id === heroVariant.id) continue;
+          if (!shouldUploadKey(variant.imageBlobKey)) continue;
           const vBlob = await loadMediaBlob(variant.imageBlobKey);
           if (vBlob) {
             formData.append(
@@ -603,21 +632,26 @@ export function useStudioState() {
                 type: vBlob.type || "image/png",
               })
             );
+            uploadedThisSync.add(variant.imageBlobKey);
           }
         }
 
-        // Attach all uploaded batch items
+        // Attach additional batch items (hero item is linked to raw-image / cutout-4k.png server-side)
         for (const item of snapshot.items) {
-          const rBlob = await loadMediaBlob(item.rawBlobKey);
-          if (rBlob) {
-            formData.append(
-              `itemRaw:${item.id}`,
-              new File([rBlob], item.fileName || `${item.id}_raw.png`, {
-                type: rBlob.type || item.mimeType || "image/png",
-              })
-            );
+          if (heroItem && item.id === heroItem.id) continue;
+          if (shouldUploadKey(item.rawBlobKey)) {
+            const rBlob = await loadMediaBlob(item.rawBlobKey);
+            if (rBlob) {
+              formData.append(
+                `itemRaw:${item.id}`,
+                new File([rBlob], item.fileName || `${item.id}_raw.png`, {
+                  type: rBlob.type || item.mimeType || "image/png",
+                })
+              );
+              uploadedThisSync.add(item.rawBlobKey);
+            }
           }
-          if (item.cutoutBlobKey) {
+          if (shouldUploadKey(item.cutoutBlobKey)) {
             const cBlob = await loadMediaBlob(item.cutoutBlobKey);
             if (cBlob) {
               formData.append(
@@ -626,6 +660,7 @@ export function useStudioState() {
                   type: cBlob.type || "image/png",
                 })
               );
+              uploadedThisSync.add(item.cutoutBlobKey);
             }
           }
         }
@@ -647,6 +682,15 @@ export function useStudioState() {
         }
 
         const saved = (await res.json()) as SaveProjectResponse;
+        const mergedSyncedKeys = new Set(sameProjectSynced);
+        for (const k of uploadedThisSync) {
+          mergedSyncedKeys.add(k);
+        }
+        syncedBlobsRef.current = {
+          projectId: saved.project.id,
+          keys: mergedSyncedKeys,
+        };
+
         updateState({
           projectId: saved.project.id,
           projectCreatedAt: saved.project.createdAt,
@@ -878,6 +922,10 @@ export function useStudioState() {
       setBlobUrls(nextUrls);
       stateRef.current = restoredState;
       setState(restoredState);
+      syncedBlobsRef.current = {
+        projectId: project.id,
+        keys: new Set(Object.keys(nextUrls)),
+      };
       await saveWorkspaceState(restoredState);
       await refreshStorageStats();
       setVpsSyncStatus("synced");

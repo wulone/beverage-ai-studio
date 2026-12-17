@@ -69,7 +69,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
   const [globalError, setGlobalError] = useState<string | null>(null);
 
   // Interactive cutout revision state scoped cleanly to the active item
-  const [showRefinePanel, setShowRefinePanel] = useState(false);
+  const [showRefinePanel, setShowRefinePanel] = useState(true);
   const [refineInstruction, setRefineInstruction] = useState("");
   const [isRefining, setIsRefining] = useState(false);
   const [refineErrorState, setRefineErrorState] = useState<{
