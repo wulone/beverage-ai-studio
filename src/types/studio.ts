@@ -143,6 +143,13 @@ export interface ExportItemProgress {
   error?: string;
 }
 
+export interface ExportedDriveSubfolder {
+  folderId: string;
+  folderName: string;
+  folderUrl: string;
+  version: number;
+}
+
 export type StudioStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type StudioTemperature = "cold" | "hot" | "auto";
@@ -173,6 +180,7 @@ export interface StudioWorkspaceState {
   includeVideoAdCopy?: boolean;
   video: VideoAsset | null;
   exportProgress: ExportItemProgress[];
+  lastExportedFolder?: ExportedDriveSubfolder | null;
   updatedAt: string;
 }
 
@@ -318,8 +326,16 @@ export interface GenerateVideoResponse {
  * Response: application/x-ndjson stream of ExportStreamEvent lines
  */
 export type ExportStreamEvent =
+  | { type: "folder"; folder: ExportedDriveSubfolder }
   | { type: "progress"; item: ExportItemProgress }
-  | { type: "complete"; items: ExportItemProgress[]; folderUrl: string }
+  | {
+      type: "complete";
+      items: ExportItemProgress[];
+      folderUrl: string;
+      folderId?: string;
+      folderName?: string;
+      version?: number;
+    }
   | { type: "error"; message: string };
 
 /* ========================================================================== */

@@ -182,6 +182,174 @@ export function createDriveClient(): DriveClient {
   );
 }
 
+export interface DriveSubfolderResult {
+  folderId: string;
+  folderName: string;
+  folderUrl: string;
+  version: number;
+}
+
+const DRIVE_FOLDER_MIME = "application/vnd.google-apps.folder";
+
+function escapeDriveQueryValue(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Lists all non-trashed subfolder names directly inside a parent Google Drive
+ * folder (`mimeType = 'application/vnd.google-apps.folder' and trashed = false`).
+ */
+export async function listSubfolderNames(
+  drive: DriveClient,
+  parentFolderId: string,
+): Promise<Set<string>> {
+  const escapedFolderId = escapeDriveQueryValue(parentFolderId);
+  const existingFolders = new Set<string>();
+  let pageToken: string | undefined;
+
+  do {
+    const response = await drive.files.list({
+      q: `'${escapedFolderId}' in parents and mimeType = '${DRIVE_FOLDER_MIME}' and trashed = false`,
+      fields: "nextPageToken, files(id, name)",
+      pageSize: 1000,
+      pageToken,
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+
+    const files = response.data.files ?? [];
+    for (const file of files) {
+      if (file.name) {
+        existingFolders.add(file.name);
+      }
+    }
+
+    pageToken = response.data.nextPageToken ?? undefined;
+  } while (pageToken);
+
+  return existingFolders;
+}
+
+/**
+ * Formats an export batch subfolder name using the strict convention:
+ * `YYYY-MM-DD - [Drink Name] - V[N]`
+ */
+export function formatExportSubfolderName(
+  dateStr: string,
+  drinkName: string,
+  version: number,
+): string {
+  return `${dateStr} - ${drinkName} - V${version}`;
+}
+
+/**
+ * Determines the next available versioned subfolder suffix (`V0`, `V1`, `V2`, ...)
+ * matching `YYYY-MM-DD - [Drink Name] - V*` inside the parent folder so
+ * existing export subfolders are never overwritten.
+ */
+export function resolveNextSubfolderVersion(
+  existingFolderNames: Set<string>,
+  dateStr: string,
+  drinkName: string,
+): { version: number; folderName: string } {
+  const prefix = `${dateStr} - ${drinkName} - V`;
+  const matcher = new RegExp(`^${escapeRegExp(prefix)}(\\d+)$`, "i");
+  const existingLower = new Set<string>();
+  let maxVersion = -1;
+
+  for (const name of existingFolderNames) {
+    const trimmed = name.trim();
+    existingLower.add(trimmed.toLowerCase());
+    const match = trimmed.match(matcher);
+    if (match?.[1]) {
+      const parsed = Number.parseInt(match[1], 10);
+      if (Number.isFinite(parsed) && parsed > maxVersion) {
+        maxVersion = parsed;
+      }
+    }
+  }
+
+  let nextVersion = maxVersion + 1;
+  while (true) {
+    const candidate = formatExportSubfolderName(
+      dateStr,
+      drinkName,
+      nextVersion,
+    );
+    if (
+      !existingFolderNames.has(candidate) &&
+      !existingLower.has(candidate.toLowerCase())
+    ) {
+      existingFolderNames.add(candidate);
+      return { version: nextVersion, folderName: candidate };
+    }
+    nextVersion += 1;
+  }
+}
+
+/**
+ * Creates a new Google Drive subfolder inside `parentFolderId`.
+ */
+export async function createDriveSubfolder(
+  drive: DriveClient,
+  parentFolderId: string,
+  folderName: string,
+): Promise<{ folderId: string; folderName: string; folderUrl: string }> {
+  const response = await drive.files.create({
+    requestBody: {
+      name: folderName,
+      mimeType: DRIVE_FOLDER_MIME,
+      parents: [parentFolderId],
+    },
+    fields: "id, name, webViewLink",
+    supportsAllDrives: true,
+  });
+
+  const folderId = response.data.id;
+  if (!folderId) {
+    throw new Error(
+      `Google Drive did not return a folder ID after creating "${folderName}".`,
+    );
+  }
+
+  return {
+    folderId,
+    folderName: response.data.name || folderName,
+    folderUrl: getDriveFolderUrl(folderId),
+  };
+}
+
+/**
+ * Queries the parent Google Drive folder for existing `YYYY-MM-DD - [Drink Name] - V*`
+ * subfolders, calculates the next unused version (`V0`, `V1`, `V2`, ...), and
+ * creates the new dedicated subfolder for the current export batch.
+ */
+export async function createVersionedExportSubfolder(
+  drive: DriveClient,
+  parentFolderId: string,
+  dateStr: string,
+  drinkName: string,
+): Promise<DriveSubfolderResult> {
+  const existingFolders = await listSubfolderNames(drive, parentFolderId);
+  const { version, folderName } = resolveNextSubfolderVersion(
+    existingFolders,
+    dateStr,
+    drinkName,
+  );
+  const created = await createDriveSubfolder(drive, parentFolderId, folderName);
+
+  return {
+    folderId: created.folderId,
+    folderName: created.folderName,
+    folderUrl: created.folderUrl,
+    version,
+  };
+}
+
 /**
  * Lists all non-trashed file names inside a Google Drive folder, paginating
  * through all pages.
@@ -190,7 +358,7 @@ export async function listFolderFileNames(
   drive: DriveClient,
   folderId: string,
 ): Promise<Set<string>> {
-  const escapedFolderId = folderId.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const escapedFolderId = escapeDriveQueryValue(folderId);
   const existingNames = new Set<string>();
   let pageToken: string | undefined;
 
@@ -229,13 +397,14 @@ export function resolveNextVersion(
   drinkName: string,
   usageKey: DeliverableKey,
   ext: "png" | "mp4",
+  startVersion = 0,
 ): { version: number; fileName: string } {
   const existingLower = new Set<string>();
   for (const name of existingNames) {
     existingLower.add(name.toLowerCase());
   }
 
-  let version = 0;
+  let version = Math.max(0, startVersion);
   while (true) {
     const candidate = formatDeliverableFileName(
       dateStr,

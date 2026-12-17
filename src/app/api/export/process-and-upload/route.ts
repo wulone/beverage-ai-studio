@@ -12,8 +12,7 @@ import {
 import { renderDeliverableBuffer } from "@/lib/media/smart-crop";
 import {
   createDriveClient,
-  getDriveFolderUrl,
-  listFolderFileNames,
+  createVersionedExportSubfolder,
   normalizeDriveFolderId,
   resolveNextVersion,
   uploadFileToDrive,
@@ -124,7 +123,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const safeDrinkName = sanitizeDrinkName(
     typeof drinkNameEntry === "string" ? drinkNameEntry : "",
   );
-  const targetFolderId = normalizeDriveFolderId(
+  const parentFolderId = normalizeDriveFolderId(
     typeof folderIdEntry === "string" ? folderIdEntry : undefined,
   );
 
@@ -164,16 +163,32 @@ export async function POST(request: NextRequest): Promise<Response> {
 
       try {
         const drive = createDriveClient();
-        const existingNames = await listFolderFileNames(drive, targetFolderId);
+
+        // Auto-create a dedicated, non-destructive versioned subfolder inside the
+        // parent Google Drive folder: `YYYY-MM-DD - [Drink Name] - V[N]`
+        const exportSubfolder = await createVersionedExportSubfolder(
+          drive,
+          parentFolderId,
+          resolvedDateStr,
+          safeDrinkName,
+        );
+
+        emit({
+          type: "folder",
+          folder: exportSubfolder,
+        });
+
+        const existingNamesInSubfolder = new Set<string>();
         const finalItems: ExportItemProgress[] = [];
 
         for (const spec of DELIVERABLE_SPECS) {
           const { version, fileName } = resolveNextVersion(
-            existingNames,
+            existingNamesInSubfolder,
             resolvedDateStr,
             safeDrinkName,
             spec.key,
             spec.ext,
+            exportSubfolder.version,
           );
 
           if (spec.kind === "video" && !videoBuffer) {
@@ -220,7 +235,7 @@ export async function POST(request: NextRequest): Promise<Response> {
 
             const uploaded = await uploadFileToDrive(
               drive,
-              targetFolderId,
+              exportSubfolder.folderId,
               fileName,
               mimeType,
               buffer,
@@ -253,7 +268,10 @@ export async function POST(request: NextRequest): Promise<Response> {
         emit({
           type: "complete",
           items: finalItems,
-          folderUrl: getDriveFolderUrl(targetFolderId),
+          folderUrl: exportSubfolder.folderUrl,
+          folderId: exportSubfolder.folderId,
+          folderName: exportSubfolder.folderName,
+          version: exportSubfolder.version,
         });
       } catch (fatalErr) {
         emit({

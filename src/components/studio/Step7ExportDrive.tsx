@@ -40,6 +40,7 @@ import type { StudioController } from "@/hooks/useStudioState";
 import type {
   DeliverableKey,
   DeliverableSpec,
+  ExportedDriveSubfolder,
   ExportItemProgress,
   ExportStreamEvent,
 } from "@/types/studio";
@@ -104,6 +105,8 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
   const [completedFolderUrl, setCompletedFolderUrl] = useState<string | null>(
     null
   );
+  const [createdSubfolder, setCreatedSubfolder] =
+    useState<ExportedDriveSubfolder | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<DeliverableKey | null>(
     null
   );
@@ -171,7 +174,9 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
   }
 
   const normalizedFolderId = folderId.trim() || DEFAULT_DRIVE_FOLDER_ID;
+  const activeSubfolder = createdSubfolder ?? state.lastExportedFolder ?? null;
   const liveFolderUrl =
+    activeSubfolder?.folderUrl ||
     completedFolderUrl ||
     `https://drive.google.com/drive/folders/${normalizedFolderId}`;
 
@@ -201,9 +206,10 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
     setIsExporting(true);
     setExportError(null);
     setCompletedFolderUrl(null);
+    setCreatedSubfolder(null);
 
     const initial = buildInitialProgress();
-    updateState({ exportProgress: initial });
+    updateState({ exportProgress: initial, lastExportedFolder: null });
 
     try {
       const masterBlob = await getBlob(selectedVariant.imageBlobKey);
@@ -264,7 +270,11 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
       let buffer = "";
 
       const applyEvent = (event: ExportStreamEvent) => {
-        if (event.type === "progress") {
+        if (event.type === "folder") {
+          setCreatedSubfolder(event.folder);
+          setCompletedFolderUrl(event.folder.folderUrl);
+          updateState({ lastExportedFolder: event.folder });
+        } else if (event.type === "progress") {
           updateState((prev) => {
             const existing =
               prev.exportProgress.length > 0
@@ -279,10 +289,26 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             return { ...prev, exportProgress: next };
           });
         } else if (event.type === "complete") {
-          updateState({ exportProgress: event.items });
+          const finalSubfolder: ExportedDriveSubfolder | undefined =
+            event.folderId && event.folderName
+              ? {
+                  folderId: event.folderId,
+                  folderName: event.folderName,
+                  folderUrl: event.folderUrl,
+                  version: event.version ?? 0,
+                }
+              : undefined;
+          if (finalSubfolder) {
+            setCreatedSubfolder(finalSubfolder);
+          }
           setCompletedFolderUrl(event.folderUrl);
+          updateState({
+            exportProgress: event.items,
+            ...(finalSubfolder ? { lastExportedFolder: finalSubfolder } : {}),
+          });
           void syncProjectToVps("step7_export", {
             exportProgress: event.items,
+            ...(finalSubfolder ? { lastExportedFolder: finalSubfolder } : {}),
           });
         } else if (event.type === "error") {
           setExportError(event.message);
@@ -545,7 +571,8 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
   };
 
   const showCompleteBanner =
-    !isExporting && (Boolean(completedFolderUrl) || doneCount > 0);
+    !isExporting &&
+    (Boolean(activeSubfolder) || Boolean(completedFolderUrl) || doneCount > 0);
 
   return (
     <div className="space-y-6">
@@ -557,7 +584,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               STEP 07
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-              12-Format Smart Crop · Auto-Versioned Drive Sync
+              12-Format Smart Crop · Auto-Versioned Subfolder Sync
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
@@ -566,8 +593,12 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
           <p className="max-w-2xl text-sm text-muted-foreground">
             Losslessly center-crop your locked 4K Master across POS, US Letter
             print, web banners, social media, and delivery platforms, then
-            auto-upload all 12 versioned deliverables straight into your Google
-            Drive folder without ever overwriting prior versions.
+            auto-create a dedicated versioned subfolder (
+            <code className="font-mono text-xs">
+              YYYY-MM-DD - [Drink Name] - V[N]
+            </code>
+            ) inside Google Drive and upload all 12 deliverables cleanly inside
+            it.
           </p>
         </div>
 
@@ -621,12 +652,22 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             Google Drive Delivery Complete — {doneCount} /{" "}
             {CLIENT_DELIVERABLE_SPECS.length} Deliverables Uploaded
           </AlertTitle>
-          <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-emerald-900/80 dark:text-emerald-200/80">
-              {errorCount > 0
-                ? `${doneCount} files uploaded cleanly with auto-incremented version tags (${errorCount} skipped or errored — inspect rows below).`
-                : `All ${doneCount} commercial deliverables were losslessly rendered and archived with strict versioned naming.`}
-            </span>
+          <AlertDescription className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-1">
+              {activeSubfolder && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-emerald-900 dark:text-emerald-100">
+                  <span className="font-medium">Created Subfolder:</span>
+                  <code className="rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold">
+                    {activeSubfolder.folderName}
+                  </code>
+                </div>
+              )}
+              <span className="block text-xs text-emerald-900/80 dark:text-emerald-200/80">
+                {errorCount > 0
+                  ? `${doneCount} files uploaded cleanly inside the dedicated versioned subfolder (${errorCount} skipped or errored — inspect rows below).`
+                  : `All ${doneCount} commercial deliverables were losslessly rendered and archived inside the dedicated versioned subfolder.`}
+              </span>
+            </div>
             <Button
               asChild
               size="sm"
@@ -672,7 +713,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <HardDrive className="size-4 text-amber-500" />
-                Target Google Drive Folder
+                Parent Google Drive Folder
               </CardTitle>
               {driveAuth?.personalConnected ? (
                 <Badge className="gap-1 bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
@@ -690,7 +731,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             </div>
             <CardDescription className="text-xs">
               {driveAuth?.personalConnected
-                ? "Uploading as your personal Google account (OAuth 2.0) using your personal My Drive quota."
+                ? "Uploading as your personal Google account (OAuth 2.0). A fresh versioned subfolder is created inside this parent folder for each export batch."
                 : driveAuth?.serviceAccountAvailable
                   ? "Personal Drive not connected (Service Account fallback active). Connect your personal Google account to upload into personal @gmail.com folders."
                   : "Connect your personal Google Drive account (OAuth 2.0) to upload deliverables directly."}
@@ -730,7 +771,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
 
             <div className="space-y-1.5">
               <Label htmlFor="drive-folder-id" className="text-xs font-medium">
-                Google Drive Folder ID (Optional Override)
+                Parent Google Drive Folder ID (Optional Override)
               </Label>
               <div className="flex gap-2">
                 <Input
@@ -754,11 +795,13 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                 )}
               </div>
             </div>
-            <div className="flex items-center justify-between text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">
                 Included assets:{" "}
                 <strong className="text-foreground">
-                  {hasVideo ? "11 Images + 5s Video (12/12)" : "11 Images (Video not generated in Step 6)"}
+                  {hasVideo
+                    ? "11 Images + 5s Video (12/12)"
+                    : "11 Images (Video not generated in Step 6)"}
                 </strong>
               </span>
               <a
@@ -767,7 +810,9 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-medium text-amber-600 hover:underline dark:text-amber-400"
               >
-                Open Folder
+                {activeSubfolder
+                  ? `Open ${activeSubfolder.folderName}`
+                  : "Open Parent Folder"}
                 <ExternalLink className="size-3" />
               </a>
             </div>
@@ -779,7 +824,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Sparkles className="size-4 text-amber-500" />
-                Strict Versioned Naming Convention
+                Auto-Versioned Subfolder &amp; File Naming
               </CardTitle>
               <Badge
                 variant="secondary"
@@ -789,31 +834,46 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               </Badge>
             </div>
             <CardDescription className="text-xs">
-              Pattern:{" "}
+              Subfolder:{" "}
               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                YYYY-MM-DD - [Drink Name] - [Image Usage] - V[N].[ext]
+                YYYY-MM-DD - [Drink Name] - V[N]/
               </code>
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5">
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.05] px-3.5 py-2.5">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Live Filename Preview
-              </p>
-              <p className="mt-0.5 break-all font-mono text-xs font-semibold text-foreground">
-                {previewDeliverableFileName(
-                  todayStr,
-                  sanitizedName,
-                  "Clover Pos",
-                  "png",
-                  0
-                )}
-              </p>
+            <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.05] px-3.5 py-2.5">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {activeSubfolder
+                    ? "Latest Created Drive Subfolder"
+                    : "Next Subfolder Preview"}
+                </p>
+                <p className="mt-0.5 break-all font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  {activeSubfolder
+                    ? `${activeSubfolder.folderName}/`
+                    : `${todayStr} - ${sanitizedName} - V0/`}
+                </p>
+              </div>
+              <div className="border-t border-amber-500/20 pt-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  File Inside Subfolder Preview
+                </p>
+                <p className="mt-0.5 break-all font-mono text-xs font-semibold text-foreground">
+                  {previewDeliverableFileName(
+                    todayStr,
+                    sanitizedName,
+                    "Clover Pos",
+                    "png",
+                    activeSubfolder?.version ?? 0
+                  )}
+                </p>
+              </div>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Before uploading, the server inspects the Drive folder and
-              automatically increments <code className="font-mono">V[N]</code>{" "}
-              if an identical filename already exists.
+              Before uploading, the server inspects the parent Drive folder for
+              existing <code className="font-mono">V*</code> subfolders, creates
+              the next unused versioned subfolder, and uploads all 12 files
+              neatly inside it.
             </p>
           </CardContent>
         </Card>
@@ -823,14 +883,29 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
       {(isExporting || state.exportProgress.length > 0) && (
         <Card className="border-border/80 bg-card/90 py-4 shadow-xs">
           <CardContent className="space-y-2.5 px-5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold">
-                {isExporting
-                  ? "Live Smart-Crop & Google Drive Upload Progress"
-                  : "Latest Export Run Summary"}
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold">
+                  {isExporting
+                    ? "Live Smart-Crop & Google Drive Upload Progress"
+                    : "Latest Export Run Summary"}
+                </span>
+                {activeSubfolder && (
+                  <a
+                    href={activeSubfolder.folderUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                  >
+                    <FolderOpen className="size-3" />
+                    {activeSubfolder.folderName}
+                    <ExternalLink className="size-2.5" />
+                  </a>
+                )}
+              </div>
               <span className="font-mono font-semibold text-foreground">
-                {doneCount} / {CLIENT_DELIVERABLE_SPECS.length} done ({overallPercent}%)
+                {doneCount} / {CLIENT_DELIVERABLE_SPECS.length} done (
+                {overallPercent}%)
               </span>
             </div>
             <Progress value={overallPercent} className="h-2.5" />
