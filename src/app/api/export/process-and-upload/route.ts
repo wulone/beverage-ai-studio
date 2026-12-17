@@ -43,11 +43,18 @@ function extractSafeErrorMessage(err: unknown): string {
         ? apiError
         : apiError?.message || maybeGaxios.response?.data?.error_description;
 
+    if (
+      apiMessage &&
+      (apiMessage.toLowerCase().includes("storage quota") ||
+        apiMessage.toLowerCase().includes("storagequotaexceeded"))
+    ) {
+      return `Google Drive storage quota error: Service Accounts cannot upload directly into personal @gmail.com My Drive folders. Click "Connect Personal Google Drive" in Step 7 to authorize your personal Google account (${apiMessage}).`;
+    }
     if (status === 404) {
-      return `Google Drive folder not found or inaccessible to the Service Account${apiMessage ? ` (${apiMessage})` : ""}.`;
+      return `Google Drive folder not found or inaccessible to the active Google Drive account${apiMessage ? ` (${apiMessage})` : ""}.`;
     }
     if (status === 403) {
-      return `Google Drive permission denied. Ensure the Service Account has Editor access to the target folder${apiMessage ? ` (${apiMessage})` : ""}.`;
+      return `Google Drive permission denied. Ensure your connected Google Drive account has Editor access to the target folder${apiMessage ? ` (${apiMessage})` : ""}.`;
     }
     if (apiMessage) {
       return apiMessage;

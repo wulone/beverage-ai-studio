@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,43 @@ export function StudioWorkspace() {
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
+  const [oauthErrorNotice, setOauthErrorNotice] = useState<string | null>(null);
+
+  // Handle Google OAuth 2.0 callback redirect (`/?step=7&drive_connected=true` or `?drive_error=...`)
+  useEffect(() => {
+    if (isRestoring || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const driveConnected = url.searchParams.get("drive_connected");
+    const driveError = url.searchParams.get("drive_error");
+    const stepParam = url.searchParams.get("step");
+
+    if (!driveConnected && !driveError && !stepParam) return;
+
+    url.searchParams.delete("drive_connected");
+    url.searchParams.delete("drive_error");
+    url.searchParams.delete("step");
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      if (stepParam === "7" || driveConnected === "true" || driveError) {
+        setActiveStep(7);
+      }
+      if (driveConnected === "true") {
+        setOauthErrorNotice(null);
+        setBannerNotice(
+          "Personal Google Drive connected! Your OAuth 2.0 refresh token has been saved to .env.local and activated immediately."
+        );
+      } else if (driveError) {
+        setOauthErrorNotice(driveError);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isRestoring, setActiveStep]);
 
   const canSyncToVps = Boolean(
     state.items.length > 0 ||
@@ -136,6 +173,26 @@ export function StudioWorkspace() {
                     </Button>
                   </AlertTitle>
                   <AlertDescription>{bannerNotice}</AlertDescription>
+                </Alert>
+              )}
+
+              {oauthErrorNotice && (
+                <Alert variant="destructive">
+                  <AlertCircle className="size-4" />
+                  <AlertTitle className="flex items-center justify-between gap-2">
+                    <span>Google Drive Authorization Error</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-6"
+                      onClick={() => setOauthErrorNotice(null)}
+                      aria-label="Dismiss OAuth error"
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </AlertTitle>
+                  <AlertDescription>{oauthErrorNotice}</AlertDescription>
                 </Alert>
               )}
 

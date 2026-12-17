@@ -1,0 +1,45 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  GOOGLE_OAUTH_SCOPES,
+  createGoogleOAuth2Client,
+} from "@/lib/drive/client";
+
+export const runtime = "nodejs";
+
+function getPublicOrigin(req: NextRequest): string {
+  const forwardedHost = req.headers.get("x-forwarded-host");
+  const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
+  if (forwardedHost) {
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+  return req.nextUrl.origin;
+}
+
+/**
+ * GET /api/auth/google
+ * Redirects the user to Google's OAuth 2.0 consent screen requesting offline
+ * access (`access_type=offline`, `prompt=consent`) for personal Google Drive uploads.
+ */
+export async function GET(req: NextRequest) {
+  const origin = getPublicOrigin(req);
+  const fallbackRedirectUri = `${origin}/api/auth/google/callback`;
+
+  try {
+    const oauth2Client = createGoogleOAuth2Client(fallbackRedirectUri);
+    const authUrl = oauth2Client.generateAuthUrl({
+      access_type: "offline",
+      prompt: "consent",
+      scope: GOOGLE_OAUTH_SCOPES,
+      include_granted_scopes: true,
+    });
+
+    return NextResponse.redirect(authUrl);
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Google OAuth 2.0 is not configured.";
+    const redirectBack = new URL("/", origin);
+    redirectBack.searchParams.set("step", "7");
+    redirectBack.searchParams.set("drive_error", message);
+    return NextResponse.redirect(redirectBack);
+  }
+}

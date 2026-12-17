@@ -1,0 +1,79 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createGoogleOAuth2Client } from "@/lib/drive/client";
+import { getRuntimeEnv, upsertEnvLocalValue } from "@/lib/drive/oauth-env";
+
+export const runtime = "nodejs";
+
+function resolveAppOrigin(req: NextRequest): string {
+  const configuredRedirect = getRuntimeEnv("GOOGLE_REDIRECT_URI");
+  if (configuredRedirect) {
+    try {
+      return new URL(configuredRedirect).origin;
+    } catch {
+      // Fall through to header/request origin
+    }
+  }
+  const forwardedHost = req.headers.get("x-forwarded-host");
+  const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
+  if (forwardedHost) {
+    return `${forwardedProto}://${forwardedHost}`;
+  }
+  return req.nextUrl.origin;
+}
+
+/**
+ * GET /api/auth/google/callback
+ * Exchanges the Google OAuth 2.0 authorization code for tokens, writes
+ * `GOOGLE_REFRESH_TOKEN` to `.env.local` AND updates `process.env.GOOGLE_REFRESH_TOKEN`
+ * immediately in memory (zero restart needed), and redirects back to Step 7
+ * with `?step=7&drive_connected=true`.
+ */
+export async function GET(req: NextRequest) {
+  const appOrigin = resolveAppOrigin(req);
+  const errorParam = req.nextUrl.searchParams.get("error");
+  const code = req.nextUrl.searchParams.get("code");
+
+  const redirectWithError = (message: string) => {
+    const target = new URL("/", appOrigin);
+    target.searchParams.set("step", "7");
+    target.searchParams.set("drive_error", message);
+    return NextResponse.redirect(target);
+  };
+
+  if (errorParam) {
+    return redirectWithError(`Google authorization declined: ${errorParam}`);
+  }
+
+  if (!code) {
+    return redirectWithError("Missing OAuth authorization code from Google.");
+  }
+
+  try {
+    const fallbackRedirectUri = `${appOrigin}/api/auth/google/callback`;
+    const oauth2Client = createGoogleOAuth2Client(fallbackRedirectUri);
+    const { tokens } = await oauth2Client.getToken(code);
+
+    const refreshToken =
+      tokens.refresh_token?.trim() || getRuntimeEnv("GOOGLE_REFRESH_TOKEN");
+
+    if (!refreshToken) {
+      return redirectWithError(
+        "Google did not return a refresh token. Please revoke app access in your Google Account permissions and reconnect so offline consent is issued."
+      );
+    }
+
+    // Persist to .env.local AND update process.env immediately (no restart required).
+    upsertEnvLocalValue("GOOGLE_REFRESH_TOKEN", refreshToken);
+
+    const successUrl = new URL("/", appOrigin);
+    successUrl.searchParams.set("step", "7");
+    successUrl.searchParams.set("drive_connected", "true");
+    return NextResponse.redirect(successUrl);
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : "Failed to exchange Google OAuth authorization code.";
+    return redirectWithError(message);
+  }
+}

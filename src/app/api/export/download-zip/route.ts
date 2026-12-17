@@ -1,0 +1,145 @@
+import { NextRequest, NextResponse } from "next/server";
+import JSZip from "jszip";
+import type { ApiErrorResponse } from "@/types/studio";
+import {
+  DELIVERABLE_SPECS,
+  formatDateYYYYMMDD,
+  formatDeliverableFileName,
+  sanitizeDrinkName,
+} from "@/lib/media/formats";
+import { renderDeliverableBuffer } from "@/lib/media/smart-crop";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+function buildContentDisposition(fileName: string): string {
+  const asciiFallback =
+    fileName.replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_") ||
+    "deliverables.zip";
+  const encoded = encodeURIComponent(fileName).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `attachment; filename="${asciiFallback}"; filename*=UTF-8''${encoded}`;
+}
+
+/**
+ * POST /api/export/download-zip
+ * Renders all 11 sharp-cropped PNG deliverables + optional 5s HD MP4 video
+ * with strict versioned filenames and bundles them into a single downloadable .ZIP.
+ */
+export async function POST(request: NextRequest): Promise<Response> {
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json<ApiErrorResponse>(
+      {
+        error: "Invalid multipart/form-data payload.",
+        details: "Expected cutoutImage, masterImage, and drinkName fields.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const cutoutEntry = formData.get("cutoutImage");
+  const masterEntry = formData.get("masterImage");
+  const videoEntry = formData.get("videoFile");
+  const drinkNameEntry = formData.get("drinkName");
+  const dateStrEntry = formData.get("dateStr");
+  const versionEntry = formData.get("version");
+
+  if (!(masterEntry instanceof File) || masterEntry.size === 0) {
+    return NextResponse.json<ApiErrorResponse>(
+      {
+        error: "Missing required file: masterImage",
+        details: "Provide the locked 4K master graphic from Step 5.",
+      },
+      { status: 400 }
+    );
+  }
+
+  const rawDateStr =
+    typeof dateStrEntry === "string" ? dateStrEntry.trim() : "";
+  const resolvedDateStr =
+    rawDateStr && /^\d{4}-\d{2}-\d{2}$/.test(rawDateStr)
+      ? rawDateStr
+      : formatDateYYYYMMDD();
+
+  const safeDrinkName = sanitizeDrinkName(
+    typeof drinkNameEntry === "string" ? drinkNameEntry : ""
+  );
+
+  const parsedVersion =
+    typeof versionEntry === "string" ? Number.parseInt(versionEntry, 10) : 0;
+  const version =
+    Number.isFinite(parsedVersion) && parsedVersion >= 0 ? parsedVersion : 0;
+
+  try {
+    const [masterArr, cutoutArr, videoArr] = await Promise.all([
+      masterEntry.arrayBuffer(),
+      cutoutEntry instanceof File && cutoutEntry.size > 0
+        ? cutoutEntry.arrayBuffer()
+        : Promise.resolve(null),
+      videoEntry instanceof File && videoEntry.size > 0
+        ? videoEntry.arrayBuffer()
+        : Promise.resolve(null),
+    ]);
+
+    const masterBuffer = Buffer.from(masterArr);
+    const cutoutBuffer = cutoutArr ? Buffer.from(cutoutArr) : masterBuffer;
+    const videoBuffer = videoArr ? Buffer.from(videoArr) : undefined;
+
+    const zip = new JSZip();
+    let bundledCount = 0;
+
+    for (const spec of DELIVERABLE_SPECS) {
+      if (spec.kind === "video" && !videoBuffer) {
+        continue;
+      }
+
+      const fileName = formatDeliverableFileName(
+        resolvedDateStr,
+        safeDrinkName,
+        spec.key,
+        version,
+        spec.ext
+      );
+
+      const { buffer } = await renderDeliverableBuffer(spec, {
+        cutoutBuffer,
+        masterBuffer,
+        videoBuffer,
+      });
+
+      // PNG and MP4 are already compressed formats — STORE keeps 4K ZIP bundling fast and crisp.
+      zip.file(fileName, buffer, { compression: "STORE" });
+      bundledCount += 1;
+    }
+
+    const zipBuffer = await zip.generateAsync({
+      type: "nodebuffer",
+      compression: "STORE",
+    });
+
+    const zipFileName = `${resolvedDateStr} - ${safeDrinkName} - All ${bundledCount} Deliverables - V${version}.zip`;
+
+    return new NextResponse(new Uint8Array(zipBuffer), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/zip",
+        "Content-Length": String(zipBuffer.byteLength),
+        "Content-Disposition": buildContentDisposition(zipFileName),
+        "X-Deliverable-Count": String(bundledCount),
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to bundle deliverables ZIP.";
+    return NextResponse.json<ApiErrorResponse>(
+      { error: "ZIP export failed.", details: message },
+      { status: 500 }
+    );
+  }
+}

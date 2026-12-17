@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  Archive,
   ArrowLeft,
   CheckCircle2,
   CloudUpload,
@@ -10,11 +11,13 @@ import {
   ExternalLink,
   FolderOpen,
   HardDrive,
+  Link2,
   Loader2,
   Lock,
   RefreshCw,
   RotateCcw,
   Scissors,
+  ShieldCheck,
   Sparkles,
   Video,
 } from "lucide-react";
@@ -48,6 +51,14 @@ import {
   previewDeliverableFileName,
   sanitizeDrinkNameClient,
 } from "./deliverables";
+
+interface DriveAuthStatusDTO {
+  oauthConfigured: boolean;
+  personalConnected: boolean;
+  serviceAccountAvailable: boolean;
+  activeMode: "personal_oauth" | "service_account" | "none";
+  redirectUri: string | null;
+}
 
 interface Step7ExportDriveProps {
   studio: StudioController;
@@ -88,6 +99,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
 
   const [folderId, setFolderId] = useState(DEFAULT_DRIVE_FOLDER_ID);
   const [isExporting, setIsExporting] = useState(false);
+  const [isZipping, setIsZipping] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [completedFolderUrl, setCompletedFolderUrl] = useState<string | null>(
     null
@@ -95,6 +107,29 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
   const [downloadingKey, setDownloadingKey] = useState<DeliverableKey | null>(
     null
   );
+  const [driveAuth, setDriveAuth] = useState<DriveAuthStatusDTO | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadDriveStatus() {
+      try {
+        const res = await fetch("/api/auth/google/status", {
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as DriveAuthStatusDTO;
+        if (!cancelled) {
+          setDriveAuth(data);
+        }
+      } catch {
+        // Non-fatal status check error
+      }
+    }
+    void loadDriveStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const todayStr = useMemo(() => getTodayDateYYYYMMDD(), []);
   const sanitizedName = useMemo(
@@ -211,7 +246,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
       formData.append("folderId", normalizedFolderId);
       formData.append("dateStr", todayStr);
 
-      const res = await fetch("/api/export/process-and-upload", {
+      const res = await fetch("/api/drive/upload", {
         method: "POST",
         body: formData,
       });
@@ -292,6 +327,85 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
       );
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  const handleDownloadAllZip = async () => {
+    setIsZipping(true);
+    setExportError(null);
+
+    try {
+      const masterBlob = await getBlob(selectedVariant.imageBlobKey);
+      if (!masterBlob) {
+        throw new Error(
+          "Locked 4K Master Graphic blob was not found in IndexedDB."
+        );
+      }
+
+      const cutoutBlob = cutoutKey ? await getBlob(cutoutKey) : null;
+      const effectiveCutout = cutoutBlob ?? masterBlob;
+
+      const resolvedVersion =
+        state.exportProgress.find((p) => typeof p.version === "number")
+          ?.version ?? 0;
+
+      const formData = new FormData();
+      formData.append(
+        "cutoutImage",
+        new File([effectiveCutout], "cutout_4k.png", {
+          type: effectiveCutout.type || "image/png",
+        })
+      );
+      formData.append(
+        "masterImage",
+        new File([masterBlob], "master_4k.png", {
+          type: masterBlob.type || "image/png",
+        })
+      );
+
+      if (hasVideo && state.video?.videoBlobKey) {
+        const videoBlob = await getBlob(state.video.videoBlobKey);
+        if (videoBlob) {
+          formData.append(
+            "videoFile",
+            new File([videoBlob], "commercial_5s.mp4", {
+              type: videoBlob.type || "video/mp4",
+            })
+          );
+        }
+      }
+
+      formData.append("drinkName", sanitizedName);
+      formData.append("dateStr", todayStr);
+      formData.append("version", String(resolvedVersion));
+
+      const res = await fetch("/api/export/download-zip", {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      const zipBlob = await res.blob();
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      const count = hasVideo ? 12 : 11;
+      a.download = `${todayStr} - ${sanitizedName} - All ${count} Deliverables - V${resolvedVersion}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (err) {
+      setExportError(
+        err instanceof Error
+          ? err.message
+          : "Failed to build and download .ZIP archive."
+      );
+    } finally {
+      setIsZipping(false);
     }
   };
 
@@ -457,24 +571,46 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
           </p>
         </div>
 
-        <Button
-          size="lg"
-          disabled={isExporting}
-          onClick={() => void handleProcessAndUpload()}
-          className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
-        >
-          {isExporting ? (
-            <>
-              <Loader2 className="size-4 animate-spin" />
-              Processing &amp; Uploading ({overallPercent}%)…
-            </>
-          ) : (
-            <>
-              <CloudUpload className="size-4" />
-              Smart Crop All &amp; Upload to Google Drive
-            </>
-          )}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            size="lg"
+            variant="outline"
+            disabled={isZipping || isExporting}
+            onClick={() => void handleDownloadAllZip()}
+            className="gap-2 border-amber-500/40 bg-amber-500/10 text-amber-800 hover:bg-amber-500/20 dark:text-amber-200"
+          >
+            {isZipping ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Packaging {hasVideo ? "12" : "11"} Files (.ZIP)…
+              </>
+            ) : (
+              <>
+                <Archive className="size-4" />
+                Download All as .ZIP ({hasVideo ? "12 Files" : "11 Images"})
+              </>
+            )}
+          </Button>
+
+          <Button
+            size="lg"
+            disabled={isExporting || isZipping}
+            onClick={() => void handleProcessAndUpload()}
+            className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm"
+          >
+            {isExporting ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Processing &amp; Uploading ({overallPercent}%)…
+              </>
+            ) : (
+              <>
+                <CloudUpload className="size-4" />
+                Smart Crop All &amp; Upload to Google Drive
+              </>
+            )}
+          </Button>
+        </div>
       </div>
 
       {/* Completion Success Banner */}
@@ -533,16 +669,65 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="border-border/80 bg-card/90 shadow-xs">
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <HardDrive className="size-4 text-amber-500" />
-              Target Google Drive Folder
-            </CardTitle>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2 text-sm">
+                <HardDrive className="size-4 text-amber-500" />
+                Target Google Drive Folder
+              </CardTitle>
+              {driveAuth?.personalConnected ? (
+                <Badge className="gap-1 bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
+                  <ShieldCheck className="size-3" />
+                  Personal Drive Connected
+                </Badge>
+              ) : (
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-amber-500/40 text-[10px] text-amber-700 dark:text-amber-300"
+                >
+                  Personal Drive Disconnected
+                </Badge>
+              )}
+            </div>
             <CardDescription className="text-xs">
-              Authenticated via Service Account. Folder ID defaults to your
-              configured commercial archive folder.
+              {driveAuth?.personalConnected
+                ? "Uploading as your personal Google account (OAuth 2.0) using your personal My Drive quota."
+                : driveAuth?.serviceAccountAvailable
+                  ? "Personal Drive not connected (Service Account fallback active). Connect your personal Google account to upload into personal @gmail.com folders."
+                  : "Connect your personal Google Drive account (OAuth 2.0) to upload deliverables directly."}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
+            {/* Personal Google Drive OAuth 2.0 Connection Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/35 p-2.5">
+              <div className="space-y-0.5 text-xs">
+                <p className="font-medium text-foreground">
+                  {driveAuth?.personalConnected
+                    ? "Personal Google Drive OAuth 2.0 Active"
+                    : "Personal Google Drive OAuth 2.0"}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {driveAuth?.personalConnected
+                    ? "Refresh token stored in .env.local and active in memory."
+                    : driveAuth && !driveAuth.oauthConfigured
+                      ? "Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET & GOOGLE_REDIRECT_URI in .env.local first."
+                      : "Authorize offline access so uploads use your personal Drive quota."}
+                </p>
+              </div>
+              <Button
+                asChild
+                size="sm"
+                variant={driveAuth?.personalConnected ? "outline" : "default"}
+                className="gap-1.5 text-xs"
+              >
+                <a href="/api/auth/google">
+                  <Link2 className="size-3.5" />
+                  {driveAuth?.personalConnected
+                    ? "Reconnect Personal Google Drive"
+                    : "Connect Personal Google Drive"}
+                </a>
+              </Button>
+            </div>
+
             <div className="space-y-1.5">
               <Label htmlFor="drive-folder-id" className="text-xs font-medium">
                 Google Drive Folder ID (Optional Override)

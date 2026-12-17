@@ -4,13 +4,27 @@ import { Readable } from "node:stream";
 import { google, type drive_v3 } from "googleapis";
 import type { DeliverableKey } from "@/types/studio";
 import { formatDeliverableFileName } from "@/lib/media/formats";
+import { getRuntimeEnv } from "@/lib/drive/oauth-env";
 
 export type DriveClient = drive_v3.Drive;
 
-const DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive"];
+export const GOOGLE_OAUTH_SCOPES = [
+  "https://www.googleapis.com/auth/drive.file",
+  "https://www.googleapis.com/auth/drive",
+];
+
+const SERVICE_ACCOUNT_SCOPES = ["https://www.googleapis.com/auth/drive"];
 
 export const DEFAULT_DRIVE_FOLDER_ID =
   process.env.GOOGLE_DRIVE_FOLDER_ID || "1yU2z9LfNNA1dFLpzTNR6B6T2hoRANDG2";
+
+export interface DriveAuthStatus {
+  oauthConfigured: boolean;
+  personalConnected: boolean;
+  serviceAccountAvailable: boolean;
+  activeMode: "personal_oauth" | "service_account" | "none";
+  redirectUri: string | null;
+}
 
 /**
  * Normalizes a Google Drive folder ID or folder URL into a clean folder ID,
@@ -34,28 +48,114 @@ export function getDriveFolderUrl(folderId: string): string {
   return `https://drive.google.com/drive/folders/${folderId}`;
 }
 
+function getServiceAccountKeyPath(): string {
+  const configuredKeyPath =
+    getRuntimeEnv("GOOGLE_SERVICE_ACCOUNT_KEY_PATH") || "./credentials.json";
+  return path.resolve(
+    /*turbopackIgnore: true*/ process.cwd(),
+    configuredKeyPath,
+  );
+}
+
+function hasServiceAccountCredentials(): boolean {
+  if (fs.existsSync(getServiceAccountKeyPath())) {
+    return true;
+  }
+  return Boolean(getRuntimeEnv("GOOGLE_SERVICE_ACCOUNT_JSON"));
+}
+
 /**
- * Creates an authenticated Google Drive v3 client using a Service Account.
- * Supports:
- * 1. GOOGLE_SERVICE_ACCOUNT_KEY_PATH (resolved relative to process.cwd(), default ./credentials.json)
- * 2. GOOGLE_SERVICE_ACCOUNT_JSON (inline JSON string for cloud deployments)
+ * Creates a Google OAuth2 client configured with GOOGLE_CLIENT_ID,
+ * GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI (or a fallback callback URL).
+ */
+export function createGoogleOAuth2Client(fallbackRedirectUri?: string) {
+  const clientId = getRuntimeEnv("GOOGLE_CLIENT_ID");
+  const clientSecret = getRuntimeEnv("GOOGLE_CLIENT_SECRET");
+  const redirectUri =
+    getRuntimeEnv("GOOGLE_REDIRECT_URI") || fallbackRedirectUri;
+
+  if (!clientId || !clientSecret) {
+    throw new Error(
+      "Google OAuth 2.0 is not configured. Add GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REDIRECT_URI to .env.local.",
+    );
+  }
+
+  if (!redirectUri) {
+    throw new Error(
+      "GOOGLE_REDIRECT_URI is missing. Configure GOOGLE_REDIRECT_URI in .env.local.",
+    );
+  }
+
+  return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
+}
+
+/**
+ * Reports whether Personal Google Drive OAuth 2.0 or Service Account fallback
+ * is currently active without exposing any secret values.
+ */
+export function getDriveAuthStatus(): DriveAuthStatus {
+  const clientId = getRuntimeEnv("GOOGLE_CLIENT_ID");
+  const clientSecret = getRuntimeEnv("GOOGLE_CLIENT_SECRET");
+  const refreshToken = getRuntimeEnv("GOOGLE_REFRESH_TOKEN");
+  const redirectUri = getRuntimeEnv("GOOGLE_REDIRECT_URI") || null;
+
+  const oauthConfigured = Boolean(clientId && clientSecret);
+  const personalConnected = Boolean(oauthConfigured && refreshToken);
+  const serviceAccountAvailable = hasServiceAccountCredentials();
+
+  const activeMode = personalConnected
+    ? "personal_oauth"
+    : serviceAccountAvailable
+      ? "service_account"
+      : "none";
+
+  return {
+    oauthConfigured,
+    personalConnected,
+    serviceAccountAvailable,
+    activeMode,
+    redirectUri,
+  };
+}
+
+/**
+ * Creates an authenticated Google Drive v3 client.
  *
- * Security: Never logs or exposes credential contents.
+ * Authentication priority:
+ * 1. Personal Google Account OAuth 2.0 (`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`
+ *    + `GOOGLE_REFRESH_TOKEN`) — uses the user's personal My Drive quota and
+ *    solves the "Service Accounts do not have storage quota" error.
+ * 2. Service Account fallback (`GOOGLE_SERVICE_ACCOUNT_KEY_PATH` / `./credentials.json`
+ *    or `GOOGLE_SERVICE_ACCOUNT_JSON`) — used only if `GOOGLE_REFRESH_TOKEN` is missing.
+ *
+ * Security: Never logs or exposes credential contents or refresh tokens.
  */
 export function createDriveClient(): DriveClient {
-  const configuredKeyPath =
-    process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH?.trim() || "./credentials.json";
-  const resolvedKeyPath = path.resolve(process.cwd(), configuredKeyPath);
+  const clientId = getRuntimeEnv("GOOGLE_CLIENT_ID");
+  const clientSecret = getRuntimeEnv("GOOGLE_CLIENT_SECRET");
+  const refreshToken = getRuntimeEnv("GOOGLE_REFRESH_TOKEN");
 
+  if (clientId && clientSecret && refreshToken) {
+    const redirectUri = getRuntimeEnv("GOOGLE_REDIRECT_URI");
+    const oauth2Client = new google.auth.OAuth2(
+      clientId,
+      clientSecret,
+      redirectUri,
+    );
+    oauth2Client.setCredentials({ refresh_token: refreshToken });
+    return google.drive({ version: "v3", auth: oauth2Client });
+  }
+
+  const resolvedKeyPath = getServiceAccountKeyPath();
   if (fs.existsSync(resolvedKeyPath)) {
     const auth = new google.auth.GoogleAuth({
       keyFile: resolvedKeyPath,
-      scopes: DRIVE_SCOPES,
+      scopes: SERVICE_ACCOUNT_SCOPES,
     });
     return google.drive({ version: "v3", auth });
   }
 
-  const inlineJson = process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim();
+  const inlineJson = getRuntimeEnv("GOOGLE_SERVICE_ACCOUNT_JSON");
   if (inlineJson) {
     let credentials: Record<string, unknown>;
     try {
@@ -72,13 +172,13 @@ export function createDriveClient(): DriveClient {
 
     const auth = new google.auth.GoogleAuth({
       credentials,
-      scopes: DRIVE_SCOPES,
+      scopes: SERVICE_ACCOUNT_SCOPES,
     });
     return google.drive({ version: "v3", auth });
   }
 
   throw new Error(
-    `Google Drive credentials not found. Place a Service Account JSON file at "${configuredKeyPath}" (or configure GOOGLE_SERVICE_ACCOUNT_KEY_PATH / GOOGLE_SERVICE_ACCOUNT_JSON).`,
+    "Google Drive is not connected. Click 'Connect Personal Google Drive' in Step 7 (with GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in .env.local), or place a Service Account JSON at ./credentials.json.",
   );
 }
 
