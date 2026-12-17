@@ -139,6 +139,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
       const res = await fetch("/api/ai/generate-video", {
         method: "POST",
         body: formData,
+        cache: "no-store",
       });
 
       if (!res.ok) {
@@ -160,6 +161,9 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         promptEn: data.promptEn,
         status: "done" as const,
         durationSeconds: data.durationSeconds || 5,
+        engine: data.engine,
+        engineLabel: data.engineLabel,
+        fallbackReason: data.fallbackReason,
       };
       updateState({ video: nextVideo });
       void syncProjectToVps("step6_video", { video: nextVideo });
@@ -408,14 +412,16 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
             <Loader2 className="size-9 animate-spin text-amber-500" />
             <div className="space-y-1">
               <p className="text-base font-semibold">
-                Google Flow / Veo is synthesizing your 5-second 1080p HD video…
+                Rendering your 5-second 1080p HD commercial video…
               </p>
               <p className="text-xs text-muted-foreground">
-                Video synthesis typically takes 30–90 seconds. Elapsed:{" "}
+                Trying Google Flow / Veo first, with automatic FFmpeg 1080p
+                cinematic motion fallback. Elapsed:{" "}
                 <span className="font-mono font-semibold text-foreground">
                   {elapsedSec}s
                 </span>{" "}
-                · The final MP4 will be cached immediately into local IndexedDB.
+                · The final MP4 will be cached immediately into local IndexedDB
+                &amp; synced to VPS.
               </p>
             </div>
           </CardContent>
@@ -430,13 +436,23 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="size-5 text-emerald-500" />
                 <div>
-                  <CardTitle className="text-base">
-                    5-Second HD Commercial Video Ready
-                  </CardTitle>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle className="text-base">
+                      5-Second HD Commercial Video Ready
+                    </CardTitle>
+                    <Badge
+                      variant="secondary"
+                      className="border border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-300"
+                    >
+                      {state.video.engine === "ffmpeg-cinematic"
+                        ? "FFmpeg Cinematic Motion · 1080p 30fps"
+                        : state.video.engineLabel || "Google Flow / Veo · 1080p"}
+                    </Badge>
+                  </div>
                   <CardDescription>
-                    Cached locally in IndexedDB (`video:main`) ·{" "}
-                    {state.video.aspectRatio} · {state.video.durationSeconds}s
-                    MP4
+                    Cached locally in IndexedDB (`video:main`) &amp; synced to
+                    VPS · {state.video.aspectRatio} ·{" "}
+                    {state.video.durationSeconds}s H.264 MP4
                   </CardDescription>
                 </div>
               </div>
@@ -452,6 +468,19 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
             </div>
           </CardHeader>
           <CardContent className="space-y-4 pt-5">
+            {state.video.engine === "ffmpeg-cinematic" && (
+              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
+                <span className="font-semibold">
+                  Auto-Fallback to FFmpeg Cinematic Motion Engine:
+                </span>{" "}
+                Veo models are not enabled on the current Google AI Studio API
+                key, so the studio rendered a 5-second, 30fps, 1080p H.264 MP4
+                with smooth dolly-in (`1.00x → 1.08x`) and warm rim-light
+                shimmer sweep directly from your locked 4K master. Included as
+                Deliverable #12 in Step 7 Google Drive &amp; ZIP exports.
+              </div>
+            )}
+
             <div className="flex justify-center rounded-xl bg-black/90 p-3">
               <video
                 src={videoUrl}
@@ -471,7 +500,9 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
               <div className="rounded-lg border border-border/70 bg-muted/35 p-3.5">
                 <div className="mb-1 flex items-center justify-between">
                   <span className="text-xs font-semibold">
-                    English Motion Prompt Sent to Veo
+                    {state.video.engine === "ffmpeg-cinematic"
+                      ? "Cinematic Motion Brief (English)"
+                      : "English Motion Prompt Sent to Veo"}
                   </span>
                   <Badge variant="outline" className="text-[10px]">
                     English Only

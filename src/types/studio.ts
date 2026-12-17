@@ -54,6 +54,8 @@ export interface MasterVariant {
 export type VideoAspectRatio = "16:9" | "9:16";
 export type VideoGenerationStatus = "idle" | "generating" | "done" | "error";
 
+export type VideoRenderEngine = "veo" | "ffmpeg-cinematic";
+
 export interface VideoAsset {
   aspectRatio: VideoAspectRatio;
   videoBlobKey?: string;
@@ -62,6 +64,9 @@ export interface VideoAsset {
   status: VideoGenerationStatus;
   error?: string;
   durationSeconds: number;
+  engine?: VideoRenderEngine;
+  engineLabel?: string;
+  fallbackReason?: string;
 }
 
 export const DELIVERABLE_KEYS = [
@@ -254,6 +259,9 @@ export interface GenerateVideoResponse {
   promptEn: string;
   aspectRatio: VideoAspectRatio;
   durationSeconds: number;
+  engine?: VideoRenderEngine;
+  engineLabel?: string;
+  fallbackReason?: string;
 }
 
 /**
