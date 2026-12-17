@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
     const revisionInstruction = String(
       formData.get("revisionInstruction") ?? ""
     ).trim();
+    const revisionNonce = String(formData.get("revisionNonce") ?? "").trim();
 
     if (!(imageEntry instanceof File)) {
       throw new GeminiApiError({
@@ -88,9 +89,15 @@ export async function POST(req: NextRequest) {
         ? await fileToInlineData(previousCutoutEntry, "previousCutout")
         : null;
 
+    const isRevisionRun = Boolean(
+      translatedRevisionEn || previousCutoutData || revisionNonce
+    );
+
     const promptUsedEn = buildCutoutPrompt({
       revisionInstructionEn: translatedRevisionEn,
       hasPreviousCutout: Boolean(previousCutoutData),
+      revisionNonce:
+        revisionNonce || (isRevisionRun ? Date.now().toString(36) : undefined),
     });
 
     const parts: Array<
@@ -110,6 +117,7 @@ export async function POST(req: NextRequest) {
           contents: [{ role: "user", parts }],
           config: {
             responseModalities: ["IMAGE", "TEXT"],
+            ...(isRevisionRun ? { temperature: 0.45 } : {}),
           },
         }),
       { operationName: "remove-bg" }
@@ -127,7 +135,10 @@ export async function POST(req: NextRequest) {
       ...(translatedRevisionEn ? { translatedRevisionEn } : {}),
     };
 
-    return NextResponse.json<RemoveBgResponse>(payload, { status: 200 });
+    return NextResponse.json<RemoveBgResponse>(payload, {
+      status: 200,
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (err) {
     return errorToApiResponse(err);
   }

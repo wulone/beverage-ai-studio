@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Download,
+  FastForward,
   ImagePlus,
   Languages,
   Loader2,
@@ -66,6 +67,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isBatchRunning, setIsBatchRunning] = useState(false);
+  const [isPreparingPassthrough, setIsPreparingPassthrough] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
 
   // Interactive cutout revision state scoped cleanly to the active item
@@ -144,6 +146,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
         const res = await fetch("/api/ai/remove-bg", {
           method: "POST",
           body: formData,
+          cache: "no-store",
         });
 
         if (!res.ok) {
@@ -184,6 +187,84 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
     [getBlob, removeBlob, storeBlob, updateItem]
   );
 
+  /**
+   * Bypasses AI background removal completely for already-transparent images:
+   * upscales cleanly to 4K (3840px long edge) via Sharp preserving original
+   * alpha transparency untouched, saves into IndexedDB, and jumps straight to Step 2.
+   */
+  const handleSkipCutoutUseOriginal = useCallback(
+    async (item: UploadedBeverageItem) => {
+      setGlobalError(null);
+      setIsPreparingPassthrough(true);
+      try {
+        const rawBlob = await getBlob(item.rawBlobKey);
+        if (!rawBlob) {
+          throw new Error(
+            "Original image blob was not found in IndexedDB. Please re-upload this photo."
+          );
+        }
+
+        const formData = new FormData();
+        formData.append(
+          "image",
+          new File([rawBlob], item.fileName, {
+            type: rawBlob.type || item.mimeType || "image/png",
+          })
+        );
+
+        const res = await fetch("/api/media/prepare-cutout", {
+          method: "POST",
+          body: formData,
+          cache: "no-store",
+        });
+
+        if (!res.ok) {
+          throw new Error(await parseApiError(res));
+        }
+
+        const data = (await res.json()) as {
+          imageBase64: string;
+          mimeType: string;
+          width: number;
+          height: number;
+        };
+
+        const cutoutBlob = base64ToBlob(
+          data.imageBase64,
+          data.mimeType || "image/png"
+        );
+        const cutoutBlobKey = `cutout:${item.id}`;
+        await storeBlob(cutoutBlobKey, cutoutBlob);
+
+        if (item.pendingCutoutRevision?.candidateBlobKey) {
+          await removeBlob(item.pendingCutoutRevision.candidateBlobKey);
+        }
+
+        updateItem(item.id, {
+          cutoutBlobKey,
+          cutoutStatus: "done",
+          cutoutError: undefined,
+          width: data.width,
+          height: data.height,
+          lastCutoutPromptEn:
+            "Bypassed AI background removal — original transparent PNG upscaled cleanly to 4K (3840px long edge) with original alpha preserved.",
+          pendingCutoutRevision: undefined,
+        });
+
+        setActiveStep(2);
+      } catch (err) {
+        setGlobalError(
+          err instanceof Error
+            ? err.message
+            : "Failed to prepare original transparent image at 4K."
+        );
+      } finally {
+        setIsPreparingPassthrough(false);
+      }
+    },
+    [getBlob, removeBlob, setActiveStep, storeBlob, updateItem]
+  );
+
   const handleRunCutoutRevision = useCallback(
     async (item: UploadedBeverageItem) => {
       setRefineErrorState(null);
@@ -197,6 +278,10 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
             "Original image blob was not found in IndexedDB. Please re-upload this photo."
           );
         }
+
+        const revisionNonce = `${Date.now().toString(36)}_${Math.random()
+          .toString(36)
+          .slice(2, 6)}`;
 
         const formData = new FormData();
         formData.append(
@@ -222,11 +307,16 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
         if (trimmedInstruction) {
           formData.append("revisionInstruction", trimmedInstruction);
         }
+        formData.append("revisionNonce", revisionNonce);
 
-        const res = await fetch("/api/ai/remove-bg", {
-          method: "POST",
-          body: formData,
-        });
+        const res = await fetch(
+          `/api/ai/remove-bg?t=${encodeURIComponent(revisionNonce)}`,
+          {
+            method: "POST",
+            body: formData,
+            cache: "no-store",
+          }
+        );
 
         if (!res.ok) {
           const msg = await parseApiError(res);
@@ -238,7 +328,13 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
           data.imageBase64,
           data.mimeType || "image/png"
         );
-        const candidateBlobKey = `cutout-candidate:${item.id}`;
+
+        // Clean up any previous unaccepted candidate key and use a fresh key for cache-free preview
+        if (item.pendingCutoutRevision?.candidateBlobKey) {
+          await removeBlob(item.pendingCutoutRevision.candidateBlobKey);
+        }
+
+        const candidateBlobKey = `cutout-candidate:${item.id}:${revisionNonce}`;
         await storeBlob(candidateBlobKey, revisedBlob);
 
         updateItem(item.id, {
@@ -264,7 +360,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
         setIsRefining(false);
       }
     },
-    [getBlob, refineInstruction, storeBlob, updateItem]
+    [getBlob, refineInstruction, removeBlob, storeBlob, updateItem]
   );
 
   const handleChooseCutoutVersion = useCallback(
@@ -518,6 +614,30 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={
+                    activeItem.cutoutStatus === "processing" ||
+                    isPreparingPassthrough ||
+                    isRefining
+                  }
+                  onClick={() => void handleSkipCutoutUseOriginal(activeItem)}
+                  className="gap-1.5 border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/25 dark:text-emerald-200"
+                >
+                  {isPreparingPassthrough ? (
+                    <>
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Upscaling to 4K…
+                    </>
+                  ) : (
+                    <>
+                      <FastForward className="size-3.5" />
+                      Already Transparent / Use Original &amp; Next Step (原圖已去背，直接進行下一步)
+                    </>
+                  )}
+                </Button>
                 {activeItem.cutoutStatus === "done" && (
                   <>
                     <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
@@ -542,7 +662,9 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                       size="sm"
                       variant={isRefinePanelOpen ? "secondary" : "default"}
                       disabled={
-                        activeItem.cutoutStatus !== "done" || isRefining
+                        activeItem.cutoutStatus !== "done" ||
+                        isRefining ||
+                        isPreparingPassthrough
                       }
                       onClick={() => setShowRefinePanel((prev) => !prev)}
                       className="gap-1.5"
@@ -556,7 +678,10 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                   <Button
                     size="sm"
                     variant="default"
-                    disabled={activeItem.cutoutStatus === "processing"}
+                    disabled={
+                      activeItem.cutoutStatus === "processing" ||
+                      isPreparingPassthrough
+                    }
                     onClick={() => processSingleCutout(activeItem)}
                     className="gap-1.5"
                   >
@@ -925,14 +1050,40 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                           3840px PNG cutout.
                         </p>
                       </div>
-                      <Button
-                        size="sm"
-                        onClick={() => processSingleCutout(activeItem)}
-                        className="gap-1.5"
-                      >
-                        <Scissors className="size-3.5" />
-                        Remove Background (4K Cutout)
-                      </Button>
+                      <div className="flex flex-col items-center gap-2">
+                        <Button
+                          size="sm"
+                          disabled={isPreparingPassthrough}
+                          onClick={() => processSingleCutout(activeItem)}
+                          className="gap-1.5"
+                        >
+                          <Scissors className="size-3.5" />
+                          Remove Background (4K Cutout)
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={isPreparingPassthrough}
+                          onClick={() =>
+                            void handleSkipCutoutUseOriginal(activeItem)
+                          }
+                          className="gap-1.5 border-emerald-500/40 bg-emerald-500/10 text-emerald-800 hover:bg-emerald-500/20 dark:text-emerald-200"
+                        >
+                          {isPreparingPassthrough ? (
+                            <>
+                              <Loader2 className="size-3.5 animate-spin" />
+                              Preparing 4K Transparent PNG…
+                            </>
+                          ) : (
+                            <>
+                              <FastForward className="size-3.5" />
+                              Already Transparent / Use Original &amp; Next Step
+                              (原圖已去背，直接進行下一步)
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     </div>
                   )}
                 </div>

@@ -75,14 +75,24 @@ function hasGenuineTransparency(
 }
 
 /**
- * Samples the 4 image corners to estimate the uniform chroma background color.
+ * Samples the 4 image corners to estimate the uniform backdrop color
+ * (pure white #FFFFFF, legacy magenta #FF00FF, or another solid backdrop).
  */
 function sampleCornerBackgroundColor(
   data: Buffer,
   width: number,
   height: number
-): { r: number; g: number; b: number; isMagentaKey: boolean } {
-  const patch = Math.max(2, Math.min(12, Math.floor(Math.min(width, height) * 0.03)));
+): {
+  r: number;
+  g: number;
+  b: number;
+  isWhiteKey: boolean;
+  isMagentaKey: boolean;
+} {
+  const patch = Math.max(
+    2,
+    Math.min(12, Math.floor(Math.min(width, height) * 0.03))
+  );
   const rs: number[] = [];
   const gs: number[] = [];
   const bs: number[] = [];
@@ -109,19 +119,179 @@ function sampleCornerBackgroundColor(
   const g = median(gs);
   const b = median(bs);
 
-  // Detect pure/near-pure magenta (#FF00FF) chroma background.
-  const isMagentaKey = r >= 170 && b >= 170 && g <= 110 && r - g >= 90 && b - g >= 90;
-  return { r, g, b, isMagentaKey };
+  const maxC = Math.max(r, g, b);
+  const minC = Math.min(r, g, b);
+  const isWhiteKey = minC >= 232 && maxC - minC <= 18;
+  const isMagentaKey =
+    r >= 170 && b >= 170 && g <= 110 && r - g >= 90 && b - g >= 90;
+
+  return { r, g, b, isWhiteKey, isMagentaKey };
 }
 
 /**
- * Connected-component edge flood-fill chroma keying with smoothstep anti-aliased
- * edge feathering and color-spill decontamination.
- *
- * - Preserves existing alpha if the model output is already genuinely transparent.
- * - Flood-fills strictly from image edges/corners so interior drink colors (even
- *   berry/dragonfruit/taro tones or white milk foam) are never accidentally punched out.
- * - Resizes output so the long edge is EXACTLY 3840px in lossless RGBA PNG.
+ * Detects stray purple/magenta chroma halo or shadow-disc pixels
+ * (high Red + high Blue, significantly lower Green).
+ */
+function isStrayPurpleMagentaPixel(r: number, g: number, b: number): boolean {
+  const maxRB = Math.max(r, b);
+  const minRB = Math.min(r, b);
+  if (maxRB < 45) return false;
+  const rbDiff = Math.abs(r - b);
+  const rbDiffLimit = Math.max(46, Math.round(maxRB * 0.34));
+  if (rbDiff > rbDiffLimit) return false;
+  return minRB - g >= 24 && g <= minRB * 0.68;
+}
+
+/**
+ * Explicitly detects and strips any stray purple/magenta chroma halo or shadow
+ * disc pixels around and beneath the bottom 15% of the cup base without touching
+ * opaque interior drink colors higher up or sealed inside the cup.
+ */
+function stripBottomPurpleMagentaHalo(
+  rgba: Buffer,
+  width: number,
+  height: number
+): void {
+  let minY = height;
+  let maxY = -1;
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (rgba[(y * width + x) * 4 + 3] > 20) {
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+
+  if (maxY <= minY) return;
+
+  const cupHeight = maxY - minY + 1;
+  const bottomZoneStartY = Math.max(0, maxY - Math.ceil(cupHeight * 0.15));
+  const total = width * height;
+
+  // Seed a border-connected flood-fill inside the bottom 15% zone starting from
+  // any pixel touching transparency (alpha <= 20) or image edge so external
+  // purple/magenta discs and rim halos beneath the cup base are 100% removed.
+  const visited = new Uint8Array(total);
+  const queue = new Int32Array(total);
+  let qHead = 0;
+  let qTail = 0;
+
+  const isTransparent = (x: number, y: number): boolean => {
+    if (x < 0 || x >= width || y < 0 || y >= height) return true;
+    return rgba[(y * width + x) * 4 + 3] <= 20;
+  };
+
+  for (let y = bottomZoneStartY; y <= maxY; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = y * width + x;
+      const idx = p * 4;
+      const a = rgba[idx + 3];
+      if (a <= 20) continue;
+
+      const r = rgba[idx];
+      const g = rgba[idx + 1];
+      const b = rgba[idx + 2];
+
+      if (!isStrayPurpleMagentaPixel(r, g, b)) continue;
+
+      const touchesTransparent =
+        a < 245 ||
+        isTransparent(x - 1, y) ||
+        isTransparent(x + 1, y) ||
+        isTransparent(x, y - 1) ||
+        isTransparent(x, y + 1);
+
+      if (touchesTransparent) {
+        visited[p] = 1;
+        queue[qTail++] = p;
+      }
+    }
+  }
+
+  while (qHead < qTail) {
+    const p = queue[qHead++];
+    const idx = p * 4;
+    rgba[idx] = 0;
+    rgba[idx + 1] = 0;
+    rgba[idx + 2] = 0;
+    rgba[idx + 3] = 0;
+
+    const x = p % width;
+    const y = (p - x) / width;
+
+    const neighbors: Array<[number, number]> = [
+      [x - 1, y],
+      [x + 1, y],
+      [x, y - 1],
+      [x, y + 1],
+    ];
+
+    for (const [nx, ny] of neighbors) {
+      if (nx < 0 || nx >= width || ny < bottomZoneStartY || ny > maxY) {
+        continue;
+      }
+      const np = ny * width + nx;
+      if (visited[np]) continue;
+      const nIdx = np * 4;
+      const na = rgba[nIdx + 3];
+      if (na <= 20) continue;
+      if (isStrayPurpleMagentaPixel(rgba[nIdx], rgba[nIdx + 1], rgba[nIdx + 2])) {
+        visited[np] = 1;
+        queue[qTail++] = np;
+      }
+    }
+  }
+
+  // Soft decontamination pass for any 2px surviving rim touching the stripped
+  // bottom-15% area so no subtle pink/violet edge tint remains.
+  for (let y = bottomZoneStartY; y <= maxY; y++) {
+    for (let x = 0; x < width; x++) {
+      const idx = (y * width + x) * 4;
+      const a = rgba[idx + 3];
+      if (a === 0) continue;
+
+      const nearTransparent =
+        a < 240 ||
+        isTransparent(x - 1, y) ||
+        isTransparent(x + 1, y) ||
+        isTransparent(x, y - 1) ||
+        isTransparent(x, y + 1) ||
+        isTransparent(x - 2, y) ||
+        isTransparent(x + 2, y) ||
+        isTransparent(x, y + 2);
+
+      if (!nearTransparent) continue;
+
+      const r = rgba[idx];
+      const g = rgba[idx + 1];
+      const b = rgba[idx + 2];
+      const magentaExcess = Math.min(r, b) - g;
+      if (magentaExcess > 14 && Math.abs(r - b) <= 65) {
+        rgba[idx] = clampByte(r - magentaExcess * 0.85);
+        rgba[idx + 2] = clampByte(b - magentaExcess * 0.85);
+        rgba[idx + 1] = clampByte(g + magentaExcess * 0.15);
+        if (a < 90 && magentaExcess > 24) {
+          rgba[idx + 3] = 0;
+          rgba[idx] = 0;
+          rgba[idx + 1] = 0;
+          rgba[idx + 2] = 0;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Background removal post-processor producing an exact 3840px long-edge
+ * lossless RGBA PNG:
+ * - Preserves genuine existing alpha transparency when returned natively.
+ * - Converts pure/near-white (#FFFFFF) backgrounds (and connected light neutral
+ *   shadow residue) to alpha = 0 with smooth anti-aliased edge decontamination.
+ * - Still supports legacy magenta chroma backdrops cleanly.
+ * - Explicitly detects and strips any stray purple/magenta chroma halo or shadow
+ *   disc pixels around and beneath the bottom 15% of the cup base.
  */
 export async function removeChromaBackgroundTo4kPng(
   imageBuffer: Buffer
@@ -132,29 +302,34 @@ export async function removeChromaBackgroundTo4kPng(
     .toBuffer({ resolveWithObject: true });
 
   const { width, height } = info;
-  let workingBuffer: Buffer;
+  const out = Buffer.from(rawData);
 
-  if (hasGenuineTransparency(rawData, width, height)) {
-    workingBuffer = await sharp(rawData, {
-      raw: { width, height, channels: 4 },
-    })
-      .png({ compressionLevel: 6, adaptiveFiltering: true })
-      .toBuffer();
-  } else {
-    const out = Buffer.from(rawData);
+  if (!hasGenuineTransparency(rawData, width, height)) {
     const bg = sampleCornerBackgroundColor(rawData, width, height);
 
-    // Tuned thresholds: magenta chroma allows wider tolerance against compression
-    // and anti-aliased edge bleeding; non-magenta uniform backdrops stay tighter.
-    const hardThreshold = bg.isMagentaKey ? 86 : 44;
-    const softThreshold = bg.isMagentaKey ? 168 : 88;
+    const hardThreshold = bg.isWhiteKey ? 28 : bg.isMagentaKey ? 86 : 44;
+    const softThreshold = bg.isWhiteKey ? 68 : bg.isMagentaKey ? 168 : 88;
 
-    /**
-     * Detects darkened chroma-magenta cast shadows (e.g. an elliptical dark purple/
-     * magenta shadow rendered on top of #FF00FF directly underneath a cup base).
-     * Because Stage 1 flood-fills strictly from the outer image border, interior
-     * drink colors (including berry/grape/taro inside the cup) are never reached.
-     */
+    const isNearWhiteBackdrop = (r: number, g: number, b: number): boolean => {
+      if (!bg.isWhiteKey) return false;
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      // Pure/near-white backdrop or very light neutral white-studio falloff
+      return minC >= 232 && maxC - minC <= 18;
+    };
+
+    const isConnectedLightShadowOnWhite = (
+      r: number,
+      g: number,
+      b: number
+    ): boolean => {
+      if (!bg.isWhiteKey) return false;
+      const maxC = Math.max(r, g, b);
+      const minC = Math.min(r, g, b);
+      // Faint neutral gray/cool-gray cast shadow directly connected to white edge
+      return minC >= 205 && maxC <= 246 && maxC - minC <= 12;
+    };
+
     const isMagentaCastShadow = (r: number, g: number, b: number): boolean => {
       if (!bg.isMagentaKey) return false;
       const maxRB = Math.max(r, b);
@@ -163,7 +338,6 @@ export async function removeChromaBackgroundTo4kPng(
       const rbDiff = Math.abs(r - b);
       const rbDiffLimit = Math.max(38, Math.round(maxRB * 0.24));
       if (rbDiff > rbDiffLimit) return false;
-      // Pure/shadowed #FF00FF keeps green far below both red and blue channels.
       return minRB - g >= 28 && g <= minRB * 0.56;
     };
 
@@ -192,7 +366,17 @@ export async function removeChromaBackgroundTo4kPng(
       const g = rawData[idx + 1];
       const b = rawData[idx + 2];
       const dist = colorDist(r, g, b, bg.r, bg.g, bg.b);
-      if (dist <= hardThreshold || isMagentaCastShadow(r, g, b)) {
+
+      const isBg =
+        dist <= hardThreshold ||
+        isNearWhiteBackdrop(r, g, b) ||
+        isMagentaCastShadow(r, g, b) ||
+        // Also strip stray purple/magenta discs even if corners are pure white
+        (bg.isWhiteKey && y >= Math.floor(height * 0.55) && isStrayPurpleMagentaPixel(r, g, b)) ||
+        // Strip faint neutral gray cast shadows connected to white bottom backdrop
+        (bg.isWhiteKey && y >= Math.floor(height * 0.65) && isConnectedLightShadowOnWhite(r, g, b));
+
+      if (isBg) {
         mask[p] = 1;
         queue[qTail++] = p;
       }
@@ -208,7 +392,7 @@ export async function removeChromaBackgroundTo4kPng(
       trySeed(width - 1, y);
     }
 
-    // Stage 1: 4-connected BFS flood-fill for definite background & connected magenta cast shadows.
+    // Stage 1: 4-connected BFS flood-fill for definite background pixels.
     while (qHead < qTail) {
       const p = queue[qHead++];
       const x = p % width;
@@ -231,9 +415,7 @@ export async function removeChromaBackgroundTo4kPng(
       }
     }
 
-    // Stage 2: Multi-pass boundary feathering (up to 5px rim for magenta key,
-    // 3px otherwise) to eliminate residual purple/magenta fringe around the cup
-    // base and translucent plastic rim without eroding interior liquid.
+    // Stage 2: Multi-pass boundary feathering & color unmixing for smooth edges.
     let frontier: number[] = [];
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -250,7 +432,7 @@ export async function removeChromaBackgroundTo4kPng(
       }
     }
 
-    const maxFeatherPasses = bg.isMagentaKey ? 5 : 3;
+    const maxFeatherPasses = bg.isMagentaKey ? 5 : bg.isWhiteKey ? 4 : 3;
 
     for (let pass = 0; pass < maxFeatherPasses && frontier.length > 0; pass++) {
       const nextFrontier: number[] = [];
@@ -271,11 +453,8 @@ export async function removeChromaBackgroundTo4kPng(
               0,
               Math.min(1, (dist - hardThreshold) / (softThreshold - hardThreshold))
             );
-            // Smoothstep ramp for natural anti-aliased alpha falloff.
             alphaNorm = t * t * (3 - 2 * t);
           } else {
-            // Soft purple/magenta shadow halo pixel near the cup edge/base:
-            // attenuate alpha proportionally to magenta dominance.
             const minRB = Math.min(r, b);
             const greenRatio = minRB > 0 ? g / minRB : 1;
             const haloFade = Math.max(0, Math.min(1, (greenRatio - 0.5) / 0.25));
@@ -283,26 +462,28 @@ export async function removeChromaBackgroundTo4kPng(
           }
 
           let alphaByte = clampByte(alphaNorm * 255);
-          // Clamp ultra-faint residual fringe specks to pure 0 alpha.
           if (alphaByte < 14) {
             alphaByte = 0;
             alphaNorm = 0;
           }
           out[idx + 3] = alphaByte;
 
-          // Color decontamination / spill unmixing for semi-transparent edge pixels.
+          // Unmix matte background color (pure white or magenta) from edge pixels.
           if (alphaByte === 0) {
             out[idx] = 0;
             out[idx + 1] = 0;
             out[idx + 2] = 0;
-          } else if (dist < softThreshold && alphaNorm > 0.08 && alphaNorm < 0.98) {
+          } else if (
+            dist < softThreshold &&
+            alphaNorm > 0.12 &&
+            alphaNorm < 0.98
+          ) {
             const invBg = 1 - alphaNorm;
             out[idx] = clampByte((r - invBg * bg.r) / alphaNorm);
             out[idx + 1] = clampByte((g - invBg * bg.g) / alphaNorm);
             out[idx + 2] = clampByte((b - invBg * bg.b) / alphaNorm);
           }
 
-          // Suppress residual magenta/purple fringe on surviving edge pixels.
           if (bg.isMagentaKey && alphaByte > 0) {
             const ur = out[idx];
             const ug = out[idx + 1];
@@ -316,16 +497,14 @@ export async function removeChromaBackgroundTo4kPng(
             }
           }
 
-          // Propagate to 4-connected unvisited neighbors for next feather ring.
           const x = p % width;
           const y = (p - x) / width;
           if (x > 0 && mask[p - 1] === 0) nextFrontier.push(p - 1);
           if (x + 1 < width && mask[p + 1] === 0) nextFrontier.push(p + 1);
           if (y > 0 && mask[p - width] === 0) nextFrontier.push(p - width);
-          if (y + 1 < height && mask[p + width] === 0) nextFrontier.push(p + width);
+          if (y + 1 < height && mask[p + width] === 0)
+            nextFrontier.push(p + width);
         } else if (bg.isMagentaKey && pass <= 1) {
-          // Neutralize subtle magenta/purple spill on the 1–2px opaque rim directly
-          // adjacent to removed background without altering transparency.
           const magentaExcess = Math.min(r, b) - g;
           if (magentaExcess > 24 && Math.abs(r - b) <= 65) {
             const strength = pass === 0 ? 0.72 : 0.4;
@@ -337,13 +516,17 @@ export async function removeChromaBackgroundTo4kPng(
       }
       frontier = nextFrontier;
     }
-
-    workingBuffer = await sharp(out, {
-      raw: { width, height, channels: 4 },
-    })
-      .png({ compressionLevel: 6, adaptiveFiltering: true })
-      .toBuffer();
   }
+
+  // Stage 3: Always run bottom-15% purple/magenta halo & shadow disc stripper
+  // so zero purple/magenta oval shadow can ever survive beneath the cup base.
+  stripBottomPurpleMagentaHalo(out, width, height);
+
+  const workingBuffer = await sharp(out, {
+    raw: { width, height, channels: 4 },
+  })
+    .png({ compressionLevel: 6, adaptiveFiltering: true })
+    .toBuffer();
 
   // Resize so the long edge is EXACTLY 3840px (lossless PNG with alpha preserved).
   const resized = await sharp(workingBuffer)
