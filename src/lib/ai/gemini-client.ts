@@ -74,16 +74,69 @@ export function getGeminiClient(): GoogleGenAI {
   return cachedClient;
 }
 
+export const DEFAULT_TEXT_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_IMAGE_MODEL = "gemini-2.5-flash-image";
+export const DEFAULT_VIDEO_MODEL = "veo-3.0-generate-001";
+
+const DEPRECATED_TEXT_MODEL_MAP: Record<string, string> = {
+  "gemini-2.5-flash": DEFAULT_TEXT_MODEL,
+  "gemini-2.0-flash": DEFAULT_TEXT_MODEL,
+};
+
+function dedupeModels(models: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const m of models) {
+    const clean = m.trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
 export function getTextModel(): string {
-  return process.env.GEMINI_TEXT_MODEL?.trim() || "gemini-2.5-flash";
+  const raw = process.env.GEMINI_TEXT_MODEL?.trim();
+  if (!raw) return DEFAULT_TEXT_MODEL;
+  return DEPRECATED_TEXT_MODEL_MAP[raw] ?? raw;
+}
+
+export function getTextModelCandidates(): string[] {
+  return dedupeModels([
+    getTextModel(),
+    DEFAULT_TEXT_MODEL,
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-pro",
+  ]);
 }
 
 export function getImageModel(): string {
-  return process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
+  return process.env.GEMINI_IMAGE_MODEL?.trim() || DEFAULT_IMAGE_MODEL;
+}
+
+export function getImageModelCandidates(): string[] {
+  return dedupeModels([
+    getImageModel(),
+    DEFAULT_IMAGE_MODEL,
+    "gemini-3.1-flash-image-preview",
+    "gemini-3-pro-image-preview",
+    "gemini-2.0-flash-exp-image-generation",
+  ]);
 }
 
 export function getVideoModel(): string {
-  return process.env.VEO_VIDEO_MODEL?.trim() || "veo-3.0-generate-001";
+  return process.env.VEO_VIDEO_MODEL?.trim() || DEFAULT_VIDEO_MODEL;
+}
+
+export function getVideoModelCandidates(): string[] {
+  return dedupeModels([
+    getVideoModel(),
+    DEFAULT_VIDEO_MODEL,
+    "veo-3.1-generate-preview",
+    "veo-3.0-fast-generate-001",
+    "veo-2.0-generate-001",
+  ]);
 }
 
 function getNumericStatus(err: unknown): number | undefined {
@@ -183,6 +236,62 @@ export async function withRetry<T>(
       const jitter = Math.floor(Math.random() * Math.max(250, expDelay * 0.35));
       const delayMs = expDelay + jitter;
       await sleep(delayMs);
+    }
+  }
+
+  throw lastError;
+}
+
+/**
+ * Detects HTTP 404 / model-not-found / unsupported-model errors so callers can
+ * fall back cleanly across supported Google AI Studio model IDs.
+ */
+export function isModelNotFoundError(err: unknown): boolean {
+  const status = getNumericStatus(err);
+  const msg = extractErrorMessage(err).toUpperCase();
+  if (status === 404) {
+    return true;
+  }
+  return (
+    msg.includes("NOT_FOUND") ||
+    msg.includes("IS NOT FOUND") ||
+    msg.includes("NO LONGER AVAILABLE") ||
+    msg.includes("NOT SUPPORTED FOR GENERATECONTENT") ||
+    msg.includes("NOT SUPPORTED FOR PREDICT") ||
+    msg.includes("MODEL NOT FOUND")
+  );
+}
+
+/**
+ * Executes an AI model call across an ordered list of candidate model IDs.
+ * Transient errors (429/503) are retried on the current model via `withRetry`,
+ * whereas 404 / model-not-found errors transparently fall back to the next
+ * supported model candidate.
+ */
+export async function withModelFallback<T>(
+  models: string[],
+  fn: (model: string) => Promise<T>,
+  options: RetryOptions = {}
+): Promise<{ result: T; modelUsed: string }> {
+  let lastError: unknown;
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    try {
+      const result = await withRetry(() => fn(model), {
+        ...options,
+        operationName: options.operationName
+          ? `${options.operationName}:${model}`
+          : model,
+      });
+      return { result, modelUsed: model };
+    } catch (err) {
+      lastError = err;
+      const hasNext = i < models.length - 1;
+      if (hasNext && isModelNotFoundError(err)) {
+        continue;
+      }
+      throw err;
     }
   }
 
@@ -484,6 +593,20 @@ export function errorToApiResponse(
         code: "AUTH_ERROR",
       },
       { status: 503 }
+    );
+  }
+
+  // Model not found / deprecated model -> 404
+  if (isModelNotFoundError(err)) {
+    return NextResponse.json<ApiErrorPayload>(
+      {
+        error:
+          "Configured Google AI model was not found or is no longer available. Please check GEMINI_TEXT_MODEL, GEMINI_IMAGE_MODEL, or VEO_VIDEO_MODEL in .env.local.",
+        details: rawMessage,
+        retryable: false,
+        code: "MODEL_NOT_FOUND",
+      },
+      { status: 404 }
     );
   }
 

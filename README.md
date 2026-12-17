@@ -69,7 +69,7 @@ Example: `2026-12-16 - 葡萄柚綠茶 - Clover Pos - V0.png` (automatically inc
    | Variable | Description | Default |
    |---|---|---|
    | `GEMINI_API_KEY` | Google AI Studio / Gemini API key (required for AI steps) | *(required)* |
-   | `GEMINI_TEXT_MODEL` | Gemini multimodal text/JSON model | `gemini-2.5-flash` |
+   | `GEMINI_TEXT_MODEL` | Gemini multimodal text/JSON model | `gemini-3.5-flash-lite` |
    | `GEMINI_IMAGE_MODEL` | Nano Banana / Gemini image generation & editing model | `gemini-2.5-flash-image` |
    | `VEO_VIDEO_MODEL` | Veo video generation model | `veo-3.0-generate-001` |
    | `GOOGLE_DRIVE_FOLDER_ID` | Default Google Drive destination folder ID | `1yU2z9LfNNA1dFLpzTNR6B6T2hoRANDG2` |

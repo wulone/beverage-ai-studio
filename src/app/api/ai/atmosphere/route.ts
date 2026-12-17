@@ -7,8 +7,8 @@ import {
   extractTextFromResponse,
   fileToInlineData,
   getGeminiClient,
-  getTextModel,
-  withRetry,
+  getTextModelCandidates,
+  withModelFallback,
 } from "@/lib/ai/gemini-client";
 import { buildAtmospherePrompt } from "@/lib/ai/prompts";
 
@@ -65,10 +65,10 @@ export async function POST(req: NextRequest) {
     parts.push({ text: promptText });
 
     const ai = getGeminiClient();
-    const model = getTextModel();
 
-    const response = await withRetry(
-      () =>
+    const { result: response } = await withModelFallback(
+      getTextModelCandidates(),
+      (model) =>
         ai.models.generateContent({
           model,
           contents: [{ role: "user", parts }],

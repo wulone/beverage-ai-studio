@@ -80,6 +80,9 @@ function collectReferencedBlobKeys(state: StudioWorkspaceState): string[] {
   for (const item of state.items) {
     if (item.rawBlobKey) keys.add(item.rawBlobKey);
     if (item.cutoutBlobKey) keys.add(item.cutoutBlobKey);
+    if (item.pendingCutoutRevision?.candidateBlobKey) {
+      keys.add(item.pendingCutoutRevision.candidateBlobKey);
+    }
   }
   for (const variant of state.variants) {
     if (variant.imageBlobKey) keys.add(variant.imageBlobKey);
@@ -369,6 +372,9 @@ export function useStudioState() {
         await removeBlob(target.rawBlobKey);
         if (target.cutoutBlobKey) {
           await removeBlob(target.cutoutBlobKey);
+        }
+        if (target.pendingCutoutRevision?.candidateBlobKey) {
+          await removeBlob(target.pendingCutoutRevision.candidateBlobKey);
         }
       }
 

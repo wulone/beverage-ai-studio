@@ -14,8 +14,9 @@ import {
   fileToInlineData,
   getGeminiApiKey,
   getGeminiClient,
-  getTextModel,
-  getVideoModel,
+  getTextModelCandidates,
+  getVideoModelCandidates,
+  withModelFallback,
   withRetry,
 } from "@/lib/ai/gemini-client";
 import { cropMasterToVideoFirstFramePng } from "@/lib/ai/image-utils";
@@ -141,10 +142,11 @@ export async function POST(req: NextRequest) {
     // Ensure strictly English drink name for Veo video generation prompt.
     let drinkNameEn = drinkName;
     if (drinkName && containsNonAscii(drinkName)) {
-      const normResponse = await withRetry(
-        () =>
+      const { result: normResponse } = await withModelFallback(
+        getTextModelCandidates(),
+        (model) =>
           ai.models.generateContent({
-            model: getTextModel(),
+            model,
             contents: buildEnglishNormalizationPrompt({ drinkName }),
             config: {
               responseMimeType: "application/json",
@@ -177,51 +179,54 @@ export async function POST(req: NextRequest) {
       aspectRatio,
     });
 
-    const videoModel = getVideoModel();
+    const startVideoOperationWithConfigFallback = async (
+      videoModel: string
+    ): Promise<GenerateVideosOperation> => {
+      const invoke = (config: GenerateVideosConfig) =>
+        ai.models.generateVideos({
+          model: videoModel,
+          prompt: promptEn,
+          image: {
+            imageBytes: frameBase64,
+            mimeType: firstFrame.mimeType,
+          },
+          config,
+        });
 
-    const startVideoOperation = async (config: GenerateVideosConfig) =>
-      withRetry(
-        () =>
-          ai.models.generateVideos({
-            model: videoModel,
-            prompt: promptEn,
-            image: {
-              imageBytes: frameBase64,
-              mimeType: firstFrame.mimeType,
-            },
-            config,
-          }),
-        { operationName: "start-generate-videos" }
-      );
-
-    // Attempt with 1080p resolution first; fall back cleanly if the model rejects `resolution`.
-    let operation: GenerateVideosOperation;
-    try {
-      operation = await startVideoOperation({
-        aspectRatio,
-        durationSeconds: TARGET_DURATION_SECONDS,
-        resolution: "1080p",
-      });
-    } catch (err) {
-      if (isUnsupportedFieldError(err, ["resolution"])) {
-        try {
-          operation = await startVideoOperation({
-            aspectRatio,
-            durationSeconds: TARGET_DURATION_SECONDS,
-          });
-        } catch (durationErr) {
-          if (isUnsupportedFieldError(durationErr, ["duration"])) {
-            operation = await startVideoOperation({ aspectRatio });
-          } else {
+      // Attempt with 1080p resolution first; fall back cleanly if the model rejects `resolution` or `durationSeconds`.
+      try {
+        return await invoke({
+          aspectRatio,
+          durationSeconds: TARGET_DURATION_SECONDS,
+          resolution: "1080p",
+        });
+      } catch (err) {
+        if (isUnsupportedFieldError(err, ["resolution"])) {
+          try {
+            return await invoke({
+              aspectRatio,
+              durationSeconds: TARGET_DURATION_SECONDS,
+            });
+          } catch (durationErr) {
+            if (isUnsupportedFieldError(durationErr, ["duration"])) {
+              return await invoke({ aspectRatio });
+            }
             throw durationErr;
           }
         }
-      } else if (isUnsupportedFieldError(err, ["duration"])) {
-        operation = await startVideoOperation({ aspectRatio });
-      } else {
+        if (isUnsupportedFieldError(err, ["duration"])) {
+          return await invoke({ aspectRatio });
+        }
         throw err;
       }
-    }
+    };
+
+    const { result: initialOperation } = await withModelFallback(
+      getVideoModelCandidates(),
+      (videoModel) => startVideoOperationWithConfigFallback(videoModel),
+      { operationName: "start-generate-videos" }
+    );
+    let operation: GenerateVideosOperation = initialOperation;
 
     // Poll long-running Veo operation every 5 seconds until completion (max ~240s).
     const startedAt = Date.now();

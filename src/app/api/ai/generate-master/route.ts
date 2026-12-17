@@ -14,9 +14,9 @@ import {
   extractTextFromResponse,
   fileToInlineData,
   getGeminiClient,
-  getImageModel,
-  getTextModel,
-  withRetry,
+  getImageModelCandidates,
+  getTextModelCandidates,
+  withModelFallback,
 } from "@/lib/ai/gemini-client";
 import { resizeTo4kSquareMasterPng } from "@/lib/ai/image-utils";
 import {
@@ -119,10 +119,11 @@ export async function POST(req: NextRequest) {
         revisionInstruction: mode === "revise" ? revisionInstruction : "",
       });
 
-      const normResponse = await withRetry(
-        () =>
+      const { result: normResponse } = await withModelFallback(
+        getTextModelCandidates(),
+        (model) =>
           ai.models.generateContent({
-            model: getTextModel(),
+            model,
             contents: normPrompt,
             config: {
               responseMimeType: "application/json",
@@ -150,9 +151,9 @@ export async function POST(req: NextRequest) {
         ? await fileToInlineData(baseVariantEntry, "baseVariantImage")
         : null;
 
-    const imageModel = getImageModel();
+    const imageModelCandidates = getImageModelCandidates();
 
-    // Generate all 3 commercial visual variants in parallel with retry protection.
+    // Generate all 3 commercial visual variants in parallel with retry & model fallback protection.
     const variants: GeneratedMasterVariantDTO[] = await Promise.all(
       MASTER_VARIANT_STYLES.map(async (variant) => {
         const promptEn =
@@ -186,8 +187,9 @@ export async function POST(req: NextRequest) {
         }
         parts.push({ text: promptEn });
 
-        const response = await withRetry(
-          async () => {
+        const { result: response } = await withModelFallback(
+          imageModelCandidates,
+          async (imageModel) => {
             try {
               return await ai.models.generateContent({
                 model: imageModel,

@@ -9,19 +9,58 @@ import type {
 /* Step 1: Commercial Beverage Cutout Prompt (English ONLY)                   */
 /* ========================================================================== */
 
+export interface CutoutPromptOptions {
+  revisionInstructionEn?: string;
+  hasPreviousCutout?: boolean;
+}
+
 /**
  * Strict English-only background removal prompt for Nano Banana.
  * Places the isolated beverage cup on a flat pure-magenta (#FF00FF) chroma key
- * so sharp's connected-component edge matting yields crisp pixel-level RGBA
- * transparency while keeping translucent tea, ice, and white cups intact.
+ * with zero bottom cast shadow or colored halo so sharp's connected-component
+ * edge matting yields crisp pixel-level RGBA transparency while keeping
+ * translucent tea, ice, and white cups intact.
  */
-export function buildCutoutPrompt(): string {
-  return [
+export function buildCutoutPrompt(options: CutoutPromptOptions = {}): string {
+  const revision = options.revisionInstructionEn?.trim();
+  const hasPrevious = Boolean(options.hasPreviousCutout);
+
+  const lines = [
     "TASK: Precision commercial beverage product cutout and background removal.",
-    "SUBJECT ISOLATION: Isolate ONLY the beverage cup in the foreground — including its lid, straw (if present), printed cup body, brand logo, liquid layers, foam, toppings, pearls, fruit pieces, and ice cubes. Completely remove every background element, tabletop, hand, prop, wall, and ambient drop shadow.",
-    "CHROMA BACKGROUND REQUIREMENT: Place the isolated beverage cup on a 100% solid, flat, uniform, pure magenta chroma-key background (#FF00FF, RGB 255, 0, 255). There must be ZERO gradients, ZERO vignette, ZERO studio sweep, ZERO cast shadows, ZERO tabletop reflections, and ZERO color variation anywhere in the #FF00FF background.",
+    hasPrevious
+      ? "REFERENCE IMAGES PROVIDED: Image 1 is the ground-truth original beverage photo (authoritative reference for exact cup geometry, liquid layers, ice cubes, and brand logo). Image 2 is the previous cutout attempt — inspect it to identify any residual shadow, tabletop edge, halo, or artifacts and fix them cleanly while keeping the cup faithful to Image 1."
+      : "",
+    "SUBJECT ISOLATION: Isolate ONLY the beverage cup in the foreground — including its lid, straw (if present), printed cup body, brand logo, liquid layers, foam, toppings, pearls, fruit pieces, and ice cubes. Completely remove every background element, tabletop, coaster, hand, prop, wall, reflection, and ambient drop shadow.",
+    "BOTTOM RIM & SHADOW ELIMINATION (CRITICAL): Completely remove the tabletop, coaster, and any dark cast shadow underneath the cup base. Ensure the bottom edge of the clear plastic cup ends cleanly with sharp contours and a 100% pure transparent alpha channel—zero purple, magenta, or colored halo under the cup. The cup must float cleanly with ZERO contact shadow, ZERO elliptical shadow oval, and ZERO darkening of the backdrop directly beneath the cup base.",
+    "CHROMA BACKGROUND REQUIREMENT: Place the isolated beverage cup on a 100% solid, flat, uniform, pure magenta chroma-key background (#FF00FF, RGB 255, 0, 255). Every single background pixel — including directly underneath the cup bottom rim — MUST be exact flat #FF00FF with ZERO gradients, ZERO vignette, ZERO studio sweep, ZERO cast shadows, ZERO tabletop reflections, and ZERO color darkening.",
     "ZERO-DISTORTION FIDELITY RULE: Preserve 100% of the original beverage cup's exact geometry, proportions, perspective, rim thickness, liquid color gradient, texture, bubbles, toppings, and ice cubes. Preserve every brand logo, emblem, wordmark, and printed character on the cup EXACTLY as shown in the source image — ZERO warping, ZERO redrawing, ZERO smoothing over letters, ZERO altering logo shapes, and ZERO hallucinated or extra text.",
-    "FRAMING & EDGE QUALITY: Keep the entire cup (from the very top of the straw/lid to the bottom base) centered cleanly inside the frame with comfortable solid #FF00FF breathing margin on all four sides and razor-sharp, clean outer edges with no background halo.",
+    "FRAMING & EDGE QUALITY: Keep the entire cup (from the very top of the straw/lid to the crisp bottom base contour) centered cleanly inside the frame with comfortable solid #FF00FF breathing margin on all four sides and razor-sharp, clean outer edges with zero background halo or magenta tint spill.",
+  ];
+
+  if (revision) {
+    lines.push(
+      `USER CUTOUT REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revision}. Apply this exact cleanup while strictly maintaining the flat #FF00FF chroma background (zero cast shadow or colored halo under the cup base) and preserving 100% of the original cup geometry, translucent liquid, ice cubes, and brand logo.`
+    );
+  }
+
+  return lines.filter(Boolean).join("\n\n");
+}
+
+/**
+ * Gemini text prompt to translate Traditional Chinese (or mixed-language)
+ * Step 1 cutout revision instructions into crisp, unambiguous English for Nano Banana.
+ */
+export function buildCutoutRevisionTranslationPrompt(instruction: string): string {
+  return [
+    "You are a commercial product retouching & background-removal prompt translator.",
+    "Translate the user's beverage cutout revision instruction into clear, concrete, unambiguous English suitable for direct injection into an English-only commercial product background-removal image model.",
+    "Focus strictly on what background residue, shadow, halo, edge artifact, or cup detail to clean up or preserve.",
+    `User Revision Instruction: "${instruction}"`,
+    "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
+    JSON.stringify({
+      translatedRevisionEn:
+        "string (concise, precise English cutout retouching instruction)",
+    }),
   ].join("\n\n");
 }
 

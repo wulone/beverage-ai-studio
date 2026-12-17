@@ -4,9 +4,11 @@ import { useCallback, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   CheckCircle2,
   Download,
   ImagePlus,
+  Languages,
   Loader2,
   RefreshCw,
   Scissors,
@@ -15,6 +17,7 @@ import {
   Star,
   Trash2,
   UploadCloud,
+  Wand2,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +29,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
@@ -35,6 +40,13 @@ import { parseApiError } from "./deliverables";
 interface Step1UploadCutoutProps {
   studio: StudioController;
 }
+
+const CUTOUT_REVISION_PRESETS = [
+  "移除杯底的紫紅色圓影",
+  "徹底清除杯底桌面與陰影殘留，讓透明杯底邊緣俐落乾淨",
+  "修飾杯緣與吸管外圍毛邊，保留冰塊與液體通透感",
+  "Remove the purple shadow under the cup base cleanly",
+] as const;
 
 export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
   const {
@@ -46,6 +58,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
     removeUploadedItem,
     updateState,
     storeBlob,
+    removeBlob,
     getBlob,
     setActiveStep,
   } = studio;
@@ -54,6 +67,31 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [isBatchRunning, setIsBatchRunning] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
+
+  // Interactive cutout revision state scoped cleanly to the active item
+  const [showRefinePanel, setShowRefinePanel] = useState(false);
+  const [refineInstruction, setRefineInstruction] = useState("");
+  const [isRefining, setIsRefining] = useState(false);
+  const [refineErrorState, setRefineErrorState] = useState<{
+    itemId: string;
+    message: string;
+  } | null>(null);
+  const [adoptedNoticeState, setAdoptedNoticeState] = useState<{
+    itemId: string;
+    message: string;
+  } | null>(null);
+
+  const activeItemId = activeItem?.id ?? null;
+  const hasPendingRevision = Boolean(activeItem?.pendingCutoutRevision);
+  const isRefinePanelOpen = showRefinePanel || hasPendingRevision;
+  const refineError =
+    refineErrorState && refineErrorState.itemId === activeItemId
+      ? refineErrorState.message
+      : null;
+  const adoptedNotice =
+    adoptedNoticeState && adoptedNoticeState.itemId === activeItemId
+      ? adoptedNoticeState.message
+      : null;
 
   const handleFilesSelected = useCallback(
     async (fileList: FileList | File[]) => {
@@ -121,12 +159,18 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
         const cutoutBlobKey = `cutout:${item.id}`;
         await storeBlob(cutoutBlobKey, cutoutBlob);
 
+        if (item.pendingCutoutRevision?.candidateBlobKey) {
+          await removeBlob(item.pendingCutoutRevision.candidateBlobKey);
+        }
+
         updateItem(item.id, {
           cutoutBlobKey,
           cutoutStatus: "done",
           cutoutError: undefined,
           width: data.width,
           height: data.height,
+          lastCutoutPromptEn: data.promptUsedEn,
+          pendingCutoutRevision: undefined,
         });
       } catch (err) {
         const message =
@@ -137,7 +181,146 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
         });
       }
     },
-    [getBlob, storeBlob, updateItem]
+    [getBlob, removeBlob, storeBlob, updateItem]
+  );
+
+  const handleRunCutoutRevision = useCallback(
+    async (item: UploadedBeverageItem) => {
+      setRefineErrorState(null);
+      setAdoptedNoticeState(null);
+      setIsRefining(true);
+
+      try {
+        const rawBlob = await getBlob(item.rawBlobKey);
+        if (!rawBlob) {
+          throw new Error(
+            "Original image blob was not found in IndexedDB. Please re-upload this photo."
+          );
+        }
+
+        const formData = new FormData();
+        formData.append(
+          "image",
+          new File([rawBlob], item.fileName, {
+            type: rawBlob.type || item.mimeType || "image/png",
+          })
+        );
+
+        if (item.cutoutBlobKey) {
+          const prevCutoutBlob = await getBlob(item.cutoutBlobKey);
+          if (prevCutoutBlob) {
+            formData.append(
+              "previousCutout",
+              new File([prevCutoutBlob], `previous_${item.fileName}.png`, {
+                type: prevCutoutBlob.type || "image/png",
+              })
+            );
+          }
+        }
+
+        const trimmedInstruction = refineInstruction.trim();
+        if (trimmedInstruction) {
+          formData.append("revisionInstruction", trimmedInstruction);
+        }
+
+        const res = await fetch("/api/ai/remove-bg", {
+          method: "POST",
+          body: formData,
+        });
+
+        if (!res.ok) {
+          const msg = await parseApiError(res);
+          throw new Error(msg);
+        }
+
+        const data = (await res.json()) as RemoveBgResponse;
+        const revisedBlob = base64ToBlob(
+          data.imageBase64,
+          data.mimeType || "image/png"
+        );
+        const candidateBlobKey = `cutout-candidate:${item.id}`;
+        await storeBlob(candidateBlobKey, revisedBlob);
+
+        updateItem(item.id, {
+          pendingCutoutRevision: {
+            candidateBlobKey,
+            width: data.width,
+            height: data.height,
+            instructionInput: trimmedInstruction,
+            translatedRevisionEn: data.translatedRevisionEn,
+            promptUsedEn: data.promptUsedEn,
+            createdAt: new Date().toISOString(),
+          },
+        });
+      } catch (err) {
+        setRefineErrorState({
+          itemId: item.id,
+          message:
+            err instanceof Error
+              ? err.message
+              : "Cutout refinement failed. Please try again.",
+        });
+      } finally {
+        setIsRefining(false);
+      }
+    },
+    [getBlob, refineInstruction, storeBlob, updateItem]
+  );
+
+  const handleChooseCutoutVersion = useCallback(
+    async (item: UploadedBeverageItem, choice: "previous" | "revised") => {
+      const pending = item.pendingCutoutRevision;
+      if (!pending) return;
+
+      setRefineErrorState(null);
+      try {
+        if (choice === "revised") {
+          const candidateBlob = await getBlob(pending.candidateBlobKey);
+          if (!candidateBlob) {
+            throw new Error(
+              "Revised cutout image was not found in IndexedDB. Please re-run refinement."
+            );
+          }
+          const cutoutBlobKey = item.cutoutBlobKey || `cutout:${item.id}`;
+          await storeBlob(cutoutBlobKey, candidateBlob);
+          await removeBlob(pending.candidateBlobKey);
+
+          updateItem(item.id, {
+            cutoutBlobKey,
+            cutoutStatus: "done",
+            cutoutError: undefined,
+            width: pending.width,
+            height: pending.height,
+            lastCutoutPromptEn: pending.promptUsedEn,
+            pendingCutoutRevision: undefined,
+          });
+          setAdoptedNoticeState({
+            itemId: item.id,
+            message:
+              "Saved the New Revised Cutout (修改後去背圖) to IndexedDB.",
+          });
+          setRefineInstruction("");
+        } else {
+          await removeBlob(pending.candidateBlobKey);
+          updateItem(item.id, {
+            pendingCutoutRevision: undefined,
+          });
+          setAdoptedNoticeState({
+            itemId: item.id,
+            message: "Kept the Previous Cutout (修改前去背圖) in IndexedDB.",
+          });
+        }
+      } catch (err) {
+        setRefineErrorState({
+          itemId: item.id,
+          message:
+            err instanceof Error
+              ? err.message
+              : "Failed to save selected cutout version.",
+        });
+      }
+    },
+    [getBlob, removeBlob, storeBlob, updateItem]
   );
 
   const handleBatchRemoveAll = async () => {
@@ -196,6 +379,10 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
   const activeRawUrl = activeItem ? blobUrls[activeItem.rawBlobKey] : undefined;
   const activeCutoutUrl =
     activeItem?.cutoutBlobKey ? blobUrls[activeItem.cutoutBlobKey] : undefined;
+  const pendingRevision = activeItem?.pendingCutoutRevision;
+  const pendingCandidateUrl = pendingRevision?.candidateBlobKey
+    ? blobUrls[pendingRevision.candidateBlobKey]
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -310,7 +497,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
         </CardContent>
       </Card>
 
-      {/* Active Hero Before / After Inspector */}
+      {/* Active Hero Before / After Inspector + Interactive Cutout Revision */}
       {activeItem && (
         <Card className="overflow-hidden border-border/80 bg-card/90 shadow-sm">
           <CardHeader className="border-b border-border/70 pb-4">
@@ -351,150 +538,404 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                       <Download className="size-3.5" />
                       Download 4K Cutout
                     </Button>
+                    <Button
+                      size="sm"
+                      variant={isRefinePanelOpen ? "secondary" : "default"}
+                      disabled={
+                        activeItem.cutoutStatus !== "done" || isRefining
+                      }
+                      onClick={() => setShowRefinePanel((prev) => !prev)}
+                      className="gap-1.5"
+                    >
+                      <Wand2 className="size-3.5" />
+                      Refine / Re-run Cutout (重新去背 / 微調去背)
+                    </Button>
                   </>
                 )}
-                <Button
-                  size="sm"
-                  variant={
-                    activeItem.cutoutStatus === "done" ? "outline" : "default"
-                  }
-                  disabled={activeItem.cutoutStatus === "processing"}
-                  onClick={() => processSingleCutout(activeItem)}
-                  className="gap-1.5"
-                >
-                  {activeItem.cutoutStatus === "processing" ? (
-                    <>
-                      <Loader2 className="size-3.5 animate-spin" />
-                      Removing Background…
-                    </>
-                  ) : activeItem.cutoutStatus === "done" ? (
-                    <>
-                      <RefreshCw className="size-3.5" />
-                      Re-run 4K Cutout
-                    </>
-                  ) : (
-                    <>
-                      <Scissors className="size-3.5" />
-                      Remove Background (4K Cutout)
-                    </>
-                  )}
-                </Button>
+                {activeItem.cutoutStatus !== "done" && (
+                  <Button
+                    size="sm"
+                    variant="default"
+                    disabled={activeItem.cutoutStatus === "processing"}
+                    onClick={() => processSingleCutout(activeItem)}
+                    className="gap-1.5"
+                  >
+                    {activeItem.cutoutStatus === "processing" ? (
+                      <>
+                        <Loader2 className="size-3.5 animate-spin" />
+                        Removing Background…
+                      </>
+                    ) : (
+                      <>
+                        <Scissors className="size-3.5" />
+                        Remove Background (4K Cutout)
+                      </>
+                    )}
+                  </Button>
+                )}
               </div>
             </div>
           </CardHeader>
 
-          <CardContent className="grid gap-5 pt-6 md:grid-cols-2">
-            {/* Before: Raw Upload */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold uppercase tracking-wider text-muted-foreground">
-                  Before · Original Upload
-                </span>
-                <span className="font-mono text-muted-foreground">
-                  {activeItem.mimeType}
-                </span>
-              </div>
-              <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-border/80 bg-muted/40">
-                {activeRawUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={activeRawUrl}
-                    alt={activeItem.fileName}
-                    className="max-h-full max-w-full object-contain p-3"
-                  />
-                ) : (
-                  <span className="text-xs text-muted-foreground">
-                    Loading preview…
-                  </span>
-                )}
-              </div>
-            </div>
+          <CardContent className="space-y-6 pt-6">
+            {adoptedNotice && (
+              <Alert className="border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200">
+                <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                <AlertTitle>Cutout Version Updated</AlertTitle>
+                <AlertDescription>{adoptedNotice}</AlertDescription>
+              </Alert>
+            )}
 
-            {/* After: 4K Transparent Cutout on Checkerboard */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold uppercase tracking-wider text-muted-foreground">
-                  After · 4K Transparent PNG Cutout
-                </span>
-                <Badge
-                  variant="outline"
-                  className="font-mono text-[10px] border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
-                >
-                  3840px Long Edge · RGBA
-                </Badge>
-              </div>
-              <div className="bg-checkerboard relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-border/80">
-                {activeItem.cutoutStatus === "processing" ? (
-                  <div className="flex flex-col items-center gap-3 rounded-xl border border-border/70 bg-background/90 px-6 py-5 text-center shadow-lg backdrop-blur-sm">
-                    <Loader2 className="size-8 animate-spin text-amber-500" />
-                    <div>
-                      <p className="text-sm font-semibold">
-                        Isolating Beverage Cup at 4K…
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        Preserving brand trademark, translucent liquid &amp; ice
-                        detail
-                      </p>
+            {/* Interactive Cutout Refinement Panel */}
+            {activeItem.cutoutStatus === "done" && isRefinePanelOpen && (
+              <div className="space-y-4 rounded-xl border border-amber-500/35 bg-amber-500/5 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Wand2 className="size-4 text-amber-600 dark:text-amber-400" />
+                      <h3 className="text-sm font-semibold">
+                        Refine / Re-run Cutout (重新去背 / 微調去背)
+                      </h3>
+                      <Badge
+                        variant="outline"
+                        className="gap-1 border-amber-500/40 text-[11px] text-amber-700 dark:text-amber-300"
+                      >
+                        <Languages className="size-3" />
+                        中文指令自動轉譯英文 → AI
+                      </Badge>
                     </div>
+                    <p className="text-xs text-muted-foreground">
+                      Enter specific cleanup instructions in Traditional Chinese
+                      or English (or leave blank for a fresh clean cutout pass).
+                      You will compare the previous and revised cutouts
+                      side-by-side before saving.
+                    </p>
                   </div>
-                ) : activeItem.cutoutStatus === "done" && activeCutoutUrl ? (
-                  <>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={activeCutoutUrl}
-                      alt={`${activeItem.fileName} 4K transparent cutout`}
-                      className="max-h-full max-w-full object-contain p-3 drop-shadow-md"
-                    />
-                    <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5">
-                      <Badge className="bg-background/90 text-foreground border border-border/80 backdrop-blur-sm">
-                        3840px 4K
-                      </Badge>
-                      <Badge className="bg-emerald-600/90 text-white backdrop-blur-sm">
-                        Logo &amp; Geometry Preserved
-                      </Badge>
-                    </div>
-                  </>
-                ) : activeItem.cutoutStatus === "error" ? (
-                  <div className="mx-6 max-w-sm rounded-xl border border-destructive/40 bg-background/95 p-4 text-center shadow-sm">
-                    <AlertCircle className="mx-auto mb-2 size-6 text-destructive" />
-                    <p className="text-sm font-semibold text-destructive">
-                      Cutout Failed
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {activeItem.cutoutError || "An unexpected error occurred."}
-                    </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label
+                    htmlFor="cutout-revision-input"
+                    className="text-xs font-medium"
+                  >
+                    Revision Instructions (修改指令 · 繁體中文或英文皆可)
+                  </Label>
+                  <Textarea
+                    id="cutout-revision-input"
+                    rows={2}
+                    value={refineInstruction}
+                    onChange={(e) => setRefineInstruction(e.target.value)}
+                    disabled={isRefining}
+                    placeholder="例如：移除杯底的紫紅色圓影 / Remove the purple shadow under the cup..."
+                    className="bg-background/90 text-sm"
+                  />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-muted-foreground">
+                      Quick fixes:
+                    </span>
+                    {CUTOUT_REVISION_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={isRefining}
+                        onClick={() => setRefineInstruction(preset)}
+                        className="rounded-full border border-border/80 bg-background/80 px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-amber-500/50 hover:text-foreground disabled:opacity-50"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {refineError && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="size-4" />
+                    <AlertTitle>Cutout Refinement Failed</AlertTitle>
+                    <AlertDescription>{refineError}</AlertDescription>
+                  </Alert>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    Your current saved cutout remains safe until you click{" "}
+                    <strong className="text-foreground">
+                      Use This Version (採用此版本)
+                    </strong>
+                    .
+                  </span>
+                  <div className="flex items-center gap-2">
                     <Button
+                      type="button"
+                      variant="ghost"
                       size="sm"
-                      variant="outline"
-                      className="mt-3 gap-1.5"
-                      onClick={() => processSingleCutout(activeItem)}
+                      disabled={isRefining}
+                      onClick={() => setShowRefinePanel(false)}
                     >
-                      <RefreshCw className="size-3.5" />
-                      Retry Cutout
+                      Close
                     </Button>
-                  </div>
-                ) : (
-                  <div className="mx-6 flex flex-col items-center gap-3 rounded-xl border border-border/70 bg-background/90 px-6 py-5 text-center shadow-sm backdrop-blur-sm">
-                    <Scissors className="size-7 text-amber-500" />
-                    <div className="space-y-1">
-                      <p className="text-sm font-semibold">
-                        Ready for 4K Background Removal
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Run Nano Banana isolation to generate a transparent
-                        3840px PNG cutout.
-                      </p>
-                    </div>
                     <Button
+                      type="button"
                       size="sm"
-                      onClick={() => processSingleCutout(activeItem)}
+                      disabled={isRefining}
+                      onClick={() => void handleRunCutoutRevision(activeItem)}
                       className="gap-1.5"
                     >
-                      <Scissors className="size-3.5" />
-                      Remove Background (4K Cutout)
+                      {isRefining ? (
+                        <>
+                          <Loader2 className="size-3.5 animate-spin" />
+                          Generating Revised Cutout…
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw className="size-3.5" />
+                          Run Refined Cutout (執行微調去背)
+                        </>
+                      )}
                     </Button>
                   </div>
-                )}
+                </div>
+              </div>
+            )}
+
+            {/* Side-by-Side Comparison: Previous Cutout vs. New Revised Cutout */}
+            {activeItem.cutoutStatus === "done" &&
+              pendingRevision &&
+              activeCutoutUrl &&
+              pendingCandidateUrl && (
+                <div className="space-y-4 rounded-xl border-2 border-amber-500/50 bg-card p-4 shadow-sm">
+                  <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border/70 pb-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <Badge className="bg-amber-500 text-white hover:bg-amber-500">
+                          Side-by-Side Comparison
+                        </Badge>
+                        <h3 className="text-sm font-semibold">
+                          Compare Cutout Versions &amp; Select One to Save
+                        </h3>
+                      </div>
+                      {(pendingRevision.instructionInput ||
+                        pendingRevision.translatedRevisionEn) && (
+                        <div className="space-y-0.5 text-xs text-muted-foreground">
+                          {pendingRevision.instructionInput && (
+                            <p>
+                              <span className="font-medium text-foreground">
+                                User Instruction:
+                              </span>{" "}
+                              {pendingRevision.instructionInput}
+                            </p>
+                          )}
+                          {pendingRevision.translatedRevisionEn && (
+                            <p>
+                              <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                                English Prompt Sent to AI:
+                              </span>{" "}
+                              {pendingRevision.translatedRevisionEn}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-5 md:grid-cols-2">
+                    {/* Left: Previous Cutout (修改前去背圖) */}
+                    <div className="flex flex-col space-y-3 rounded-xl border border-border/80 bg-background/60 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="secondary" className="text-xs">
+                            修改前去背圖
+                          </Badge>
+                          <span className="text-xs font-semibold">
+                            Previous Cutout
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {activeItem.width && activeItem.height
+                            ? `${activeItem.width}×${activeItem.height}px`
+                            : "3840px"}
+                        </span>
+                      </div>
+
+                      <div className="bg-checkerboard relative flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-border/80">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={activeCutoutUrl}
+                          alt="Previous Cutout"
+                          className="max-h-full max-w-full object-contain p-3"
+                        />
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={isRefining}
+                        onClick={() =>
+                          void handleChooseCutoutVersion(activeItem, "previous")
+                        }
+                        className="w-full gap-1.5"
+                      >
+                        <Check className="size-4" />
+                        Use This Version (採用此版本)
+                      </Button>
+                    </div>
+
+                    {/* Right: New Revised Cutout (修改後去背圖) */}
+                    <div className="flex flex-col space-y-3 rounded-xl border-2 border-emerald-500/50 bg-emerald-500/5 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Badge className="bg-emerald-600 text-white hover:bg-emerald-600 text-xs">
+                            修改後去背圖
+                          </Badge>
+                          <span className="text-xs font-semibold">
+                            New Revised Cutout
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {pendingRevision.width}×{pendingRevision.height}px
+                        </span>
+                      </div>
+
+                      <div className="bg-checkerboard relative flex aspect-square items-center justify-center overflow-hidden rounded-lg border border-emerald-500/40">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={pendingCandidateUrl}
+                          alt="New Revised Cutout"
+                          className="max-h-full max-w-full object-contain p-3"
+                        />
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="default"
+                        disabled={isRefining}
+                        onClick={() =>
+                          void handleChooseCutoutVersion(activeItem, "revised")
+                        }
+                        className="w-full gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                      >
+                        <CheckCircle2 className="size-4" />
+                        Use This Version (採用此版本)
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+            {/* Original vs Active Cutout Inspector */}
+            <div className="grid gap-5 md:grid-cols-2">
+              {/* Before: Raw Upload */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold uppercase tracking-wider text-muted-foreground">
+                    Before · Original Upload
+                  </span>
+                  <span className="font-mono text-muted-foreground">
+                    {activeItem.mimeType}
+                  </span>
+                </div>
+                <div className="relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-border/80 bg-muted/40">
+                  {activeRawUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={activeRawUrl}
+                      alt={activeItem.fileName}
+                      className="max-h-full max-w-full object-contain p-3"
+                    />
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      Loading preview…
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* After: 4K Transparent Cutout on Checkerboard */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold uppercase tracking-wider text-muted-foreground">
+                    After · 4K Transparent PNG Cutout
+                  </span>
+                  <Badge
+                    variant="outline"
+                    className="font-mono text-[10px] border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                  >
+                    3840px Long Edge · RGBA
+                  </Badge>
+                </div>
+                <div className="bg-checkerboard relative flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-border/80">
+                  {activeItem.cutoutStatus === "processing" ? (
+                    <div className="flex flex-col items-center gap-3 rounded-xl border border-border/70 bg-background/90 px-6 py-5 text-center shadow-lg backdrop-blur-sm">
+                      <Loader2 className="size-8 animate-spin text-amber-500" />
+                      <div>
+                        <p className="text-sm font-semibold">
+                          Isolating Beverage Cup at 4K…
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          Preserving brand trademark, translucent liquid &amp;
+                          ice detail
+                        </p>
+                      </div>
+                    </div>
+                  ) : activeItem.cutoutStatus === "done" && activeCutoutUrl ? (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={activeCutoutUrl}
+                        alt={`${activeItem.fileName} 4K transparent cutout`}
+                        className="max-h-full max-w-full object-contain p-3"
+                      />
+                      <div className="absolute bottom-3 left-3 flex flex-wrap gap-1.5">
+                        <Badge className="bg-background/90 text-foreground border border-border/80 backdrop-blur-sm">
+                          3840px 4K
+                        </Badge>
+                        <Badge className="bg-emerald-600/90 text-white backdrop-blur-sm">
+                          Logo &amp; Geometry Preserved
+                        </Badge>
+                      </div>
+                    </>
+                  ) : activeItem.cutoutStatus === "error" ? (
+                    <div className="mx-6 max-w-sm rounded-xl border border-destructive/40 bg-background/95 p-4 text-center shadow-sm">
+                      <AlertCircle className="mx-auto mb-2 size-6 text-destructive" />
+                      <p className="text-sm font-semibold text-destructive">
+                        Cutout Failed
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {activeItem.cutoutError ||
+                          "An unexpected error occurred."}
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="mt-3 gap-1.5"
+                        onClick={() => processSingleCutout(activeItem)}
+                      >
+                        <RefreshCw className="size-3.5" />
+                        Retry Cutout
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="mx-6 flex flex-col items-center gap-3 rounded-xl border border-border/70 bg-background/90 px-6 py-5 text-center shadow-sm backdrop-blur-sm">
+                      <Scissors className="size-7 text-amber-500" />
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold">
+                          Ready for 4K Background Removal
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Run Nano Banana isolation to generate a transparent
+                          3840px PNG cutout.
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        onClick={() => processSingleCutout(activeItem)}
+                        className="gap-1.5"
+                      >
+                        <Scissors className="size-3.5" />
+                        Remove Background (4K Cutout)
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </CardContent>
@@ -650,17 +1091,26 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                         }
                         className="flex-1 gap-1.5 text-xs"
                         disabled={item.cutoutStatus === "processing"}
-                        onClick={() => void processSingleCutout(item)}
+                        onClick={() => {
+                          if (item.cutoutStatus === "done") {
+                            updateState({ activeItemId: item.id });
+                            setShowRefinePanel(true);
+                          } else {
+                            void processSingleCutout(item);
+                          }
+                        }}
                       >
                         {item.cutoutStatus === "processing" ? (
                           <Loader2 className="size-3.5 animate-spin" />
+                        ) : item.cutoutStatus === "done" ? (
+                          <Wand2 className="size-3.5" />
                         ) : item.cutoutStatus === "error" ? (
                           <RefreshCw className="size-3.5" />
                         ) : (
                           <Scissors className="size-3.5" />
                         )}
                         {item.cutoutStatus === "done"
-                          ? "Re-run Cutout"
+                          ? "Refine / Re-run"
                           : item.cutoutStatus === "error"
                             ? "Retry Cutout"
                             : "Remove Background"}

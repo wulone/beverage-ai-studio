@@ -146,8 +146,36 @@ export async function removeChromaBackgroundTo4kPng(
 
     // Tuned thresholds: magenta chroma allows wider tolerance against compression
     // and anti-aliased edge bleeding; non-magenta uniform backdrops stay tighter.
-    const hardThreshold = bg.isMagentaKey ? 78 : 42;
-    const softThreshold = bg.isMagentaKey ? 148 : 82;
+    const hardThreshold = bg.isMagentaKey ? 86 : 44;
+    const softThreshold = bg.isMagentaKey ? 168 : 88;
+
+    /**
+     * Detects darkened chroma-magenta cast shadows (e.g. an elliptical dark purple/
+     * magenta shadow rendered on top of #FF00FF directly underneath a cup base).
+     * Because Stage 1 flood-fills strictly from the outer image border, interior
+     * drink colors (including berry/grape/taro inside the cup) are never reached.
+     */
+    const isMagentaCastShadow = (r: number, g: number, b: number): boolean => {
+      if (!bg.isMagentaKey) return false;
+      const maxRB = Math.max(r, b);
+      const minRB = Math.min(r, b);
+      if (maxRB < 48) return false;
+      const rbDiff = Math.abs(r - b);
+      const rbDiffLimit = Math.max(38, Math.round(maxRB * 0.24));
+      if (rbDiff > rbDiffLimit) return false;
+      // Pure/shadowed #FF00FF keeps green far below both red and blue channels.
+      return minRB - g >= 28 && g <= minRB * 0.56;
+    };
+
+    const isSoftMagentaHalo = (r: number, g: number, b: number): boolean => {
+      if (!bg.isMagentaKey) return false;
+      const maxRB = Math.max(r, b);
+      const minRB = Math.min(r, b);
+      if (maxRB < 36) return false;
+      const rbDiff = Math.abs(r - b);
+      const rbDiffLimit = Math.max(48, Math.round(maxRB * 0.32));
+      return rbDiff <= rbDiffLimit && minRB - g >= 18 && g <= minRB * 0.72;
+    };
 
     const total = width * height;
     // 0 = unvisited foreground, 1 = definite background (flood-filled), 2 = feathered fringe
@@ -160,15 +188,11 @@ export async function removeChromaBackgroundTo4kPng(
       const p = y * width + x;
       if (mask[p] !== 0) return;
       const idx = p * 4;
-      const dist = colorDist(
-        rawData[idx],
-        rawData[idx + 1],
-        rawData[idx + 2],
-        bg.r,
-        bg.g,
-        bg.b
-      );
-      if (dist <= hardThreshold) {
+      const r = rawData[idx];
+      const g = rawData[idx + 1];
+      const b = rawData[idx + 2];
+      const dist = colorDist(r, g, b, bg.r, bg.g, bg.b);
+      if (dist <= hardThreshold || isMagentaCastShadow(r, g, b)) {
         mask[p] = 1;
         queue[qTail++] = p;
       }
@@ -184,7 +208,7 @@ export async function removeChromaBackgroundTo4kPng(
       trySeed(width - 1, y);
     }
 
-    // Stage 1: 4-connected BFS flood-fill for definite background pixels.
+    // Stage 1: 4-connected BFS flood-fill for definite background & connected magenta cast shadows.
     while (qHead < qTail) {
       const p = queue[qHead++];
       const x = p % width;
@@ -196,7 +220,7 @@ export async function removeChromaBackgroundTo4kPng(
       if (y + 1 < height) trySeed(x, y + 1);
     }
 
-    // Clear definite background pixels to transparent black.
+    // Clear definite background pixels to pure transparent black.
     for (let p = 0; p < total; p++) {
       if (mask[p] === 1) {
         const idx = p * 4;
@@ -207,8 +231,9 @@ export async function removeChromaBackgroundTo4kPng(
       }
     }
 
-    // Stage 2: Multi-pass boundary feathering (up to 3px rim around background)
-    // for crisp anti-aliased edges and translucent glass/ice transitions.
+    // Stage 2: Multi-pass boundary feathering (up to 5px rim for magenta key,
+    // 3px otherwise) to eliminate residual purple/magenta fringe around the cup
+    // base and translucent plastic rim without eroding interior liquid.
     let frontier: number[] = [];
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
@@ -225,7 +250,9 @@ export async function removeChromaBackgroundTo4kPng(
       }
     }
 
-    for (let pass = 0; pass < 3 && frontier.length > 0; pass++) {
+    const maxFeatherPasses = bg.isMagentaKey ? 5 : 3;
+
+    for (let pass = 0; pass < maxFeatherPasses && frontier.length > 0; pass++) {
       const nextFrontier: number[] = [];
       for (const p of frontier) {
         if (mask[p] !== 0) continue;
@@ -234,41 +261,58 @@ export async function removeChromaBackgroundTo4kPng(
         const g = rawData[idx + 1];
         const b = rawData[idx + 2];
         const dist = colorDist(r, g, b, bg.r, bg.g, bg.b);
+        const softHalo = isSoftMagentaHalo(r, g, b);
 
-        if (dist < softThreshold) {
+        if (dist < softThreshold || softHalo) {
           mask[p] = 2;
-          const t = Math.max(
-            0,
-            Math.min(1, (dist - hardThreshold) / (softThreshold - hardThreshold))
-          );
-          // Smoothstep ramp for natural anti-aliased alpha falloff.
-          const alphaNorm = t * t * (3 - 2 * t);
-          const alphaByte = clampByte(alphaNorm * 255);
+          let alphaNorm: number;
+          if (dist < softThreshold) {
+            const t = Math.max(
+              0,
+              Math.min(1, (dist - hardThreshold) / (softThreshold - hardThreshold))
+            );
+            // Smoothstep ramp for natural anti-aliased alpha falloff.
+            alphaNorm = t * t * (3 - 2 * t);
+          } else {
+            // Soft purple/magenta shadow halo pixel near the cup edge/base:
+            // attenuate alpha proportionally to magenta dominance.
+            const minRB = Math.min(r, b);
+            const greenRatio = minRB > 0 ? g / minRB : 1;
+            const haloFade = Math.max(0, Math.min(1, (greenRatio - 0.5) / 0.25));
+            alphaNorm = haloFade * haloFade * (3 - 2 * haloFade) * 0.72;
+          }
+
+          let alphaByte = clampByte(alphaNorm * 255);
+          // Clamp ultra-faint residual fringe specks to pure 0 alpha.
+          if (alphaByte < 14) {
+            alphaByte = 0;
+            alphaNorm = 0;
+          }
           out[idx + 3] = alphaByte;
 
           // Color decontamination / spill unmixing for semi-transparent edge pixels.
-          if (alphaNorm > 0.08 && alphaNorm < 0.98) {
+          if (alphaByte === 0) {
+            out[idx] = 0;
+            out[idx + 1] = 0;
+            out[idx + 2] = 0;
+          } else if (dist < softThreshold && alphaNorm > 0.08 && alphaNorm < 0.98) {
             const invBg = 1 - alphaNorm;
             out[idx] = clampByte((r - invBg * bg.r) / alphaNorm);
             out[idx + 1] = clampByte((g - invBg * bg.g) / alphaNorm);
             out[idx + 2] = clampByte((b - invBg * bg.b) / alphaNorm);
-          } else if (alphaByte === 0) {
-            out[idx] = 0;
-            out[idx + 1] = 0;
-            out[idx + 2] = 0;
           }
 
-          // Suppress residual magenta fringe on edge pixels if chroma was magenta.
+          // Suppress residual magenta/purple fringe on surviving edge pixels.
           if (bg.isMagentaKey && alphaByte > 0) {
             const ur = out[idx];
             const ug = out[idx + 1];
             const ub = out[idx + 2];
             const magentaExcess = Math.min(ur, ub) - ug;
-            if (magentaExcess > 24) {
-              const suppress = magentaExcess * (1 - alphaNorm * 0.65);
-              out[idx] = clampByte(ur - suppress * 0.75);
-              out[idx + 2] = clampByte(ub - suppress * 0.75);
-              out[idx + 1] = clampByte(ug + suppress * 0.25);
+            if (magentaExcess > 16) {
+              const suppress = magentaExcess * (1 - alphaNorm * 0.45);
+              out[idx] = clampByte(ur - suppress * 0.85);
+              out[idx + 2] = clampByte(ub - suppress * 0.85);
+              out[idx + 1] = clampByte(ug + suppress * 0.2);
             }
           }
 
@@ -279,12 +323,15 @@ export async function removeChromaBackgroundTo4kPng(
           if (x + 1 < width && mask[p + 1] === 0) nextFrontier.push(p + 1);
           if (y > 0 && mask[p - width] === 0) nextFrontier.push(p - width);
           if (y + 1 < height && mask[p + width] === 0) nextFrontier.push(p + width);
-        } else if (bg.isMagentaKey && pass === 0) {
-          // Light 1px spill neutralization on opaque edge pixels directly touching magenta.
+        } else if (bg.isMagentaKey && pass <= 1) {
+          // Neutralize subtle magenta/purple spill on the 1–2px opaque rim directly
+          // adjacent to removed background without altering transparency.
           const magentaExcess = Math.min(r, b) - g;
-          if (magentaExcess > 35 && r > 140 && b > 140) {
-            out[idx] = clampByte(r - magentaExcess * 0.45);
-            out[idx + 2] = clampByte(b - magentaExcess * 0.45);
+          if (magentaExcess > 24 && Math.abs(r - b) <= 65) {
+            const strength = pass === 0 ? 0.72 : 0.4;
+            out[idx] = clampByte(r - magentaExcess * strength);
+            out[idx + 2] = clampByte(b - magentaExcess * strength);
+            out[idx + 1] = clampByte(g + magentaExcess * (strength * 0.18));
           }
         }
       }

@@ -7,6 +7,16 @@ export interface BilingualText {
 
 export type CutoutStatus = "idle" | "processing" | "done" | "error";
 
+export interface PendingCutoutRevision {
+  candidateBlobKey: string;
+  width: number;
+  height: number;
+  instructionInput: string;
+  translatedRevisionEn?: string;
+  promptUsedEn: string;
+  createdAt: string;
+}
+
 export interface UploadedBeverageItem {
   id: string;
   fileName: string;
@@ -17,6 +27,8 @@ export interface UploadedBeverageItem {
   cutoutError?: string;
   width?: number;
   height?: number;
+  lastCutoutPromptEn?: string;
+  pendingCutoutRevision?: PendingCutoutRevision;
 }
 
 export interface DrinkSuggestion {
@@ -137,7 +149,11 @@ export interface ApiErrorResponse {
 
 /**
  * POST /api/ai/remove-bg
- * Request: multipart/form-data { image: File }
+ * Request: multipart/form-data {
+ *   image: File,
+ *   previousCutout?: File,
+ *   revisionInstruction?: string
+ * }
  */
 export interface RemoveBgResponse {
   imageBase64: string;
@@ -145,6 +161,7 @@ export interface RemoveBgResponse {
   width: number;
   height: number;
   promptUsedEn: string;
+  translatedRevisionEn?: string;
 }
 
 /**
