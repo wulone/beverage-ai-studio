@@ -1,8 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import type {
-  GenerateVideosConfig,
-  GenerateVideosOperation,
-} from "@google/genai";
 import { z } from "zod";
 import type { GenerateVideoResponse, VideoAspectRatio } from "@/types/studio";
 import {
@@ -28,27 +24,236 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
+const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const AspectRatioSchema = z.enum(["16:9", "9:16"]);
 
 const POLL_INTERVAL_MS = 5_000;
 const MAX_POLL_DURATION_MS = 240_000;
 const TARGET_DURATION_SECONDS = 5;
 
+interface RestVideoRef {
+  uri?: string;
+  mimeType?: string;
+  bytesBase64Encoded?: string;
+  videoBytes?: string;
+}
+
+interface PredictLongRunningOperation {
+  name?: string;
+  done?: boolean;
+  error?: {
+    code?: number;
+    message?: string;
+    status?: string;
+  };
+  response?: {
+    generateVideoResponse?: {
+      generatedSamples?: Array<{ video?: RestVideoRef }>;
+      raiMediaFilteredReasons?: string[];
+    };
+    generatedVideos?: Array<{ video?: RestVideoRef }>;
+    videos?: Array<RestVideoRef>;
+    raiMediaFilteredReasons?: string[];
+  };
+}
+
+interface VeoRestParameters {
+  aspectRatio: VideoAspectRatio;
+  durationSeconds?: number;
+  resolution?: "1080p" | "720p";
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function isUnsupportedFieldError(err: unknown, keywords: string[]): boolean {
-  const msg = err instanceof Error ? err.message : String(err ?? "");
-  const lower = msg.toLowerCase();
+async function parseGoogleRestError(
+  res: Response,
+  fallbackMessage: string
+): Promise<GeminiApiError> {
+  const rawText = await res.text().catch(() => "");
+  let detailMessage = rawText.slice(0, 600);
+  let errorCode = `HTTP_${res.status}`;
+
+  try {
+    const parsed = JSON.parse(rawText) as {
+      error?: { message?: string; status?: string; code?: number };
+    };
+    if (parsed.error?.message) {
+      detailMessage = parsed.error.message;
+    }
+    if (parsed.error?.status) {
+      errorCode = parsed.error.status;
+    }
+  } catch {
+    // Non-JSON error body
+  }
+
+  const retryable =
+    res.status === 429 ||
+    res.status === 502 ||
+    res.status === 503 ||
+    res.status === 504;
+
+  if (res.status === 401 || res.status === 403) {
+    return new GeminiApiError({
+      message:
+        "Google AI Studio rejected GEMINI_API_KEY for video generation. Please verify your API key and billing/Veo access.",
+      status: 503,
+      retryable: false,
+      code: "AUTH_ERROR",
+      details: detailMessage || undefined,
+    });
+  }
+
+  if (res.status === 404) {
+    return new GeminiApiError({
+      message: `Video model endpoint not found (404): ${detailMessage || fallbackMessage}`,
+      status: 404,
+      retryable: false,
+      code: "NOT_FOUND",
+      details: detailMessage || undefined,
+    });
+  }
+
+  if (res.status === 429) {
+    return new GeminiApiError({
+      message:
+        "Google AI Studio video rate limit or quota reached. Please wait a moment and retry.",
+      status: 429,
+      retryable: true,
+      code: "RATE_LIMITED",
+      details: detailMessage || undefined,
+    });
+  }
+
+  return new GeminiApiError({
+    message: detailMessage || fallbackMessage,
+    status: res.status >= 400 && res.status < 600 ? res.status : 500,
+    retryable,
+    code: errorCode,
+    details: detailMessage || undefined,
+  });
+}
+
+function isUnsupportedParameterError(err: unknown): boolean {
+  if (err instanceof GeminiApiError && err.status !== 400) {
+    return false;
+  }
+  const msg = (
+    err instanceof GeminiApiError
+      ? `${err.message} ${err.details ?? ""}`
+      : err instanceof Error
+        ? err.message
+        : String(err ?? "")
+  ).toLowerCase();
   return (
-    (lower.includes("invalid") ||
-      lower.includes("unsupported") ||
-      lower.includes("unknown") ||
-      lower.includes("not allowed") ||
-      lower.includes("400")) &&
-    keywords.some((kw) => lower.includes(kw))
+    msg.includes("duration") ||
+    msg.includes("resolution") ||
+    msg.includes("unknown name") ||
+    msg.includes("invalid_argument") ||
+    msg.includes("not supported") ||
+    msg.includes("unsupported")
   );
+}
+
+/**
+ * Calls the official Google AI Studio Gemini Developer API REST endpoint:
+ * POST https://generativelanguage.googleapis.com/v1beta/models/{model}:predictLongRunning
+ * authenticating with `x-goog-api-key: GEMINI_API_KEY`.
+ */
+async function startVeoRestOperation(params: {
+  apiKey: string;
+  model: string;
+  promptEn: string;
+  frameBase64: string;
+  frameMimeType: string;
+  parameters: VeoRestParameters;
+}): Promise<PredictLongRunningOperation> {
+  const url = `${GEMINI_API_BASE_URL}/models/${encodeURIComponent(params.model)}:predictLongRunning`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": params.apiKey,
+    },
+    body: JSON.stringify({
+      instances: [
+        {
+          prompt: params.promptEn,
+          image: {
+            bytesBase64Encoded: params.frameBase64,
+            mimeType: params.frameMimeType,
+          },
+        },
+      ],
+      parameters: params.parameters,
+    }),
+  });
+
+  if (!res.ok) {
+    throw await parseGoogleRestError(
+      res,
+      `Failed to start Veo operation on ${params.model} (HTTP ${res.status}).`
+    );
+  }
+
+  const data = (await res.json()) as PredictLongRunningOperation;
+  if (!data.name) {
+    throw new GeminiApiError({
+      message:
+        "Google AI Studio returned a video operation without an operation name.",
+      status: 500,
+      retryable: true,
+      code: "MISSING_OPERATION_NAME",
+      details: JSON.stringify(data).slice(0, 400),
+    });
+  }
+  return data;
+}
+
+/**
+ * Polls a Google AI Studio long-running operation via:
+ * GET https://generativelanguage.googleapis.com/v1beta/{operationName}
+ */
+async function pollVeoRestOperation(
+  operationName: string,
+  apiKey: string
+): Promise<PredictLongRunningOperation> {
+  const normalizedPath = operationName.replace(/^\/+/, "");
+  const url = `${GEMINI_API_BASE_URL}/${normalizedPath}`;
+  const res = await fetch(url, {
+    method: "GET",
+    headers: {
+      "x-goog-api-key": apiKey,
+    },
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    throw await parseGoogleRestError(
+      res,
+      `Failed to poll Veo video operation (HTTP ${res.status}).`
+    );
+  }
+
+  return (await res.json()) as PredictLongRunningOperation;
+}
+
+function extractVideoRef(
+  operation: PredictLongRunningOperation
+): { video?: RestVideoRef; filteredReasons?: string[] } {
+  const resp = operation.response;
+  const video =
+    resp?.generateVideoResponse?.generatedSamples?.[0]?.video ??
+    resp?.generatedVideos?.[0]?.video ??
+    resp?.videos?.[0];
+
+  const filteredReasons =
+    resp?.generateVideoResponse?.raiMediaFilteredReasons ??
+    resp?.raiMediaFilteredReasons;
+
+  return { video, filteredReasons };
 }
 
 async function downloadVideoUriToBase64(
@@ -64,18 +269,21 @@ async function downloadVideoUriToBase64(
         redirect: "follow",
       });
 
-      // Some signed/download URIs expect `key` as a query parameter instead of header.
+      // Fallback to `key` query param if a redirected download URL rejects header auth.
       if (res.status === 401 || res.status === 403) {
         const separator = uri.includes("?") ? "&" : "?";
-        res = await fetch(`${uri}${separator}key=${encodeURIComponent(apiKey)}`, {
-          redirect: "follow",
-        });
+        res = await fetch(
+          `${uri}${separator}key=${encodeURIComponent(apiKey)}`,
+          {
+            redirect: "follow",
+          }
+        );
       }
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => "");
         throw new GeminiApiError({
-          message: `Failed to download generated video (HTTP ${res.status}).`,
+          message: `Failed to download generated MP4 video (HTTP ${res.status}).`,
           status: res.status === 429 ? 429 : 503,
           retryable: res.status >= 500 || res.status === 429,
           code: "VIDEO_DOWNLOAD_FAILED",
@@ -87,7 +295,7 @@ async function downloadVideoUriToBase64(
       const buffer = Buffer.from(arrayBuffer);
       if (buffer.length === 0) {
         throw new GeminiApiError({
-          message: "Downloaded video file was empty.",
+          message: "Downloaded MP4 video file was empty.",
           status: 500,
           retryable: true,
           code: "EMPTY_VIDEO_FILE",
@@ -179,56 +387,58 @@ export async function POST(req: NextRequest) {
       aspectRatio,
     });
 
-    const startVideoOperationWithConfigFallback = async (
-      videoModel: string
-    ): Promise<GenerateVideosOperation> => {
-      const invoke = (config: GenerateVideosConfig) =>
-        ai.models.generateVideos({
-          model: videoModel,
-          prompt: promptEn,
-          image: {
-            imageBytes: frameBase64,
-            mimeType: firstFrame.mimeType,
-          },
-          config,
-        });
+    // Try parameter tiers gracefully (e.g., Veo 3 1080p requires 8s; Veo 2 takes 5s without resolution).
+    const parameterTiers: VeoRestParameters[] = [
+      {
+        aspectRatio,
+        durationSeconds: TARGET_DURATION_SECONDS,
+        resolution: "1080p",
+      },
+      { aspectRatio, durationSeconds: 8, resolution: "1080p" },
+      { aspectRatio, durationSeconds: TARGET_DURATION_SECONDS },
+      { aspectRatio },
+    ];
 
-      // Attempt with 1080p resolution first; fall back cleanly if the model rejects `resolution` or `durationSeconds`.
-      try {
-        return await invoke({
-          aspectRatio,
-          durationSeconds: TARGET_DURATION_SECONDS,
-          resolution: "1080p",
-        });
-      } catch (err) {
-        if (isUnsupportedFieldError(err, ["resolution"])) {
-          try {
-            return await invoke({
-              aspectRatio,
-              durationSeconds: TARGET_DURATION_SECONDS,
-            });
-          } catch (durationErr) {
-            if (isUnsupportedFieldError(durationErr, ["duration"])) {
-              return await invoke({ aspectRatio });
-            }
-            throw durationErr;
+    let resolvedDuration = TARGET_DURATION_SECONDS;
+
+    const startWithParameterFallback = async (
+      videoModel: string
+    ): Promise<PredictLongRunningOperation> => {
+      let lastParamError: unknown;
+      for (const parameters of parameterTiers) {
+        try {
+          const op = await startVeoRestOperation({
+            apiKey,
+            model: videoModel,
+            promptEn,
+            frameBase64,
+            frameMimeType: firstFrame.mimeType,
+            parameters,
+          });
+          resolvedDuration =
+            parameters.durationSeconds ?? TARGET_DURATION_SECONDS;
+          return op;
+        } catch (err) {
+          lastParamError = err;
+          if (isUnsupportedParameterError(err)) {
+            continue;
           }
+          throw err;
         }
-        if (isUnsupportedFieldError(err, ["duration"])) {
-          return await invoke({ aspectRatio });
-        }
-        throw err;
       }
+      throw lastParamError;
     };
 
     const { result: initialOperation } = await withModelFallback(
       getVideoModelCandidates(),
-      (videoModel) => startVideoOperationWithConfigFallback(videoModel),
-      { operationName: "start-generate-videos" }
+      (videoModel) => startWithParameterFallback(videoModel),
+      { operationName: "start-veo-rest-predictLongRunning" }
     );
-    let operation: GenerateVideosOperation = initialOperation;
 
-    // Poll long-running Veo operation every 5 seconds until completion (max ~240s).
+    let operation = initialOperation;
+    const operationName = operation.name as string;
+
+    // Poll long-running operation every 5s via Gemini Developer REST API until done === true.
     const startedAt = Date.now();
     while (!operation.done) {
       if (Date.now() - startedAt >= MAX_POLL_DURATION_MS) {
@@ -243,10 +453,9 @@ export async function POST(req: NextRequest) {
 
       await sleep(POLL_INTERVAL_MS);
 
-      const currentOperation = operation;
       operation = await withRetry(
-        () => ai.operations.getVideosOperation({ operation: currentOperation }),
-        { operationName: "poll-generate-videos" }
+        () => pollVeoRestOperation(operationName, apiKey),
+        { operationName: "poll-veo-rest-operation" }
       );
     }
 
@@ -259,38 +468,41 @@ export async function POST(req: NextRequest) {
         message: `Veo video generation failed: ${errMessage}`,
         status: 500,
         retryable: true,
-        code: "VIDEO_OPERATION_ERROR",
+        code: operation.error.status || "VIDEO_OPERATION_ERROR",
         details: JSON.stringify(operation.error),
       });
     }
 
-    const generatedVideo = operation.response?.generatedVideos?.[0];
-    if (!generatedVideo?.video) {
-      const filteredReasons =
-        operation.response?.raiMediaFilteredReasons?.join("; ");
+    const { video: generatedVideo, filteredReasons } =
+      extractVideoRef(operation);
+
+    if (!generatedVideo) {
+      const reasonText = filteredReasons?.join("; ");
       throw new GeminiApiError({
-        message: filteredReasons
-          ? `Video generation was filtered by safety policies: ${filteredReasons}`
+        message: reasonText
+          ? `Video generation was filtered by safety policies: ${reasonText}`
           : "Veo completed without returning a video output.",
         status: 500,
-        retryable: !filteredReasons,
+        retryable: !reasonText,
         code: "NO_VIDEO_GENERATED",
-        details: filteredReasons,
+        details: reasonText,
       });
     }
 
     let videoBase64: string;
-    let mimeType = generatedVideo.video.mimeType || "video/mp4";
+    let mimeType = generatedVideo.mimeType || "video/mp4";
 
-    if (generatedVideo.video.videoBytes) {
-      videoBase64 = generatedVideo.video.videoBytes;
-    } else if (generatedVideo.video.uri) {
+    const inlineBytes =
+      generatedVideo.bytesBase64Encoded || generatedVideo.videoBytes;
+    if (inlineBytes) {
+      videoBase64 = inlineBytes;
+    } else if (generatedVideo.uri) {
       const downloaded = await downloadVideoUriToBase64(
-        generatedVideo.video.uri,
+        generatedVideo.uri,
         apiKey
       );
       videoBase64 = downloaded.videoBase64;
-      if (!generatedVideo.video.mimeType) {
+      if (!generatedVideo.mimeType) {
         mimeType = downloaded.mimeType;
       }
     } else {
@@ -307,7 +519,7 @@ export async function POST(req: NextRequest) {
       mimeType,
       promptEn,
       aspectRatio,
-      durationSeconds: TARGET_DURATION_SECONDS,
+      durationSeconds: resolvedDuration,
     };
 
     return NextResponse.json<GenerateVideoResponse>(payload, { status: 200 });

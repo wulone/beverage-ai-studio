@@ -5,7 +5,9 @@ import { useTheme } from "next-themes";
 import {
   Aperture,
   CheckCircle2,
+  CloudUpload,
   Database,
+  FolderArchive,
   Loader2,
   Moon,
   RotateCcw,
@@ -24,17 +26,31 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { formatBytes } from "@/lib/storage/workspace-db";
-import type { SaveStatus, StorageStats } from "@/hooks/useStudioState";
+import type {
+  SaveStatus,
+  StorageStats,
+  VpsSyncStatus,
+} from "@/hooks/useStudioState";
 
 interface StudioHeaderProps {
   saveStatus: SaveStatus;
   storageStats: StorageStats;
+  savedProjectsCount: number;
+  vpsSyncStatus: VpsSyncStatus;
+  canSyncToVps: boolean;
+  onOpenSavedProjects: () => void;
+  onSaveToVps: () => Promise<void>;
   onClearWorkspace: () => Promise<void>;
 }
 
 export function StudioHeader({
   saveStatus,
   storageStats,
+  savedProjectsCount,
+  vpsSyncStatus,
+  canSyncToVps,
+  onOpenSavedProjects,
+  onSaveToVps,
   onClearWorkspace,
 }: StudioHeaderProps) {
   const { resolvedTheme, setTheme } = useTheme();
@@ -53,7 +69,7 @@ export function StudioHeader({
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
         {/* Brand mark & Studio badge */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white shadow-sm">
@@ -66,61 +82,99 @@ export function StudioHeader({
               </h1>
               <Badge
                 variant="secondary"
-                className="hidden border border-border/70 bg-secondary/80 text-[11px] font-medium tracking-wide sm:inline-flex"
+                className="hidden border border-border/70 bg-secondary/80 text-[11px] font-medium tracking-wide xl:inline-flex"
               >
                 Commercial Asset Pipeline
               </Badge>
             </div>
-            <p className="hidden truncate text-[11px] text-muted-foreground md:block">
-              4K Cutout · Bilingual Direction · 3× Master Variants · Veo 5s HD · 12-Channel Drive Sync
+            <p className="hidden truncate text-[11px] text-muted-foreground lg:block">
+              4K Cutout · Bilingual Direction · 3× Master Variants · Veo 5s HD · VPS Archive
             </p>
           </div>
         </div>
 
-        {/* Right controls: Persistence indicator, Theme toggle, Clear Workspace */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        {/* Right controls: IndexedDB badge, VPS Saved Projects, Save to VPS, Theme toggle, Reset */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
           {/* IndexedDB Persistence Status */}
           <div
-            className="hidden items-center gap-2 rounded-full border border-border/80 bg-card/80 px-3 py-1.5 text-xs shadow-2xs lg:flex"
+            className="hidden items-center gap-2 rounded-full border border-border/80 bg-card/80 px-3 py-1.5 text-xs shadow-2xs 2xl:flex"
             title="All assets and prompts are automatically cached locally in your browser IndexedDB"
           >
             {saveStatus === "restoring" ? (
               <>
                 <Loader2 className="size-3.5 animate-spin text-amber-500" />
-                <span className="text-muted-foreground">Restoring Workspace…</span>
+                <span className="text-muted-foreground">Restoring…</span>
               </>
             ) : saveStatus === "saving" ? (
               <>
                 <Loader2 className="size-3.5 animate-spin text-amber-500" />
-                <span className="text-muted-foreground">Saving to IndexedDB…</span>
+                <span className="text-muted-foreground">Saving…</span>
               </>
             ) : (
               <>
                 <CheckCircle2 className="size-3.5 text-emerald-500" />
                 <span className="font-medium text-foreground/90">
-                  Local IndexedDB · Auto-Saved
+                  IndexedDB
                 </span>
               </>
             )}
             <span className="h-3 w-px bg-border" />
             <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
               <Database className="size-3" />
-              {storageStats.blobCount} {storageStats.blobCount === 1 ? "asset" : "assets"} ·{" "}
+              {storageStats.blobCount} ·{" "}
               {formatBytes(storageStats.estimatedBytes)}
             </span>
           </div>
 
-          {/* Compact persistence pill on smaller screens */}
-          <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-2.5 py-1 text-[11px] lg:hidden">
-            {saveStatus === "saved" ? (
-              <CheckCircle2 className="size-3 text-emerald-500" />
+          {/* Saved Projects / History Drawer Trigger */}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onOpenSavedProjects}
+            className="h-9 gap-1.5 rounded-lg"
+            title="Open VPS Saved Projects Archive (歷史專案庫)"
+          >
+            <FolderArchive className="size-3.5 text-amber-500" />
+            <span className="hidden md:inline">Saved Projects (歷史專案庫)</span>
+            <span className="md:hidden">History</span>
+            <Badge
+              variant="secondary"
+              className="ml-0.5 h-5 min-w-5 justify-center rounded-full px-1.5 font-mono text-[11px]"
+            >
+              {savedProjectsCount}
+            </Badge>
+          </Button>
+
+          {/* Save to VPS Button */}
+          <Button
+            type="button"
+            variant={vpsSyncStatus === "synced" ? "outline" : "default"}
+            size="sm"
+            disabled={!canSyncToVps || vpsSyncStatus === "syncing"}
+            onClick={() => void onSaveToVps()}
+            className="h-9 gap-1.5 rounded-lg"
+            title="Sync current workspace assets and prompts to VPS disk (data/saved-projects/)"
+          >
+            {vpsSyncStatus === "syncing" ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" />
+                <span className="hidden sm:inline">Syncing…</span>
+              </>
+            ) : vpsSyncStatus === "synced" ? (
+              <>
+                <CheckCircle2 className="size-3.5 text-emerald-500" />
+                <span className="hidden lg:inline">Save to VPS (同步儲存專案)</span>
+                <span className="hidden sm:inline lg:hidden">Saved</span>
+              </>
             ) : (
-              <Loader2 className="size-3 animate-spin text-amber-500" />
+              <>
+                <CloudUpload className="size-3.5" />
+                <span className="hidden lg:inline">Save to VPS (同步儲存專案)</span>
+                <span className="hidden sm:inline lg:hidden">Save VPS</span>
+              </>
             )}
-            <span className="font-mono text-muted-foreground">
-              {formatBytes(storageStats.estimatedBytes)}
-            </span>
-          </div>
+          </Button>
 
           {/* Dark / Light Theme Toggle */}
           <Button
@@ -145,8 +199,8 @@ export function StudioHeader({
                 className="h-9 gap-1.5 rounded-lg border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
               >
                 <RotateCcw className="size-3.5" />
-                <span className="hidden sm:inline">Clear Workspace / New Project</span>
-                <span className="sm:hidden">Reset</span>
+                <span className="hidden xl:inline">Clear Workspace / New Project</span>
+                <span className="xl:hidden">Reset</span>
               </Button>
             </DialogTrigger>
             <DialogContent>
@@ -163,8 +217,9 @@ export function StudioHeader({
                     {formatBytes(storageStats.estimatedBytes)}
                   </span>
                   ), including uploaded photos, 4K cutouts, bilingual prompts, 4K
-                  master variants, generated video, and export history. Files
-                  already uploaded to Google Drive will remain untouched.
+                  master variants, generated video, and export history. Projects
+                  saved to the VPS archive or uploaded to Google Drive will
+                  remain safe.
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter className="pt-2">

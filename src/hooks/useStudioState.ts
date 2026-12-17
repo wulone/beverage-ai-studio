@@ -11,13 +11,19 @@ import {
   saveWorkspaceState,
 } from "@/lib/storage/workspace-db";
 import type {
+  ListProjectsResponse,
   MasterVariant,
+  SavedProjectDetailResponse,
+  SavedProjectSummary,
+  SavedProjectSyncTrigger,
+  SaveProjectResponse,
   StudioStep,
   StudioWorkspaceState,
   UploadedBeverageItem,
 } from "@/types/studio";
 
 export type SaveStatus = "restoring" | "saving" | "saved";
+export type VpsSyncStatus = "idle" | "syncing" | "synced" | "error";
 
 export interface StorageStats {
   blobCount: number;
@@ -26,6 +32,9 @@ export interface StorageStats {
 
 export function createInitialWorkspaceState(): StudioWorkspaceState {
   return {
+    projectId: undefined,
+    projectCreatedAt: undefined,
+    projectLastSyncedAt: undefined,
     activeStep: 1,
     items: [],
     activeItemId: null,
@@ -93,6 +102,17 @@ function collectReferencedBlobKeys(state: StudioWorkspaceState): string[] {
   return Array.from(keys);
 }
 
+async function fetchBlobFromUrl(url: string): Promise<Blob | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return blob.size > 0 ? blob : null;
+  } catch {
+    return null;
+  }
+}
+
 export function useStudioState() {
   const [state, setState] = useState<StudioWorkspaceState>(
     createInitialWorkspaceState
@@ -104,9 +124,21 @@ export function useStudioState() {
     estimatedBytes: 0,
   });
 
+  // VPS File-System Archive state
+  const [savedProjects, setSavedProjects] = useState<SavedProjectSummary[]>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const [vpsSyncStatus, setVpsSyncStatus] = useState<VpsSyncStatus>("idle");
+  const [vpsSyncError, setVpsSyncError] = useState<string | null>(null);
+
   const hydratedRef = useRef(false);
+  const stateRef = useRef<StudioWorkspaceState>(state);
   const blobUrlsRef = useRef<Record<string, string>>({});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncInFlightRef = useRef(false);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   const revokeAllUrls = useCallback((map: Record<string, string>) => {
     for (const url of Object.values(map)) {
@@ -125,6 +157,41 @@ export function useStudioState() {
     } catch {
       // Ignore storage stats read errors
     }
+  }, []);
+
+  const refreshProjects = useCallback(async () => {
+    setIsLoadingProjects(true);
+    try {
+      const res = await fetch("/api/projects", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as ListProjectsResponse;
+      setSavedProjects(Array.isArray(data.projects) ? data.projects : []);
+    } catch (err) {
+      console.error("Failed to fetch saved VPS projects:", err);
+    } finally {
+      setIsLoadingProjects(false);
+    }
+  }, []);
+
+  // Load saved VPS projects count on mount
+  useEffect(() => {
+    let cancelled = false;
+    async function loadInitialProjects() {
+      try {
+        const res = await fetch("/api/projects", { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as ListProjectsResponse;
+        if (!cancelled && Array.isArray(data.projects)) {
+          setSavedProjects(data.projects);
+        }
+      } catch (err) {
+        console.error("Failed to fetch saved VPS projects:", err);
+      }
+    }
+    void loadInitialProjects();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Hydrate full workspace metadata and all referenced binary blobs on mount
@@ -183,6 +250,7 @@ export function useStudioState() {
 
           blobUrlsRef.current = restoredUrls;
           setBlobUrls(restoredUrls);
+          stateRef.current = restoredState;
           setState(restoredState);
         }
 
@@ -247,10 +315,12 @@ export function useStudioState() {
       setState((prev) => {
         const next =
           typeof updater === "function" ? updater(prev) : { ...prev, ...updater };
-        return {
+        const stamped = {
           ...next,
           updatedAt: new Date().toISOString(),
         };
+        stateRef.current = stamped;
+        return stamped;
       });
     },
     []
@@ -367,7 +437,7 @@ export function useStudioState() {
 
   const removeUploadedItem = useCallback(
     async (id: string) => {
-      const target = state.items.find((i) => i.id === id);
+      const target = stateRef.current.items.find((i) => i.id === id);
       if (target) {
         await removeBlob(target.rawBlobKey);
         if (target.cutoutBlobKey) {
@@ -389,7 +459,7 @@ export function useStudioState() {
         };
       });
     },
-    [removeBlob, state.items, updateState]
+    [removeBlob, updateState]
   );
 
   const clearWorkspace = useCallback(async () => {
@@ -403,9 +473,448 @@ export function useStudioState() {
     setBlobUrls({});
     setStorageStats({ blobCount: 0, estimatedBytes: 0 });
     const fresh = createInitialWorkspaceState();
+    stateRef.current = fresh;
     setState(fresh);
+    setVpsSyncStatus("idle");
+    setVpsSyncError(null);
     setSaveStatus("saved");
   }, [revokeAllUrls]);
+
+  /**
+   * Syncs the active workspace snapshot (all prompts + binary blobs from IndexedDB)
+   * to the VPS local file-system archive (`data/saved-projects/[projectId]/`).
+   */
+  const syncProjectToVps = useCallback(
+    async (
+      trigger: SavedProjectSyncTrigger = "manual",
+      stateOverride?: Partial<StudioWorkspaceState>
+    ): Promise<SaveProjectResponse | null> => {
+      if (syncInFlightRef.current && trigger !== "manual") {
+        return null;
+      }
+
+      syncInFlightRef.current = true;
+      setVpsSyncStatus("syncing");
+      setVpsSyncError(null);
+
+      try {
+        const snapshot: StudioWorkspaceState = {
+          ...stateRef.current,
+          ...(stateOverride ?? {}),
+        };
+
+        const heroItem =
+          snapshot.items.find((i) => i.id === snapshot.activeItemId) ??
+          snapshot.items[0] ??
+          null;
+        const heroVariant =
+          snapshot.variants.find((v) => v.id === snapshot.selectedVariantId) ??
+          snapshot.variants[0] ??
+          null;
+
+        const formData = new FormData();
+        formData.append("trigger", trigger);
+        formData.append(
+          "metadata",
+          JSON.stringify({
+            id: snapshot.projectId,
+            trigger,
+            drinkName: snapshot.drinkName,
+            ingredients: snapshot.ingredients,
+            activeStep: snapshot.activeStep,
+            activeItemId: heroItem?.id ?? snapshot.activeItemId,
+            items: snapshot.items.map((item) => ({
+              ...item,
+              pendingCutoutRevision: undefined,
+            })),
+            nameSuggestions: snapshot.nameSuggestions,
+            namePrompt: snapshot.namePrompt,
+            atmosphereInput: snapshot.atmosphereInput,
+            temperature: snapshot.temperature,
+            atmospherePrompt: snapshot.atmospherePrompt,
+            includeMarketingCopy: snapshot.includeMarketingCopy,
+            copyInputZhTW: snapshot.copyInputZhTW,
+            marketingCopy: snapshot.copyPrompt,
+            variants: snapshot.variants,
+            selectedVariantId: heroVariant?.id ?? snapshot.selectedVariantId,
+            masterLocked: snapshot.masterLocked,
+            revisionInput: snapshot.revisionInput,
+            video: snapshot.video,
+            exportProgress: snapshot.exportProgress,
+          })
+        );
+
+        // Attach hero raw image, 4K cutout, 4K master graphic, and 5s video
+        if (heroItem?.rawBlobKey) {
+          const rawBlob = await loadMediaBlob(heroItem.rawBlobKey);
+          if (rawBlob) {
+            formData.append(
+              "rawImage",
+              new File([rawBlob], heroItem.fileName || "raw-image.png", {
+                type: rawBlob.type || heroItem.mimeType || "image/png",
+              })
+            );
+          }
+        }
+
+        if (heroItem?.cutoutBlobKey) {
+          const cutoutBlob = await loadMediaBlob(heroItem.cutoutBlobKey);
+          if (cutoutBlob) {
+            formData.append(
+              "cutoutImage4K",
+              new File([cutoutBlob], "cutout-4k.png", {
+                type: cutoutBlob.type || "image/png",
+              })
+            );
+          }
+        }
+
+        if (heroVariant?.imageBlobKey) {
+          const masterBlob = await loadMediaBlob(heroVariant.imageBlobKey);
+          if (masterBlob) {
+            formData.append(
+              "masterGraphic4K",
+              new File([masterBlob], "master-4k.png", {
+                type: masterBlob.type || "image/png",
+              })
+            );
+          }
+        }
+
+        if (snapshot.video?.status === "done" && snapshot.video.videoBlobKey) {
+          const videoBlob = await loadMediaBlob(snapshot.video.videoBlobKey);
+          if (videoBlob) {
+            formData.append(
+              "videoFile",
+              new File([videoBlob], "video.mp4", {
+                type: videoBlob.type || snapshot.video.mimeType || "video/mp4",
+              })
+            );
+          }
+        }
+
+        // Attach all 3 generated variants so user can switch/compare after reloading
+        for (const variant of snapshot.variants) {
+          const vBlob = await loadMediaBlob(variant.imageBlobKey);
+          if (vBlob) {
+            formData.append(
+              `variant:${variant.id}`,
+              new File([vBlob], `${variant.id}.png`, {
+                type: vBlob.type || "image/png",
+              })
+            );
+          }
+        }
+
+        // Attach all uploaded batch items
+        for (const item of snapshot.items) {
+          const rBlob = await loadMediaBlob(item.rawBlobKey);
+          if (rBlob) {
+            formData.append(
+              `itemRaw:${item.id}`,
+              new File([rBlob], item.fileName || `${item.id}_raw.png`, {
+                type: rBlob.type || item.mimeType || "image/png",
+              })
+            );
+          }
+          if (item.cutoutBlobKey) {
+            const cBlob = await loadMediaBlob(item.cutoutBlobKey);
+            if (cBlob) {
+              formData.append(
+                `itemCutout:${item.id}`,
+                new File([cBlob], `${item.id}_cutout.png`, {
+                  type: cBlob.type || "image/png",
+                })
+              );
+            }
+          }
+        }
+
+        const res = await fetch("/api/projects", {
+          method: "POST",
+          body: formData,
+        });
+
+        if (!res.ok) {
+          const errPayload = (await res.json().catch(() => null)) as
+            | { error?: string; details?: string }
+            | null;
+          throw new Error(
+            errPayload?.details ||
+              errPayload?.error ||
+              `Failed to sync project (HTTP ${res.status}).`
+          );
+        }
+
+        const saved = (await res.json()) as SaveProjectResponse;
+        updateState({
+          projectId: saved.project.id,
+          projectCreatedAt: saved.project.createdAt,
+          projectLastSyncedAt: saved.project.updatedAt,
+        });
+
+        setSavedProjects((prev) => {
+          const filtered = prev.filter((p) => p.id !== saved.project.id);
+          return [saved.project, ...filtered];
+        });
+        setVpsSyncStatus("synced");
+        return saved;
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "Failed to save project to VPS.";
+        setVpsSyncError(message);
+        setVpsSyncStatus("error");
+        return null;
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    },
+    [updateState]
+  );
+
+  /**
+   * Loads a saved VPS project (`GET /api/projects/[id]`), downloads all saved
+   * media files into local IndexedDB, and restores the full React studio state.
+   */
+  const loadProjectFromVps = useCallback(
+    async (projectId: string): Promise<void> => {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as
+          | { error?: string }
+          | null;
+        throw new Error(
+          errBody?.error || `Failed to load project (HTTP ${res.status}).`
+        );
+      }
+
+      const detail = (await res.json()) as SavedProjectDetailResponse;
+      const { project, assetUrls } = detail;
+
+      // Clear current IndexedDB workspace before hydrating restored project blobs
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+      }
+      await clearEntireWorkspace();
+      revokeAllUrls(blobUrlsRef.current);
+
+      const nextUrls: Record<string, string> = {};
+      const persistRestoredBlob = async (key: string, blob: Blob) => {
+        await saveMediaBlob(key, blob);
+        nextUrls[key] = URL.createObjectURL(blob);
+      };
+
+      // 1. Restore uploaded batch items (or synthesize hero item from primary URLs)
+      let restoredItems: UploadedBeverageItem[] = [];
+      if (project.items && project.items.length > 0) {
+        restoredItems = await Promise.all(
+          project.items.map(async (item) => {
+            const urls = assetUrls.itemUrls?.[item.id];
+            const isHero =
+              item.id === project.activeItemId || project.items.length === 1;
+            const rawUrl =
+              urls?.rawUrl || (isHero ? assetUrls.rawImageUrl : null);
+            const cutoutUrl =
+              urls?.cutoutUrl || (isHero ? assetUrls.cutoutImage4KUrl : null);
+
+            const rawBlobKey = item.rawBlobKey || `raw:${item.id}`;
+            if (rawUrl) {
+              const rawBlob = await fetchBlobFromUrl(rawUrl);
+              if (rawBlob) {
+                await persistRestoredBlob(rawBlobKey, rawBlob);
+              }
+            }
+
+            let cutoutBlobKey = item.cutoutBlobKey;
+            let cutoutStatus = item.cutoutStatus;
+            if (cutoutUrl) {
+              const cutoutBlob = await fetchBlobFromUrl(cutoutUrl);
+              if (cutoutBlob) {
+                cutoutBlobKey = cutoutBlobKey || `cutout:${item.id}`;
+                await persistRestoredBlob(cutoutBlobKey, cutoutBlob);
+                cutoutStatus = "done";
+              }
+            } else if (cutoutStatus === "processing") {
+              cutoutStatus = "idle";
+            }
+
+            return {
+              ...item,
+              rawBlobKey,
+              cutoutBlobKey,
+              cutoutStatus,
+              pendingCutoutRevision: undefined,
+            };
+          })
+        );
+      } else if (assetUrls.rawImageUrl || assetUrls.cutoutImage4KUrl) {
+        const synthId = generateId("bev");
+        const rawBlobKey = `raw:${synthId}`;
+        const cutoutBlobKey = assetUrls.cutoutImage4KUrl
+          ? `cutout:${synthId}`
+          : undefined;
+
+        const rawUrl = assetUrls.rawImageUrl || assetUrls.cutoutImage4KUrl;
+        if (rawUrl) {
+          const blob = await fetchBlobFromUrl(rawUrl);
+          if (blob) await persistRestoredBlob(rawBlobKey, blob);
+        }
+        if (assetUrls.cutoutImage4KUrl && cutoutBlobKey) {
+          const cBlob = await fetchBlobFromUrl(assetUrls.cutoutImage4KUrl);
+          if (cBlob) await persistRestoredBlob(cutoutBlobKey, cBlob);
+        }
+
+        restoredItems = [
+          {
+            id: synthId,
+            fileName: `${project.drinkName || "beverage"}.png`,
+            mimeType: "image/png",
+            rawBlobKey,
+            cutoutBlobKey,
+            cutoutStatus: cutoutBlobKey ? "done" : "idle",
+          },
+        ];
+      }
+
+      // 2. Restore Master Graphic variants (or synthesize 1 variant from masterGraphic4KUrl)
+      let restoredVariants: MasterVariant[] = [];
+      if (project.variants && project.variants.length > 0) {
+        const loadedVariants: MasterVariant[] = [];
+        for (const variant of project.variants) {
+          const isSelected =
+            variant.id === project.selectedVariantId ||
+            project.variants.length === 1;
+          const vUrl =
+            assetUrls.variantUrls?.[variant.id] ||
+            (isSelected ? assetUrls.masterGraphic4KUrl : null);
+          if (!vUrl) continue;
+          const vBlob = await fetchBlobFromUrl(vUrl);
+          if (!vBlob) continue;
+          const imageBlobKey = variant.imageBlobKey || `variant:${variant.id}`;
+          await persistRestoredBlob(imageBlobKey, vBlob);
+          loadedVariants.push({ ...variant, imageBlobKey });
+        }
+        restoredVariants = loadedVariants;
+      } else if (assetUrls.masterGraphic4KUrl) {
+        const mBlob = await fetchBlobFromUrl(assetUrls.masterGraphic4KUrl);
+        if (mBlob) {
+          const id = `v1_restored`;
+          const imageBlobKey = `variant:${id}`;
+          await persistRestoredBlob(imageBlobKey, mBlob);
+          restoredVariants = [
+            {
+              id,
+              variantIndex: 1,
+              styleLabel: "Restored 4K Master",
+              styleLabelZhTW: "已還原 4K 主圖",
+              imageBlobKey,
+              promptEn: project.atmospherePrompt?.en || "",
+              createdAt: project.updatedAt,
+            },
+          ];
+        }
+      }
+
+      // 3. Restore 5-second HD video if archived
+      let restoredVideo = project.video;
+      if (assetUrls.videoUrl) {
+        const vidBlob = await fetchBlobFromUrl(assetUrls.videoUrl);
+        if (vidBlob) {
+          const videoBlobKey = restoredVideo?.videoBlobKey || "video:main";
+          await persistRestoredBlob(videoBlobKey, vidBlob);
+          restoredVideo = {
+            aspectRatio: restoredVideo?.aspectRatio ?? "16:9",
+            videoBlobKey,
+            mimeType: vidBlob.type || restoredVideo?.mimeType || "video/mp4",
+            promptEn: restoredVideo?.promptEn || "",
+            status: "done",
+            durationSeconds: restoredVideo?.durationSeconds ?? 5,
+          };
+        }
+      } else if (restoredVideo?.status === "generating") {
+        restoredVideo = { ...restoredVideo, status: "idle" };
+      }
+
+      const resolvedActiveItemId =
+        restoredItems.find((i) => i.id === project.activeItemId)?.id ??
+        restoredItems[0]?.id ??
+        null;
+      const resolvedSelectedVariantId =
+        restoredVariants.find((v) => v.id === project.selectedVariantId)?.id ??
+        restoredVariants[0]?.id ??
+        null;
+
+      const restoredState: StudioWorkspaceState = {
+        ...createInitialWorkspaceState(),
+        projectId: project.id,
+        projectCreatedAt: project.createdAt,
+        projectLastSyncedAt: project.updatedAt,
+        activeStep: project.activeStep || (restoredVariants.length > 0 ? 5 : 1),
+        items: restoredItems,
+        activeItemId: resolvedActiveItemId,
+        drinkName: project.drinkName || "",
+        ingredients: project.ingredients || "",
+        nameSuggestions: project.nameSuggestions || [],
+        namePrompt: project.namePrompt ?? null,
+        atmosphereInput: project.atmosphereInput || "",
+        temperature: project.temperature || "auto",
+        atmospherePrompt: project.atmospherePrompt ?? null,
+        includeMarketingCopy: Boolean(project.includeMarketingCopy),
+        copyInputZhTW: project.copyInputZhTW || "",
+        copyPrompt: project.marketingCopy ?? null,
+        variants: restoredVariants,
+        selectedVariantId: resolvedSelectedVariantId,
+        masterLocked:
+          Boolean(project.masterLocked) && Boolean(resolvedSelectedVariantId),
+        revisionInput: project.revisionInput || "",
+        video: restoredVideo ?? null,
+        exportProgress: project.exportProgress || [],
+        updatedAt: new Date().toISOString(),
+      };
+
+      blobUrlsRef.current = nextUrls;
+      setBlobUrls(nextUrls);
+      stateRef.current = restoredState;
+      setState(restoredState);
+      await saveWorkspaceState(restoredState);
+      await refreshStorageStats();
+      setVpsSyncStatus("synced");
+      setVpsSyncError(null);
+    },
+    [refreshStorageStats, revokeAllUrls]
+  );
+
+  /**
+   * Deletes a saved project directory from the VPS disk (`DELETE /api/projects/[id]`).
+   */
+  const deleteProjectFromVps = useCallback(
+    async (projectId: string): Promise<void> => {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as
+          | { error?: string }
+          | null;
+        throw new Error(
+          errBody?.error || `Failed to delete project (HTTP ${res.status}).`
+        );
+      }
+
+      setSavedProjects((prev) => prev.filter((p) => p.id !== projectId));
+      if (stateRef.current.projectId === projectId) {
+        updateState({
+          projectId: undefined,
+          projectCreatedAt: undefined,
+          projectLastSyncedAt: undefined,
+        });
+        setVpsSyncStatus("idle");
+      }
+    },
+    [updateState]
+  );
 
   const activeItem: UploadedBeverageItem | null = useMemo(() => {
     if (state.items.length === 0) return null;
@@ -431,6 +940,10 @@ export function useStudioState() {
     isRestoring: saveStatus === "restoring",
     activeItem,
     selectedVariant,
+    savedProjects,
+    isLoadingProjects,
+    vpsSyncStatus,
+    vpsSyncError,
     updateState,
     setActiveStep,
     storeBlob,
@@ -441,6 +954,10 @@ export function useStudioState() {
     removeUploadedItem,
     clearWorkspace,
     refreshStorageStats,
+    refreshProjects,
+    syncProjectToVps,
+    loadProjectFromVps,
+    deleteProjectFromVps,
   };
 }
 

@@ -45,6 +45,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
     storeBlob,
     getBlob,
     setActiveStep,
+    syncProjectToVps,
   } = studio;
 
   const [aspectRatio, setAspectRatio] = useState<VideoAspectRatio>(
@@ -152,16 +153,16 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
       const videoBlobKey = "video:main";
       await storeBlob(videoBlobKey, videoBlob);
 
-      updateState({
-        video: {
-          aspectRatio: data.aspectRatio,
-          videoBlobKey,
-          mimeType: data.mimeType || "video/mp4",
-          promptEn: data.promptEn,
-          status: "done",
-          durationSeconds: data.durationSeconds || 5,
-        },
-      });
+      const nextVideo = {
+        aspectRatio: data.aspectRatio,
+        videoBlobKey,
+        mimeType: data.mimeType || "video/mp4",
+        promptEn: data.promptEn,
+        status: "done" as const,
+        durationSeconds: data.durationSeconds || 5,
+      };
+      updateState({ video: nextVideo });
+      void syncProjectToVps("step6_video", { video: nextVideo });
     } catch (err) {
       const message =
         err instanceof Error

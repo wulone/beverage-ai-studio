@@ -116,6 +116,9 @@ export type StudioStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type StudioTemperature = "cold" | "hot" | "auto";
 
 export interface StudioWorkspaceState {
+  projectId?: string;
+  projectCreatedAt?: string;
+  projectLastSyncedAt?: string;
   activeStep: StudioStep;
   items: UploadedBeverageItem[];
   activeItemId: string | null;
@@ -268,3 +271,104 @@ export type ExportStreamEvent =
   | { type: "progress"; item: ExportItemProgress }
   | { type: "complete"; items: ExportItemProgress[]; folderUrl: string }
   | { type: "error"; message: string };
+
+/* ========================================================================== */
+/* VPS File-System Project Archive DTOs (/api/projects)                       */
+/* ========================================================================== */
+
+export type SavedProjectSyncTrigger =
+  | "manual"
+  | "step5_master"
+  | "step6_video"
+  | "step7_export";
+
+export interface SavedProjectVersionEntry {
+  versionNumber: number;
+  savedAt: string;
+  trigger: SavedProjectSyncTrigger;
+  masterVariantId?: string | null;
+  hasCutout4K: boolean;
+  hasMasterGraphic4K: boolean;
+  hasVideo: boolean;
+  exportedCount?: number;
+}
+
+export interface SavedProjectAssetsManifest {
+  thumbnailFile?: string;
+  rawImageFile?: string;
+  cutoutImage4KFile?: string;
+  masterGraphic4KFile?: string;
+  videoFile?: string;
+  itemFiles: Record<string, { rawFile?: string; cutoutFile?: string }>;
+  variantFiles: Record<string, string>;
+}
+
+export interface SavedProjectMetadata {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  drinkName: string;
+  ingredients: string;
+  activeStep: StudioStep;
+  activeItemId: string | null;
+  items: UploadedBeverageItem[];
+  nameSuggestions: DrinkSuggestion[];
+  namePrompt: BilingualText | null;
+  atmosphereInput: string;
+  temperature: StudioTemperature;
+  atmospherePrompt: BilingualText | null;
+  includeMarketingCopy: boolean;
+  copyInputZhTW: string;
+  marketingCopy: BilingualText | null;
+  variants: MasterVariant[];
+  selectedVariantId: string | null;
+  masterLocked: boolean;
+  revisionInput: string;
+  video: VideoAsset | null;
+  exportProgress: ExportItemProgress[];
+  assets: SavedProjectAssetsManifest;
+  versionHistory: SavedProjectVersionEntry[];
+}
+
+export interface SavedProjectSummary {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  drinkName: string;
+  ingredients: string;
+  thumbnailUrl: string | null;
+  hasRawImage: boolean;
+  hasCutout4K: boolean;
+  hasMasterGraphic4K: boolean;
+  hasVideo: boolean;
+  variantCount: number;
+  versionCount: number;
+  totalSizeBytes: number;
+}
+
+export interface ListProjectsResponse {
+  projects: SavedProjectSummary[];
+}
+
+export interface SaveProjectResponse {
+  project: SavedProjectSummary;
+  versionNumber: number;
+}
+
+export interface SavedProjectDetailResponse {
+  project: SavedProjectMetadata;
+  assetUrls: {
+    thumbnailUrl: string | null;
+    rawImageUrl: string | null;
+    cutoutImage4KUrl: string | null;
+    masterGraphic4KUrl: string | null;
+    videoUrl: string | null;
+    itemUrls: Record<string, { rawUrl?: string; cutoutUrl?: string }>;
+    variantUrls: Record<string, string>;
+  };
+}
+
+export interface DeleteProjectResponse {
+  deleted: boolean;
+  id: string;
+}

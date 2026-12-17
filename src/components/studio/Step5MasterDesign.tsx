@@ -114,6 +114,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
     removeBlob,
     getBlob,
     setActiveStep,
+    syncProjectToVps,
   } = studio;
 
   const [generatingMode, setGeneratingMode] =
@@ -244,16 +245,20 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         setTranslatedRevisionEn(data.translatedRevisionEn);
       }
 
-      updateState({
+      const nextPatch = {
         variants: createdVariants,
         selectedVariantId: createdVariants[0]?.id ?? null,
         masterLocked: false,
-      });
+      };
+      updateState(nextPatch);
 
       // Clean up replaced variant blobs from IndexedDB
       for (const oldKey of oldVariantKeys) {
         void removeBlob(oldKey);
       }
+
+      // Automatically sync newly generated Step 5 Master Graphic variants to VPS archive
+      void syncProjectToVps("step5_master", nextPatch);
     } catch (err) {
       setError(
         err instanceof Error
@@ -269,6 +274,10 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
     if (!selectedVariant) return;
     setShowRevisionForm(false);
     updateState({ masterLocked: true });
+    void syncProjectToVps("step5_master", {
+      selectedVariantId: selectedVariant.id,
+      masterLocked: true,
+    });
   };
 
   const handleUnlockMaster = () => {

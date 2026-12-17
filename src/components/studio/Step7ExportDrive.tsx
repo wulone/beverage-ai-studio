@@ -83,6 +83,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
     updateState,
     getBlob,
     setActiveStep,
+    syncProjectToVps,
   } = studio;
 
   const [folderId, setFolderId] = useState(DEFAULT_DRIVE_FOLDER_ID);
@@ -245,6 +246,9 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
         } else if (event.type === "complete") {
           updateState({ exportProgress: event.items });
           setCompletedFolderUrl(event.folderUrl);
+          void syncProjectToVps("step7_export", {
+            exportProgress: event.items,
+          });
         } else if (event.type === "error") {
           setExportError(event.message);
         }

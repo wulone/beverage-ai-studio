@@ -1,8 +1,12 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { useState } from "react";
+import { AlertCircle, CheckCircle2, Loader2, X } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useStudioState } from "@/hooks/useStudioState";
+import { SavedProjectsDrawer } from "./SavedProjectsDrawer";
 import { Step1UploadCutout } from "./Step1UploadCutout";
 import { Step2DrinkName } from "./Step2DrinkName";
 import { Step3Atmosphere } from "./Step3Atmosphere";
@@ -22,9 +26,36 @@ export function StudioWorkspace() {
     storageStats,
     isRestoring,
     activeItem,
+    savedProjects,
+    isLoadingProjects,
+    vpsSyncStatus,
+    vpsSyncError,
     setActiveStep,
     clearWorkspace,
+    refreshProjects,
+    syncProjectToVps,
+    loadProjectFromVps,
+    deleteProjectFromVps,
   } = studio;
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
+
+  const canSyncToVps = Boolean(
+    state.items.length > 0 ||
+      state.drinkName.trim().length > 0 ||
+      state.variants.length > 0
+  );
+
+  const handleManualSaveToVps = async () => {
+    setBannerNotice(null);
+    const saved = await syncProjectToVps("manual");
+    if (saved) {
+      setBannerNotice(
+        `Saved "${saved.project.drinkName}" (v${saved.versionNumber}) to VPS local project archive.`
+      );
+    }
+  };
 
   const renderActiveStep = () => {
     switch (state.activeStep) {
@@ -51,7 +82,31 @@ export function StudioWorkspace() {
         <StudioHeader
           saveStatus={saveStatus}
           storageStats={storageStats}
+          savedProjectsCount={savedProjects.length}
+          vpsSyncStatus={vpsSyncStatus}
+          canSyncToVps={canSyncToVps}
+          onOpenSavedProjects={() => {
+            setHistoryOpen(true);
+            void refreshProjects();
+          }}
+          onSaveToVps={handleManualSaveToVps}
           onClearWorkspace={clearWorkspace}
+        />
+
+        <SavedProjectsDrawer
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          projects={savedProjects}
+          activeProjectId={state.projectId}
+          isLoading={isLoadingProjects}
+          onRefresh={refreshProjects}
+          onLoadProject={loadProjectFromVps}
+          onDeleteProject={deleteProjectFromVps}
+          onProjectLoaded={(drinkName) =>
+            setBannerNotice(
+              `Loaded "${drinkName}" from VPS archive into IndexedDB — ready to edit prompts, regenerate variants, or export a new version.`
+            )
+          }
         />
 
         <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col lg:flex-row">
@@ -63,7 +118,35 @@ export function StudioWorkspace() {
           />
 
           <main className="bg-studio-grid flex-1 overflow-x-hidden">
-            <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+              {bannerNotice && (
+                <Alert className="border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200">
+                  <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                  <AlertTitle className="flex items-center justify-between gap-2">
+                    <span>VPS Project Archive</span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="size-6"
+                      onClick={() => setBannerNotice(null)}
+                      aria-label="Dismiss notice"
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </AlertTitle>
+                  <AlertDescription>{bannerNotice}</AlertDescription>
+                </Alert>
+              )}
+
+              {vpsSyncError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="size-4" />
+                  <AlertTitle>VPS Sync Failed</AlertTitle>
+                  <AlertDescription>{vpsSyncError}</AlertDescription>
+                </Alert>
+              )}
+
               {isRestoring ? (
                 <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
                   <Loader2 className="size-8 animate-spin text-amber-500" />

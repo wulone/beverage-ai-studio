@@ -41,6 +41,10 @@ credentials.json
 *.key
 *.pem
 
+# local VPS project archive (never commit user media)
+/data
+data/
+
 # vercel
 .vercel
 
