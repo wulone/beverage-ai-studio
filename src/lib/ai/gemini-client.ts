@@ -80,7 +80,14 @@ export const DEFAULT_VIDEO_MODEL = "veo-3.0-generate-001";
 
 const DEPRECATED_TEXT_MODEL_MAP: Record<string, string> = {
   "gemini-2.5-flash": DEFAULT_TEXT_MODEL,
+  "gemini-2.5-pro": "gemini-3.8-flash",
   "gemini-2.0-flash": DEFAULT_TEXT_MODEL,
+};
+
+const DEPRECATED_VIDEO_MODEL_MAP: Record<string, string> = {
+  "veo-3.1-generate-preview": DEFAULT_VIDEO_MODEL,
+  "veo-3.1-fast-generate-preview": "veo-3.0-fast-generate-001",
+  "veo-3.1-lite-generate-preview": "veo-3.0-fast-generate-001",
 };
 
 function dedupeModels(models: string[]): string[] {
@@ -106,8 +113,8 @@ export function getTextModelCandidates(): string[] {
   return dedupeModels([
     getTextModel(),
     DEFAULT_TEXT_MODEL,
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-pro",
+    "gemini-3.8-flash",
+    "gemini-3.1-flash-lite",
   ]);
 }
 
@@ -119,21 +126,23 @@ export function getImageModelCandidates(): string[] {
   return dedupeModels([
     getImageModel(),
     DEFAULT_IMAGE_MODEL,
-    "gemini-3.1-flash-image-preview",
-    "gemini-3-pro-image-preview",
-    "gemini-2.0-flash-exp-image-generation",
+    "gemini-nano-banana-3",
+    "gemini-nano-banana-2.1",
+    "gemini-3-pro-image",
+    "gemini-3.1-flash-image",
   ]);
 }
 
 export function getVideoModel(): string {
-  return process.env.VEO_VIDEO_MODEL?.trim() || DEFAULT_VIDEO_MODEL;
+  const raw = process.env.VEO_VIDEO_MODEL?.trim();
+  if (!raw) return DEFAULT_VIDEO_MODEL;
+  return DEPRECATED_VIDEO_MODEL_MAP[raw] ?? raw;
 }
 
 export function getVideoModelCandidates(): string[] {
   return dedupeModels([
     getVideoModel(),
     DEFAULT_VIDEO_MODEL,
-    "veo-3.1-generate-preview",
     "veo-3.0-fast-generate-001",
     "veo-2.0-generate-001",
   ]);
