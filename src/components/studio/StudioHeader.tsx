@@ -6,9 +6,11 @@ import {
   Aperture,
   CheckCircle2,
   CloudUpload,
+  CupSoda,
   Database,
   FolderArchive,
   Loader2,
+  Megaphone,
   Moon,
   RotateCcw,
   Sun,
@@ -26,13 +28,17 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { formatBytes } from "@/lib/storage/workspace-db";
+import { cn } from "@/lib/utils";
 import type {
   SaveStatus,
   StorageStats,
   VpsSyncStatus,
 } from "@/hooks/useStudioState";
+import type { StudioMode } from "@/types/announcement";
 
 interface StudioHeaderProps {
+  studioMode: StudioMode;
+  onSelectStudioMode: (mode: StudioMode) => void;
   saveStatus: SaveStatus;
   storageStats: StorageStats;
   savedProjectsCount: number;
@@ -44,6 +50,8 @@ interface StudioHeaderProps {
 }
 
 export function StudioHeader({
+  studioMode,
+  onSelectStudioMode,
   saveStatus,
   storageStats,
   savedProjectsCount,
@@ -69,27 +77,80 @@ export function StudioHeader({
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
-        {/* Brand mark & Studio badge */}
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500 text-white shadow-sm">
-            <Aperture className="size-5" />
+      <div className="mx-auto flex min-h-16 max-w-[1600px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-6">
+        {/* Brand mark & Top-Level Mode Switcher */}
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          <div
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-lg text-white shadow-sm transition-colors",
+              studioMode === "announcement"
+                ? "bg-[#4E8D7C]"
+                : "bg-gradient-to-br from-amber-500 via-orange-500 to-rose-500"
+            )}
+          >
+            {studioMode === "announcement" ? (
+              <Megaphone className="size-4.5" />
+            ) : (
+              <Aperture className="size-5" />
+            )}
           </div>
           <div className="flex flex-col min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-sm font-semibold tracking-tight sm:text-base">
-                Beverage AI Studio
+                GOTCHA AI Studio
               </h1>
               <Badge
                 variant="secondary"
-                className="hidden border border-border/70 bg-secondary/80 text-[11px] font-medium tracking-wide xl:inline-flex"
+                className="hidden border border-border/70 bg-secondary/80 text-[11px] font-medium tracking-wide 2xl:inline-flex"
               >
-                Commercial Asset Pipeline
+                Commercial Suite
               </Badge>
             </div>
-            <p className="hidden truncate text-[11px] text-muted-foreground lg:block">
-              4K Cutout · Bilingual Direction · 3× Master Variants · Veo 5s HD · VPS Archive
+            <p className="hidden truncate text-[11px] text-muted-foreground xl:block">
+              {studioMode === "announcement"
+                ? "Brand-Locked #4E8D7C · Zero-Distortion Logo Vault · 11-Format Subfolder Sync"
+                : "4K Cutout · Bilingual Direction · 3× Master Variants · 5s HD · VPS Archive"}
             </p>
+          </div>
+
+          {/* Mode A vs Mode B Switcher */}
+          <div
+            className="inline-flex items-center rounded-xl border border-border/80 bg-muted/60 p-1 shadow-2xs"
+            role="tablist"
+            aria-label="Studio Mode Switcher"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studioMode === "beverage"}
+              onClick={() => onSelectStudioMode("beverage")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all cursor-pointer",
+                studioMode === "beverage"
+                  ? "bg-background text-foreground shadow-xs ring-1 ring-amber-500/35"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <CupSoda className="size-3.5 text-amber-500" />
+              <span className="hidden sm:inline">Beverage Promo</span>
+              <span className="text-[11px] opacity-85">飲料行銷</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={studioMode === "announcement"}
+              onClick={() => onSelectStudioMode("announcement")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all cursor-pointer",
+                studioMode === "announcement"
+                  ? "bg-[#4E8D7C] text-white shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Megaphone className="size-3.5" />
+              <span className="hidden sm:inline">Announcement</span>
+              <span className="text-[11px] opacity-90">營業公告美編</span>
+            </button>
           </div>
         </div>
 

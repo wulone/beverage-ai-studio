@@ -48,12 +48,14 @@ export async function POST(request: NextRequest): Promise<Response> {
   const drinkNameEntry = formData.get("drinkName");
   const dateStrEntry = formData.get("dateStr");
   const versionEntry = formData.get("version");
+  const isAnnouncementMode =
+    String(formData.get("mode") ?? "beverage").trim() === "announcement";
 
   if (!(masterEntry instanceof File) || masterEntry.size === 0) {
     return NextResponse.json<ApiErrorResponse>(
       {
         error: "Missing required file: masterImage",
-        details: "Provide the locked 4K master graphic from Step 5.",
+        details: "Provide the locked 4K master graphic.",
       },
       { status: 400 }
     );
@@ -94,17 +96,21 @@ export async function POST(request: NextRequest): Promise<Response> {
     let bundledCount = 0;
 
     for (const spec of DELIVERABLE_SPECS) {
-      if (spec.kind === "video" && !videoBuffer) {
+      if (spec.kind === "video" && (isAnnouncementMode || !videoBuffer)) {
         continue;
       }
 
-      const fileName = formatDeliverableFileName(
+      const baseFileName = formatDeliverableFileName(
         resolvedDateStr,
         safeDrinkName,
         spec.key,
         version,
         spec.ext
       );
+      const fileName =
+        isAnnouncementMode && spec.kind === "cutout"
+          ? baseFileName.replace(" - 4K去背圖檔 - ", " - 4K背景底圖 - ")
+          : baseFileName;
 
       const { buffer } = await renderDeliverableBuffer(spec, {
         cutoutBuffer,

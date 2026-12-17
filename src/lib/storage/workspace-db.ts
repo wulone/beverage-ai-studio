@@ -1,10 +1,12 @@
 "use client";
 
 import localforage from "localforage";
+import type { AnnouncementWorkspaceState } from "@/types/announcement";
 import type { StudioWorkspaceState } from "@/types/studio";
 
 const DB_NAME = "beverage-ai-studio";
 const WORKSPACE_META_KEY = "workspace_state_v1";
+const ANNOUNCEMENT_META_KEY = "announcement_state_v1";
 
 let metaStoreInstance: LocalForage | null = null;
 let blobStoreInstance: LocalForage | null = null;
@@ -48,6 +50,24 @@ export async function loadWorkspaceState(): Promise<StudioWorkspaceState | null>
   if (!isBrowser()) return null;
   const saved = await getMetaStore().getItem<StudioWorkspaceState>(
     WORKSPACE_META_KEY
+  );
+  return saved ?? null;
+}
+
+export async function saveAnnouncementState(
+  state: AnnouncementWorkspaceState
+): Promise<void> {
+  if (!isBrowser()) return;
+  await getMetaStore().setItem<AnnouncementWorkspaceState>(
+    ANNOUNCEMENT_META_KEY,
+    state
+  );
+}
+
+export async function loadAnnouncementState(): Promise<AnnouncementWorkspaceState | null> {
+  if (!isBrowser()) return null;
+  const saved = await getMetaStore().getItem<AnnouncementWorkspaceState>(
+    ANNOUNCEMENT_META_KEY
   );
   return saved ?? null;
 }

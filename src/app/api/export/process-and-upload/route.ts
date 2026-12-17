@@ -86,8 +86,13 @@ export async function POST(request: NextRequest): Promise<Response> {
   const drinkNameEntry = formData.get("drinkName");
   const folderIdEntry = formData.get("folderId");
   const dateStrEntry = formData.get("dateStr");
+  const modeEntry = String(formData.get("mode") ?? "beverage").trim();
+  const isAnnouncementMode = modeEntry === "announcement";
 
-  if (!(cutoutEntry instanceof File) || cutoutEntry.size === 0) {
+  if (
+    !isAnnouncementMode &&
+    (!(cutoutEntry instanceof File) || cutoutEntry.size === 0)
+  ) {
     return NextResponse.json<ApiErrorResponse>(
       {
         error: "Missing required file: cutoutImage",
@@ -101,7 +106,9 @@ export async function POST(request: NextRequest): Promise<Response> {
     return NextResponse.json<ApiErrorResponse>(
       {
         error: "Missing required file: masterImage",
-        details: "Provide the locked 4K master graphic from Step 5.",
+        details: isAnnouncementMode
+          ? "Provide the composited 4K announcement master graphic."
+          : "Provide the locked 4K master graphic from Step 5.",
       },
       { status: 400 },
     );
@@ -133,15 +140,17 @@ export async function POST(request: NextRequest): Promise<Response> {
 
   try {
     const [cutoutArr, masterArr, videoArr] = await Promise.all([
-      cutoutEntry.arrayBuffer(),
+      cutoutEntry instanceof File && cutoutEntry.size > 0
+        ? cutoutEntry.arrayBuffer()
+        : Promise.resolve(null),
       masterEntry.arrayBuffer(),
       videoEntry instanceof File && videoEntry.size > 0
         ? videoEntry.arrayBuffer()
         : Promise.resolve(null),
     ]);
 
-    cutoutBuffer = Buffer.from(cutoutArr);
     masterBuffer = Buffer.from(masterArr);
+    cutoutBuffer = cutoutArr ? Buffer.from(cutoutArr) : masterBuffer;
     videoBuffer = videoArr ? Buffer.from(videoArr) : undefined;
   } catch (err) {
     return NextResponse.json<ApiErrorResponse>(
@@ -165,7 +174,7 @@ export async function POST(request: NextRequest): Promise<Response> {
         const drive = createDriveClient();
 
         // Auto-create a dedicated, non-destructive versioned subfolder inside the
-        // parent Google Drive folder: `YYYY-MM-DD - [Drink Name] - V[N]`
+        // parent Google Drive folder: `YYYY-MM-DD - [Title] - V[N]`
         const exportSubfolder = await createVersionedExportSubfolder(
           drive,
           parentFolderId,
@@ -181,8 +190,12 @@ export async function POST(request: NextRequest): Promise<Response> {
         const existingNamesInSubfolder = new Set<string>();
         const finalItems: ExportItemProgress[] = [];
 
-        for (const spec of DELIVERABLE_SPECS) {
-          const { version, fileName } = resolveNextVersion(
+        const activeSpecs = isAnnouncementMode
+          ? DELIVERABLE_SPECS.filter((s) => s.kind !== "video")
+          : DELIVERABLE_SPECS;
+
+        for (const spec of activeSpecs) {
+          const { version, fileName: baseFileName } = resolveNextVersion(
             existingNamesInSubfolder,
             resolvedDateStr,
             safeDrinkName,
@@ -190,6 +203,10 @@ export async function POST(request: NextRequest): Promise<Response> {
             spec.ext,
             exportSubfolder.version,
           );
+          const fileName =
+            isAnnouncementMode && spec.kind === "cutout"
+              ? baseFileName.replace(" - 4K去背圖檔 - ", " - 4K背景底圖 - ")
+              : baseFileName;
 
           if (spec.kind === "video" && !videoBuffer) {
             const skippedItem: ExportItemProgress = {

@@ -6,6 +6,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useStudioState } from "@/hooks/useStudioState";
+import type { StudioMode } from "@/types/announcement";
+import { AnnouncementStudio } from "./AnnouncementStudio";
 import { SavedProjectsDrawer } from "./SavedProjectsDrawer";
 import { Step1UploadCutout } from "./Step1UploadCutout";
 import { Step2DrinkName } from "./Step2DrinkName";
@@ -38,6 +40,7 @@ export function StudioWorkspace() {
     deleteProjectFromVps,
   } = studio;
 
+  const [studioMode, setStudioMode] = useState<StudioMode>("beverage");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
   const [oauthErrorNotice, setOauthErrorNotice] = useState<string | null>(null);
@@ -49,18 +52,22 @@ export function StudioWorkspace() {
     const driveConnected = url.searchParams.get("drive_connected");
     const driveError = url.searchParams.get("drive_error");
     const stepParam = url.searchParams.get("step");
+    const modeParam = url.searchParams.get("mode");
 
-    if (!driveConnected && !driveError && !stepParam) return;
+    if (!driveConnected && !driveError && !stepParam && !modeParam) return;
 
     url.searchParams.delete("drive_connected");
     url.searchParams.delete("drive_error");
     url.searchParams.delete("step");
+    url.searchParams.delete("mode");
     window.history.replaceState({}, "", url.pathname + url.search + url.hash);
 
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled) return;
-      if (stepParam === "7" || driveConnected === "true" || driveError) {
+      if (modeParam === "announcement") {
+        setStudioMode("announcement");
+      } else if (stepParam === "7" || driveConnected === "true" || driveError) {
         setActiveStep(7);
       }
       if (driveConnected === "true") {
@@ -117,6 +124,8 @@ export function StudioWorkspace() {
     <TooltipProvider delayDuration={150}>
       <div className="flex min-h-screen flex-col bg-background text-foreground">
         <StudioHeader
+          studioMode={studioMode}
+          onSelectStudioMode={setStudioMode}
           saveStatus={saveStatus}
           storageStats={storageStats}
           savedProjectsCount={savedProjects.length}
@@ -139,28 +148,37 @@ export function StudioWorkspace() {
           onRefresh={refreshProjects}
           onLoadProject={loadProjectFromVps}
           onDeleteProject={deleteProjectFromVps}
-          onProjectLoaded={(drinkName) =>
+          onProjectLoaded={(drinkName) => {
+            setStudioMode("beverage");
             setBannerNotice(
               `Loaded "${drinkName}" from VPS archive into IndexedDB — ready to edit prompts, regenerate variants, or export a new version.`
-            )
-          }
+            );
+          }}
         />
 
         <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col lg:flex-row">
-          <StepSidebar
-            state={state}
-            activeItem={activeItem}
-            blobUrls={blobUrls}
-            onSelectStep={setActiveStep}
-          />
+          {studioMode === "beverage" && (
+            <StepSidebar
+              state={state}
+              activeItem={activeItem}
+              blobUrls={blobUrls}
+              onSelectStep={setActiveStep}
+            />
+          )}
 
           <main className="bg-studio-grid flex-1 overflow-x-hidden">
-            <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            <div
+              className={
+                studioMode === "announcement"
+                  ? "mx-auto max-w-7xl space-y-4 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+                  : "mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+              }
+            >
               {bannerNotice && (
                 <Alert className="border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200">
                   <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
                   <AlertTitle className="flex items-center justify-between gap-2">
-                    <span>VPS Project Archive</span>
+                    <span>Studio Notification</span>
                     <Button
                       type="button"
                       variant="ghost"
@@ -204,7 +222,12 @@ export function StudioWorkspace() {
                 </Alert>
               )}
 
-              {isRestoring ? (
+              {studioMode === "announcement" ? (
+                <AnnouncementStudio
+                  onRefreshProjects={refreshProjects}
+                  onNotify={(msg) => setBannerNotice(msg)}
+                />
+              ) : isRestoring ? (
                 <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
                   <Loader2 className="size-8 animate-spin text-amber-500" />
                   <div className="space-y-1">
