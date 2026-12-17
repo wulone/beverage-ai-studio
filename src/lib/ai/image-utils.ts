@@ -284,6 +284,101 @@ function stripBottomPurpleMagentaHalo(
 }
 
 /**
+ * Applies a subtle 1-pixel alpha edge trim followed by a 1-pixel boundary
+ * Gaussian anti-alias pass so no dark fringe, coaster rim, or cast shadow
+ * residue survives around or underneath the cup base while interior pixels
+ * remain 100% opaque and razor-sharp.
+ */
+function applySubtleEdgeTrimAndAntiAlias(
+  rgba: Buffer,
+  width: number,
+  height: number
+): void {
+  const total = width * height;
+  if (total === 0) return;
+
+  const origAlpha = new Uint8Array(total);
+  for (let p = 0; p < total; p++) {
+    origAlpha[p] = rgba[p * 4 + 3];
+  }
+
+  // Pass 1: 1-pixel alpha edge trim (erode outermost 1px touching alpha === 0).
+  const trimmedAlpha = new Uint8Array(origAlpha);
+  for (let y = 0; y < height; y++) {
+    const rowOffset = y * width;
+    for (let x = 0; x < width; x++) {
+      const p = rowOffset + x;
+      const a = origAlpha[p];
+      if (a === 0) continue;
+
+      const aLeft = x > 0 ? origAlpha[p - 1] : 0;
+      const aRight = x + 1 < width ? origAlpha[p + 1] : 0;
+      const aTop = y > 0 ? origAlpha[p - width] : 0;
+      const aBottom = y + 1 < height ? origAlpha[p + width] : 0;
+      const min4 = Math.min(aLeft, aRight, aTop, aBottom);
+
+      if (min4 === 0) {
+        // Trim outermost 1-pixel fringe touching transparency
+        trimmedAlpha[p] = 0;
+      } else if (a < 245 && min4 < 64) {
+        trimmedAlpha[p] = Math.min(a, Math.round(min4 * 0.5));
+      }
+    }
+  }
+
+  // Pass 2: Subtle 1-pixel anti-alias on the newly exposed boundary so the
+  // trimmed silhouette scales smoothly to 4K with zero stair-stepping or dark halo.
+  const finalAlpha = new Uint8Array(trimmedAlpha);
+  for (let y = 0; y < height; y++) {
+    const rowOffset = y * width;
+    for (let x = 0; x < width; x++) {
+      const p = rowOffset + x;
+      const a = trimmedAlpha[p];
+      if (a === 0) continue;
+
+      const touchesZero =
+        (x > 0 ? trimmedAlpha[p - 1] : 0) === 0 ||
+        (x + 1 < width ? trimmedAlpha[p + 1] : 0) === 0 ||
+        (y > 0 ? trimmedAlpha[p - width] : 0) === 0 ||
+        (y + 1 < height ? trimmedAlpha[p + width] : 0) === 0;
+
+      if (!touchesZero) continue;
+
+      // 3x3 Gaussian-weighted alpha smoothing (center 4, cardinal 2, diagonal 1)
+      let weightedSum = 0;
+      let weightTotal = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          const w = dx === 0 && dy === 0 ? 4 : dx === 0 || dy === 0 ? 2 : 1;
+          const sampleA =
+            nx >= 0 && nx < width && ny >= 0 && ny < height
+              ? trimmedAlpha[ny * width + nx]
+              : 0;
+          weightedSum += sampleA * w;
+          weightTotal += w;
+        }
+      }
+      const smoothed = Math.round(weightedSum / weightTotal);
+      finalAlpha[p] = smoothed < 12 ? 0 : Math.min(a, smoothed);
+    }
+  }
+
+  // Commit final alpha and zero RGB on transparent pixels to prevent Lanczos3 ringing.
+  for (let p = 0; p < total; p++) {
+    const idx = p * 4;
+    const a = finalAlpha[p];
+    rgba[idx + 3] = a;
+    if (a === 0) {
+      rgba[idx] = 0;
+      rgba[idx + 1] = 0;
+      rgba[idx + 2] = 0;
+    }
+  }
+}
+
+/**
  * Background removal post-processor producing an exact 3840px long-edge
  * lossless RGBA PNG:
  * - Preserves genuine existing alpha transparency when returned natively.
@@ -521,6 +616,11 @@ export async function removeChromaBackgroundTo4kPng(
   // Stage 3: Always run bottom-15% purple/magenta halo & shadow disc stripper
   // so zero purple/magenta oval shadow can ever survive beneath the cup base.
   stripBottomPurpleMagentaHalo(out, width, height);
+
+  // Stage 4: Subtle 1-pixel alpha edge trim & smooth anti-alias pass so no
+  // dark fringe, coaster rim, or cast shadow residue survives along the cup
+  // boundary (especially under the bottom plastic rim).
+  applySubtleEdgeTrimAndAntiAlias(out, width, height);
 
   const workingBuffer = await sharp(out, {
     raw: { width, height, channels: 4 },

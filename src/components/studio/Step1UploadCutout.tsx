@@ -43,10 +43,10 @@ interface Step1UploadCutoutProps {
 }
 
 const CUTOUT_REVISION_PRESETS = [
-  "移除杯底的紫紅色圓影",
-  "徹底清除杯底桌面與陰影殘留，讓透明杯底邊緣俐落乾淨",
-  "修飾杯緣與吸管外圍毛邊，保留冰塊與液體通透感",
-  "Remove the purple shadow under the cup base cleanly",
+  "移除杯底的杯墊與陰影",
+  "移除杯底的紫紅色圓影與暗邊殘留",
+  "徹底清除杯底桌面、杯墊與投影，讓透明杯底邊緣俐落乾淨",
+  "Remove the brown coaster and dark cast shadow under the cup base",
 ] as const;
 
 export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
@@ -290,18 +290,6 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
             type: rawBlob.type || item.mimeType || "image/png",
           })
         );
-
-        if (item.cutoutBlobKey) {
-          const prevCutoutBlob = await getBlob(item.cutoutBlobKey);
-          if (prevCutoutBlob) {
-            formData.append(
-              "previousCutout",
-              new File([prevCutoutBlob], `previous_${item.fileName}.png`, {
-                type: prevCutoutBlob.type || "image/png",
-              })
-            );
-          }
-        }
 
         const trimmedInstruction = refineInstruction.trim();
         if (trimmedInstruction) {
@@ -578,7 +566,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                 type="button"
                 variant="secondary"
                 onClick={handleBatchRemoveAll}
-                disabled={isBatchRunning || anyProcessing}
+                disabled={isBatchRunning || anyProcessing || isPreparingPassthrough}
                 className="gap-2 border border-amber-500/30 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
               >
                 {isBatchRunning ? (
@@ -587,6 +575,27 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                   <Sparkles className="size-4" />
                 )}
                 Batch Remove All Backgrounds ({pendingCount})
+              </Button>
+            )}
+            {activeItem && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => void handleSkipCutoutUseOriginal(activeItem)}
+                disabled={
+                  isBatchRunning ||
+                  anyProcessing ||
+                  isPreparingPassthrough ||
+                  isRefining
+                }
+                className="gap-2 border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/25 dark:text-emerald-200"
+              >
+                {isPreparingPassthrough ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <FastForward className="size-4" />
+                )}
+                Already Transparent / Skip Cutout &amp; Next Step (原圖已去背，直接下一步)
               </Button>
             )}
           </div>
@@ -634,7 +643,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                   ) : (
                     <>
                       <FastForward className="size-3.5" />
-                      Already Transparent / Use Original &amp; Next Step (原圖已去背，直接進行下一步)
+                      Already Transparent / Skip Cutout &amp; Next Step (原圖已去背，直接下一步)
                     </>
                   )}
                 </Button>
@@ -751,7 +760,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                     value={refineInstruction}
                     onChange={(e) => setRefineInstruction(e.target.value)}
                     disabled={isRefining}
-                    placeholder="例如：移除杯底的紫紅色圓影 / Remove the purple shadow under the cup..."
+                    placeholder="例如：移除杯底的杯墊與陰影 / Remove the coaster and dark cast shadow under the cup..."
                     className="bg-background/90 text-sm"
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1028,15 +1037,31 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                         {activeItem.cutoutError ||
                           "An unexpected error occurred."}
                       </p>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="mt-3 gap-1.5"
-                        onClick={() => processSingleCutout(activeItem)}
-                      >
-                        <RefreshCw className="size-3.5" />
-                        Retry Cutout
-                      </Button>
+                      <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isPreparingPassthrough}
+                          className="gap-1.5"
+                          onClick={() => processSingleCutout(activeItem)}
+                        >
+                          <RefreshCw className="size-3.5" />
+                          Retry Cutout
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={isPreparingPassthrough}
+                          onClick={() =>
+                            void handleSkipCutoutUseOriginal(activeItem)
+                          }
+                          className="gap-1.5 border border-emerald-500/40 bg-emerald-500/15 text-emerald-800 hover:bg-emerald-500/25 dark:text-emerald-200"
+                        >
+                          <FastForward className="size-3.5" />
+                          Already Transparent / Skip Cutout &amp; Next Step (原圖已去背，直接下一步)
+                        </Button>
+                      </div>
                     </div>
                   ) : (
                     <div className="mx-6 flex flex-col items-center gap-3 rounded-xl border border-border/70 bg-background/90 px-6 py-5 text-center shadow-sm backdrop-blur-sm">
@@ -1078,8 +1103,8 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                           ) : (
                             <>
                               <FastForward className="size-3.5" />
-                              Already Transparent / Use Original &amp; Next Step
-                              (原圖已去背，直接進行下一步)
+                              Already Transparent / Skip Cutout &amp; Next Step
+                              (原圖已去背，直接下一步)
                             </>
                           )}
                         </Button>

@@ -31,7 +31,6 @@ export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
     const imageEntry = formData.get("image");
-    const previousCutoutEntry = formData.get("previousCutout");
     const revisionInstruction = String(
       formData.get("revisionInstruction") ?? ""
     ).trim();
@@ -82,32 +81,18 @@ export async function POST(req: NextRequest) {
       "image"
     );
 
-    const hasPreviousCutout =
-      previousCutoutEntry instanceof File && previousCutoutEntry.size > 0;
-    const previousCutoutData =
-      hasPreviousCutout && previousCutoutEntry instanceof File
-        ? await fileToInlineData(previousCutoutEntry, "previousCutout")
-        : null;
-
-    const isRevisionRun = Boolean(
-      translatedRevisionEn || previousCutoutData || revisionNonce
-    );
+    const isRevisionRun = Boolean(translatedRevisionEn || revisionNonce);
 
     const promptUsedEn = buildCutoutPrompt({
       revisionInstructionEn: translatedRevisionEn,
-      hasPreviousCutout: Boolean(previousCutoutData),
+      hasPreviousCutout: false,
       revisionNonce:
         revisionNonce || (isRevisionRun ? Date.now().toString(36) : undefined),
     });
 
     const parts: Array<
       { inlineData: { data: string; mimeType: string } } | { text: string }
-    > = [{ inlineData: rawInlineData }];
-
-    if (previousCutoutData) {
-      parts.push({ inlineData: previousCutoutData.inlineData });
-    }
-    parts.push({ text: promptUsedEn });
+    > = [{ inlineData: rawInlineData }, { text: promptUsedEn }];
 
     const { result: response } = await withModelFallback(
       getImageModelCandidates(),

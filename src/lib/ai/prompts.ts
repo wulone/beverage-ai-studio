@@ -24,30 +24,26 @@ export interface CutoutPromptOptions {
  */
 export function buildCutoutPrompt(options: CutoutPromptOptions = {}): string {
   const revision = options.revisionInstructionEn?.trim();
-  const hasPrevious = Boolean(options.hasPreviousCutout);
   const nonce = options.revisionNonce?.trim();
 
   const lines = [
     "TASK: Precision commercial beverage product cutout and background removal.",
-    hasPrevious
-      ? "REFERENCE IMAGES PROVIDED: Image 1 is the ground-truth original beverage photo (authoritative reference for exact cup geometry, liquid layers, ice cubes, and brand logo). Image 2 is the previous cutout attempt — inspect it carefully to identify any remaining shadow, tabletop edge, purple/magenta/gray disc, or edge artifacts underneath or around the cup and completely eliminate them while staying 100% faithful to the cup in Image 1."
-      : "",
-    "SUBJECT ISOLATION: Isolate ONLY the beverage cup in the foreground — including its lid, straw (if present), printed cup body, brand logo, liquid layers, foam, toppings, pearls, fruit pieces, and ice cubes. Completely remove every background element, tabletop, coaster, hand, prop, wall, reflection, and ambient drop shadow.",
-    "PURE WHITE ZERO-SHADOW BACKGROUND REQUIREMENT (CRITICAL): Place the isolated beverage cup on a 100% flat, solid pure white (#FFFFFF, RGB 255, 255, 255) background with ZERO cast shadow, ZERO drop shadow, ZERO reflection, ZERO gradient, ZERO vignette, and ZERO colored, purple, magenta, or gray disc under the cup base.",
-    "BOTTOM CUP RIM & EDGE CLEANLINESS (CRITICAL): Completely remove the tabletop, coaster, and any dark cast shadow underneath the cup base. Ensure the bottom edge of the clear plastic cup ends cleanly with sharp contours floating directly on pure #FFFFFF — ZERO purple, magenta, gray, or dark halo underneath or around the cup base.",
+    "STRICT CUP-ONLY EXTRACTION (CRITICAL): Extract ONLY the clear plastic beverage cup itself (from the top dome/flat lid down to the bottom plastic rim of the cup). COMPLETELY REMOVE and discard any coaster, saucer, napkin, table surface, reflection, or dark cast shadow underneath the cup base. The bottom of the cup must float cleanly in mid-air against a 100% flat solid pure white (#FFFFFF) background with crisp, clean plastic bottom edges.",
+    "SUBJECT ISOLATION: Keep ONLY the beverage cup in the foreground — including its lid, straw (if present), printed cup body, brand logo, liquid layers, foam, toppings, pearls, fruit pieces, and ice cubes. Completely remove every background element, wooden or brown coaster, stone/cork mat, saucer, napkin, tabletop, hand, prop, wall, reflection, and ambient drop shadow.",
+    "PURE WHITE ZERO-SHADOW BACKGROUND REQUIREMENT (CRITICAL): Place the isolated beverage cup on a 100% flat, solid pure white (#FFFFFF, RGB 255, 255, 255) background with ZERO cast shadow, ZERO drop shadow, ZERO coaster or saucer under the base, ZERO reflection, ZERO gradient, ZERO vignette, and ZERO dark brown, gray, purple, or magenta halo under the cup base.",
     "ZERO-DISTORTION FIDELITY RULE: Preserve 100% of the original beverage cup's exact geometry, proportions, perspective, rim thickness, liquid color gradient, texture, bubbles, toppings, and ice cubes. Preserve every brand logo, emblem, wordmark, and printed character on the cup EXACTLY as shown in the source image — ZERO warping, ZERO redrawing, ZERO smoothing over letters, ZERO altering logo shapes, and ZERO hallucinated or extra text.",
-    "FRAMING & EDGE QUALITY: Keep the entire cup (from the very top of the straw/lid to the crisp bottom base contour) centered cleanly inside the frame with comfortable solid pure white (#FFFFFF) breathing margin on all four sides and razor-sharp, clean outer edges.",
+    "FRAMING & EDGE QUALITY: Keep the entire cup (from the very top of the straw/lid down to the crisp plastic bottom base rim) centered cleanly inside the frame with comfortable solid pure white (#FFFFFF) breathing margin on all four sides and razor-sharp, clean outer edges.",
   ];
 
   if (revision) {
     lines.push(
-      `USER CUTOUT REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revision}. Apply this exact cleanup while strictly enforcing a 100% flat solid pure white (#FFFFFF) background with ZERO cast shadow, ZERO reflection, and ZERO purple, magenta, or colored shadow disc underneath the cup base, preserving 100% of the original cup geometry, translucent liquid, ice cubes, and brand logo.`
+      `USER CUTOUT REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revision}. Apply this exact cleanup while extracting ONLY the clear plastic beverage cup itself (top lid down to bottom plastic rim), COMPLETELY REMOVING any coaster, saucer, napkin, table surface, reflection, or dark/purple cast shadow underneath the cup base against a 100% flat solid pure white (#FFFFFF) background, preserving 100% of the original cup geometry, liquid, ice cubes, and brand logo.`
     );
   }
 
   if (nonce) {
     lines.push(
-      `REFINEMENT PASS TOKEN: ${nonce} (generate a freshly rendered, cleaner cutout adhering strictly to the pure #FFFFFF zero-shadow rule above).`
+      `REFINEMENT PASS TOKEN: ${nonce} (generate a freshly rendered, cleaner cutout directly from the original beverage photo adhering strictly to the cup-only pure #FFFFFF zero-shadow rule above).`
     );
   }
 
@@ -62,7 +58,7 @@ export function buildCutoutRevisionTranslationPrompt(instruction: string): strin
   return [
     "You are a commercial product retouching & background-removal prompt translator.",
     "Translate the user's beverage cutout revision instruction into clear, concrete, unambiguous English suitable for direct injection into an English-only commercial product background-removal image model.",
-    "Focus strictly on what background residue, shadow, halo, edge artifact, or cup detail to clean up or preserve.",
+    "Focus strictly on what coaster, saucer, napkin, cast shadow, dark base residue, halo, edge artifact, or cup detail to remove or preserve.",
     `User Revision Instruction: "${instruction}"`,
     "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
     JSON.stringify({
