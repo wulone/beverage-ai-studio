@@ -458,20 +458,107 @@ export function buildEnglishNormalizationPrompt(params: {
 /* Step 6: 5-Second HD Video Prompt for Google Flow / Veo (English ONLY)      */
 /* ========================================================================== */
 
+export interface VideoDirectionPromptParams {
+  drinkName: string;
+  ingredients: string;
+  atmosphereEn: string;
+  userMotionInput?: string;
+  motionPreset?: VideoMotionPreset;
+  aspectRatio: VideoAspectRatio;
+}
+
+/**
+ * Gemini AI Auto-Director prompt that crafts a tailored bilingual
+ * (Traditional Chinese + English) 5-second commercial motion & VFX script
+ * based on the drink name, ingredients, atmosphere, and optional user idea.
+ */
+export function buildVideoDirectionPrompt(
+  params: VideoDirectionPromptParams
+): string {
+  const {
+    drinkName,
+    ingredients,
+    atmosphereEn,
+    userMotionInput,
+    motionPreset,
+    aspectRatio,
+  } = params;
+
+  return [
+    "You are an elite commercial beverage TV-spot director and motion VFX supervisor.",
+    "Design a rich, vivid, ad-ready 5-second 1080p commercial motion & VFX script for the beverage below while keeping the cup geometry, brand logo/trademark, and typography 100% undistorted.",
+    `Drink Name: "${drinkName || "Signature Craft Beverage"}"`,
+    `Ingredients / Toppings: "${ingredients || "(not specified)"}"`,
+    `Visual Atmosphere: "${atmosphereEn || "Editorial sunlit commercial studio lighting"}"`,
+    `Selected Base Motion Style: "${motionPreset || "golden-sunbeam-fizz"}"`,
+    `Target Aspect Ratio: ${aspectRatio}`,
+    userMotionInput?.trim()
+      ? `User Custom Motion / VFX Idea (incorporate & elevate this): "${userMotionInput.trim()}"`
+      : "User Custom Motion / VFX Idea: (none provided — invent the most appetizing, luxurious commercial motion & VFX choreography for these exact ingredients).",
+    "REQUIREMENTS:",
+    "1. Specify camera choreography (e.g., bottom-to-top hero reveal, sweeping diagonal arc dolly-in, gentle rhythmic push-in), dynamic volumetric light rays / liquid shimmer, and ingredient-matched floating depth-of-field particles (e.g., rose petals, citrus zest droplets, emerald tea leaves, faceted ice crystals, water droplets, golden bokeh, or star sparkles).",
+    "2. Provide BOTH idiomatic Traditional Chinese (`zhTW`) for user inspection AND vivid, concrete commercial English (`en`) for the rendering engine, plus brief director rationale in both languages (`reasoningZhTW`, `reasoningEn`).",
+    "3. Choose `suggestedCameraStyle` from: bottom-up-reveal | diagonal-arc-drift | hero-push-pulse | top-down-glide | sweeping-slider.",
+    "4. Choose 1 to 3 `suggestedSpriteThemes` from: rose-petals | citrus-zest | tea-leaves | ice-crystals | water-droplets | golden-bokeh | sparkle-stars | berry-mist.",
+    "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
+    JSON.stringify(
+      {
+        bilingualDirection: {
+          zhTW: "string (Traditional Chinese 5-second commercial motion, camera, lighting & particle VFX script)",
+          en: "string (Concrete English 5-second commercial motion, camera, lighting & particle VFX script)",
+          reasoningZhTW:
+            "string (Why this camera movement & particle VFX matches the drink in zh-TW)",
+          reasoningEn:
+            "string (Why this camera movement & particle VFX matches the drink in English)",
+        },
+        suggestedCameraStyle:
+          "bottom-up-reveal | diagonal-arc-drift | hero-push-pulse | top-down-glide | sweeping-slider",
+        suggestedSpriteThemes: ["golden-bokeh", "water-droplets"],
+      },
+      null,
+      2
+    ),
+  ].join("\n\n");
+}
+
+/**
+ * Translates a user's Traditional Chinese or mixed-language Step 6 video
+ * motion/VFX direction into concrete commercial English for downstream rendering.
+ */
+export function buildVideoMotionTranslationPrompt(instruction: string): string {
+  return [
+    "You are a commercial beverage video director & motion VFX translator.",
+    "Translate the user's custom 5-second beverage video motion & VFX instruction into crisp, concrete commercial English describing camera choreography, lighting sweeps, and floating particle elements (such as rose petals, ice crystals, droplets, tea leaves, or golden bokeh).",
+    `User Motion Instruction: "${instruction}"`,
+    "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
+    JSON.stringify({
+      translatedMotionEn:
+        "string (clear, vivid English commercial video motion & VFX direction)",
+    }),
+  ].join("\n\n");
+}
+
 export interface VideoPromptParams {
   drinkNameEn: string;
   atmosphereEn: string;
   aspectRatio: VideoAspectRatio;
   motionPreset?: VideoMotionPreset;
+  customMotionDirectionEn?: string;
 }
 
 /**
- * Strict English-only first-frame animation prompt for Google Veo.
- * Drives subtle commercial micro-motion while keeping the cup silhouette,
+ * Strict English-only first-frame animation prompt for Google Veo / Commercial Motion Engine.
+ * Drives rich commercial motion while keeping the cup silhouette,
  * brand logo/trademark, and any marketing typography 100% static and crisp.
  */
 export function buildVideoPrompt(params: VideoPromptParams): string {
-  const { drinkNameEn, atmosphereEn, aspectRatio, motionPreset } = params;
+  const {
+    drinkNameEn,
+    atmosphereEn,
+    aspectRatio,
+    motionPreset,
+    customMotionDirectionEn,
+  } = params;
   const isHot = inferIsHotFromEnglishContext(atmosphereEn, drinkNameEn, "");
 
   const presetCue =
@@ -492,11 +579,16 @@ export function buildVideoPrompt(params: VideoPromptParams): string {
 
   return [
     `${framingNote} animating strictly from the provided reference first frame of ${drinkNameEn || "this commercial specialty beverage"}.`,
+    customMotionDirectionEn?.trim()
+      ? `CUSTOM MOTION & VFX DIRECTION (HIGHEST PRIORITY): ${customMotionDirectionEn.trim()}.`
+      : "",
     `CAMERA & MOTION STYLE: ${presetCue} Maintain steady cinema-rig stabilization with zero camera shake, pan jumps, or cuts.`,
     `ATMOSPHERIC MICRO-MOTION: ${motionDetail}`,
     atmosphereEn
       ? `LIGHTING & MOOD CONTINUITY: Maintain the exact scene lighting, palette, and editorial atmosphere: ${atmosphereEn}.`
       : "LIGHTING & MOOD CONTINUITY: Maintain the exact editorial studio lighting, rich surface contrast, and color grading from the reference first frame.",
     "STRICT PRODUCT & TEXT STABILITY LOCK: Keep the beverage cup geometry, silhouette, lid, straw, brand logo/trademark, and any marketing typography in the frame 100% static, razor-sharp, legible, and completely undistorted for the entire 5-second shot. ZERO morphing, ZERO flickering letters, ZERO extra hands or objects entering the frame, ZERO scene cuts.",
-  ].join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

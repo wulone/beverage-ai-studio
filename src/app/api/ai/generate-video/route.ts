@@ -3,7 +3,9 @@ import { z } from "zod";
 import type {
   GenerateVideoResponse,
   VideoAspectRatio,
+  VideoCameraChoreography,
   VideoMotionPreset,
+  VideoSpriteTheme,
 } from "@/types/studio";
 import {
   GeminiApiError,
@@ -22,6 +24,7 @@ import {
 import { cropMasterToVideoFirstFramePng } from "@/lib/ai/image-utils";
 import {
   buildEnglishNormalizationPrompt,
+  buildVideoMotionTranslationPrompt,
   buildVideoPrompt,
 } from "@/lib/ai/prompts";
 import {
@@ -38,6 +41,23 @@ const MotionPresetSchema = z.enum([
   "golden-sunbeam-fizz",
   "dynamic-hero-sparkle",
   "crisp-mist-glow",
+]);
+const CameraStyleSchema = z.enum([
+  "bottom-up-reveal",
+  "diagonal-arc-drift",
+  "hero-push-pulse",
+  "top-down-glide",
+  "sweeping-slider",
+]);
+const SpriteThemeSchema = z.enum([
+  "rose-petals",
+  "citrus-zest",
+  "tea-leaves",
+  "ice-crystals",
+  "water-droplets",
+  "golden-bokeh",
+  "sparkle-stars",
+  "berry-mist",
 ]);
 
 const POLL_INTERVAL_MS = 5_000;
@@ -643,7 +663,40 @@ export async function POST(req: NextRequest) {
       : "golden-sunbeam-fizz";
 
     const drinkName = String(formData.get("drinkName") ?? "").trim();
+    const ingredients = String(formData.get("ingredients") ?? "").trim();
     const atmosphereEn = String(formData.get("atmosphereEn") ?? "").trim();
+    const motionDirectionInput = String(
+      formData.get("motionDirectionInput") ?? ""
+    ).trim();
+    const motionDirectionEnProvided = String(
+      formData.get("motionDirectionEn") ?? ""
+    ).trim();
+    const includeAdCopyOverlay =
+      String(formData.get("includeAdCopyOverlay") ?? "false").trim() === "true";
+    const adCopyEn = String(formData.get("adCopyEn") ?? "").trim();
+
+    const rawSeed = Number(formData.get("seed") ?? "");
+    const seed =
+      Number.isFinite(rawSeed) && rawSeed > 0 ? Math.floor(rawSeed) : undefined;
+
+    const rawPreferredCamera = String(
+      formData.get("preferredCameraStyle") ?? ""
+    ).trim();
+    const parsedCamera = CameraStyleSchema.safeParse(rawPreferredCamera);
+    const preferredCameraStyle: VideoCameraChoreography | undefined =
+      parsedCamera.success ? parsedCamera.data : undefined;
+
+    const rawPreferredSprites = String(
+      formData.get("preferredSpriteThemes") ?? ""
+    ).trim();
+    const preferredSpriteThemes: VideoSpriteTheme[] = rawPreferredSprites
+      ? rawPreferredSprites
+          .split(",")
+          .map((s) => s.trim())
+          .map((s) => SpriteThemeSchema.safeParse(s))
+          .filter((r): r is { success: true; data: VideoSpriteTheme } => r.success)
+          .map((r) => r.data)
+      : [];
 
     let apiKey: string | null = null;
     try {
@@ -652,7 +705,7 @@ export async function POST(req: NextRequest) {
       apiKey = null;
     }
 
-    // Ensure strictly English drink name for Veo video generation prompt when possible.
+    // Ensure strictly English drink name for Veo video prompt & kinetic ad copy when possible.
     let drinkNameEn = drinkName || "Signature Craft Beverage";
     if (apiKey && drinkName && containsNonAscii(drinkName)) {
       try {
@@ -680,6 +733,49 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Resolve English custom motion direction: prefer explicit English script from
+    // AI Auto-Director, or auto-translate user's Chinese custom prompt to English.
+    let resolvedMotionDirectionEn = motionDirectionEnProvided;
+    let translatedMotionEn: string | undefined;
+
+    if (motionDirectionInput) {
+      if (containsNonAscii(motionDirectionInput)) {
+        if (apiKey) {
+          try {
+            const ai = getGeminiClient();
+            const { result: transResponse } = await withModelFallback(
+              getTextModelCandidates(),
+              (model) =>
+                ai.models.generateContent({
+                  model,
+                  contents:
+                    buildVideoMotionTranslationPrompt(motionDirectionInput),
+                  config: {
+                    responseMimeType: "application/json",
+                    temperature: 0.2,
+                  },
+                }),
+              { operationName: "translate-video-motion" }
+            );
+            const parsed = z
+              .object({ translatedMotionEn: z.string().default("") })
+              .parse(
+                extractJson<unknown>(extractTextFromResponse(transResponse))
+              );
+            if (parsed.translatedMotionEn.trim()) {
+              translatedMotionEn = parsed.translatedMotionEn.trim();
+              resolvedMotionDirectionEn = translatedMotionEn;
+            }
+          } catch {
+            // Fall back to combining original text for theme keyword extraction
+          }
+        }
+      } else {
+        resolvedMotionDirectionEn = motionDirectionInput;
+        translatedMotionEn = motionDirectionInput;
+      }
+    }
+
     const { buffer: masterBuffer } = await fileToInlineData(
       masterEntry,
       "masterImage"
@@ -690,6 +786,7 @@ export async function POST(req: NextRequest) {
       atmosphereEn,
       aspectRatio,
       motionPreset,
+      customMotionDirectionEn: resolvedMotionDirectionEn || undefined,
     });
 
     // 1. Try Google AI Studio Veo first if GEMINI_API_KEY has Veo models available.
@@ -697,7 +794,7 @@ export async function POST(req: NextRequest) {
 
     if (!apiKey) {
       fallbackReason =
-        "GEMINI_API_KEY is not configured; rendered with FFmpeg Cinematic Motion Engine.";
+        "GEMINI_API_KEY is not configured; rendered with FFmpeg Commercial Motion Studio.";
     } else {
       const discovery = await discoverAvailableVeoModels(apiKey);
       if (discovery.availableModels.length === 0) {
@@ -728,6 +825,8 @@ export async function POST(req: NextRequest) {
             engine: "veo",
             engineLabel: `Google Flow / Veo (${veoResult.modelUsed})`,
             motionPreset,
+            includeAdCopyOverlay,
+            translatedMotionEn,
           };
 
           return NextResponse.json<GenerateVideoResponse>(payload, {
@@ -746,16 +845,32 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. Seamless Automatic Fallback: Multi-Layer FFmpeg 1080p 30fps Commercial Motion Engine
+    // 2. Seamless Automatic Fallback: 5-Layer AI-Directed FFmpeg Commercial Motion Studio
     const presetMeta = getMotionPresetProfile(motionPreset);
     console.info(
-      `[generate-video] Falling back to FFmpeg Commercial Motion Engine (${aspectRatio}, preset=${motionPreset}): ${fallbackReason}`
+      `[generate-video] Rendering 5-layer FFmpeg Commercial Motion (${aspectRatio}, preset=${motionPreset}, seed=${seed ?? "random"}): ${fallbackReason}`
     );
+
+    // Combine translated English + raw input for keyword/theme detection (handles both zh-TW & EN cues)
+    const combinedDirectionForPlanner = [
+      resolvedMotionDirectionEn,
+      motionDirectionInput,
+    ]
+      .filter(Boolean)
+      .join(" ");
 
     const rendered = await renderCinematicMotionMp4({
       masterBuffer,
       aspectRatio,
       motionPreset,
+      motionDirectionEn: combinedDirectionForPlanner || undefined,
+      drinkNameEn,
+      ingredients,
+      includeAdCopyOverlay,
+      adCopyEn,
+      seed,
+      preferredCameraStyle,
+      preferredSpriteThemes,
     });
 
     const payload: GenerateVideoResponse = {
@@ -765,9 +880,14 @@ export async function POST(req: NextRequest) {
       aspectRatio,
       durationSeconds: rendered.durationSeconds,
       engine: "ffmpeg-cinematic",
-      engineLabel: `FFmpeg Commercial Motion · ${presetMeta.labelEn} (1080p · 30fps)`,
+      engineLabel: `AI-Directed FFmpeg Studio · ${presetMeta.labelEn} (1080p · 30fps)`,
       fallbackReason,
       motionPreset,
+      cameraChoreography: rendered.cameraChoreography,
+      spriteThemes: rendered.spriteThemes,
+      includeAdCopyOverlay: rendered.includeAdCopyOverlay,
+      renderSeed: rendered.renderSeed,
+      translatedMotionEn,
     };
 
     return NextResponse.json<GenerateVideoResponse>(payload, {

@@ -61,6 +61,23 @@ export type VideoMotionPreset =
   | "dynamic-hero-sparkle"
   | "crisp-mist-glow";
 
+export type VideoCameraChoreography =
+  | "bottom-up-reveal"
+  | "diagonal-arc-drift"
+  | "hero-push-pulse"
+  | "top-down-glide"
+  | "sweeping-slider";
+
+export type VideoSpriteTheme =
+  | "rose-petals"
+  | "citrus-zest"
+  | "tea-leaves"
+  | "ice-crystals"
+  | "water-droplets"
+  | "golden-bokeh"
+  | "sparkle-stars"
+  | "berry-mist";
+
 export interface VideoAsset {
   aspectRatio: VideoAspectRatio;
   videoBlobKey?: string;
@@ -73,6 +90,10 @@ export interface VideoAsset {
   engineLabel?: string;
   fallbackReason?: string;
   motionPreset?: VideoMotionPreset;
+  cameraChoreography?: VideoCameraChoreography;
+  spriteThemes?: VideoSpriteTheme[];
+  includeAdCopyOverlay?: boolean;
+  renderSeed?: number;
 }
 
 export const DELIVERABLE_KEYS = [
@@ -147,6 +168,9 @@ export interface StudioWorkspaceState {
   selectedVariantId: string | null;
   masterLocked: boolean;
   revisionInput: string;
+  videoMotionInput?: string;
+  videoDirectionPrompt?: BilingualText | null;
+  includeVideoAdCopy?: boolean;
   video: VideoAsset | null;
   exportProgress: ExportItemProgress[];
   updatedAt: string;
@@ -259,6 +283,12 @@ export interface GenerateMasterResponse {
  *   atmosphereEn: string
  * }
  */
+export interface VideoDirectionResponse {
+  bilingualDirection: BilingualText;
+  suggestedCameraStyle: VideoCameraChoreography;
+  suggestedSpriteThemes: VideoSpriteTheme[];
+}
+
 export interface GenerateVideoResponse {
   videoBase64: string;
   mimeType: string;
@@ -269,6 +299,11 @@ export interface GenerateVideoResponse {
   engineLabel?: string;
   fallbackReason?: string;
   motionPreset?: VideoMotionPreset;
+  cameraChoreography?: VideoCameraChoreography;
+  spriteThemes?: VideoSpriteTheme[];
+  includeAdCopyOverlay?: boolean;
+  renderSeed?: number;
+  translatedMotionEn?: string;
 }
 
 /**

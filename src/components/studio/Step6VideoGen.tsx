@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Clapperboard,
   Download,
   Film,
   Loader2,
@@ -13,9 +14,11 @@ import {
   Monitor,
   RefreshCw,
   ShieldCheck,
+  Shuffle,
   Smartphone,
   Sparkles,
   Sun,
+  Type,
   Wand2,
   Wind,
 } from "lucide-react";
@@ -29,14 +32,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type {
   GenerateVideoResponse,
   VideoAspectRatio,
+  VideoCameraChoreography,
+  VideoDirectionResponse,
   VideoMotionPreset,
+  VideoSpriteTheme,
 } from "@/types/studio";
+import { BilingualPromptPanel } from "./BilingualPromptPanel";
 import { parseApiError, sanitizeDrinkNameClient } from "./deliverables";
 
 interface Step6VideoGenProps {
@@ -57,7 +67,7 @@ const MOTION_PRESETS: Array<{
     titleZhTW: "暖陽掃光＋氣泡微粒",
     badge: "Default",
     description:
-      "1.0x→1.12x arc dolly-in, diagonal warm golden sunbeam sweep & rising fizz bubbles + bokeh.",
+      "Dynamic 1.0x→1.15x camera choreography, diagonal warm sunlight rays, liquid shimmer & rising bokeh/droplets.",
     icon: "sun",
   },
   {
@@ -66,7 +76,7 @@ const MOTION_PRESETS: Array<{
     titleZhTW: "電影推軌＋星芒閃耀",
     badge: "TV Spot",
     description:
-      "1.0x→1.14x dramatic hero push-in, champagne studio key-light sweep & 4-point star sparkles.",
+      "Cinema push-in + arc drift, champagne studio key-light sweep & 2-plane 4-point star sparkles.",
     icon: "sparkle",
   },
   {
@@ -75,10 +85,42 @@ const MOTION_PRESETS: Array<{
     titleZhTW: "冰涼透光＋柔焦律動",
     badge: "Chilled",
     description:
-      "1.0x→1.11x silky floating arc, frosty rising mist drift & icy translucent rim glow.",
+      "Silky glide motion, faceted ice crystals, refraction droplets & cool prism rim-light shimmer.",
     icon: "mist",
   },
 ];
+
+const QUICK_MOTION_IDEAS = [
+  "玫瑰花瓣飄落、陽光灑落波光、鏡頭由下往上推近",
+  "冰晶與水珠微粒緩升、冷光折射波紋、對角弧形電影推軌",
+  "翠綠茶葉輕飄、暖金逆光斜掃杯身、慢速節奏推近",
+  "柑橘果香微粒、氣泡閃耀上升、奢華橫移滑軌特寫",
+] as const;
+
+const CAMERA_LABELS: Record<VideoCameraChoreography, string> = {
+  "bottom-up-reveal": "Bottom-Up Hero Reveal (由下往上推近)",
+  "diagonal-arc-drift": "Diagonal Arc Drift (對角弧形運鏡)",
+  "hero-push-pulse": "Hero Push & Pulse (電影推軌律動)",
+  "top-down-glide": "Top-Down Glide (由上往下滑移)",
+  "sweeping-slider": "Sweeping Studio Slider (橫移滑軌推近)",
+};
+
+const SPRITE_LABELS: Record<VideoSpriteTheme, string> = {
+  "rose-petals": "Rose Petals 玫瑰花瓣",
+  "citrus-zest": "Citrus Zest 柑橘果粒",
+  "tea-leaves": "Tea Leaves 茶葉輕舞",
+  "ice-crystals": "Ice Crystals 晶透冰晶",
+  "water-droplets": "Droplets & Fizz 水珠氣泡",
+  "golden-bokeh": "Golden Bokeh 暖金散景",
+  "sparkle-stars": "Star Sparkles 星芒閃耀",
+  "berry-mist": "Berry Bokeh 莓果柔光",
+};
+
+function createFreshSeed(): number {
+  const randPart = Math.floor(Math.random() * 1_900_000_000) + 1;
+  const timePart = Date.now() % 100_000_000;
+  return ((randPart ^ (timePart * 17)) >>> 0) % 2_147_483_000 + 1;
+}
 
 export function Step6VideoGen({ studio }: Step6VideoGenProps) {
   const {
@@ -98,9 +140,22 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
   const [motionPreset, setMotionPreset] = useState<VideoMotionPreset>(
     state.video?.motionPreset ?? "golden-sunbeam-fizz"
   );
+  const [suggestedCamera, setSuggestedCamera] = useState<
+    VideoCameraChoreography | undefined
+  >(state.video?.cameraChoreography);
+  const [suggestedSprites, setSuggestedSprites] = useState<VideoSpriteTheme[]>(
+    state.video?.spriteThemes ?? []
+  );
+  const [isDirecting, setIsDirecting] = useState(false);
+  const [directorError, setDirectorError] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  const motionInput = state.videoMotionInput ?? "";
+  const directionPrompt = state.videoDirectionPrompt ?? null;
+  const includeAdCopy = Boolean(state.includeVideoAdCopy);
+  const step4CopyEn = state.copyPrompt?.en?.trim() || "";
 
   useEffect(() => {
     if (!isGenerating) {
@@ -125,7 +180,8 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
             </h3>
             <p className="text-xs leading-relaxed text-muted-foreground">
               Select and lock your preferred 4K Master Variant in Step 5 first
-              so Google Flow / Veo uses it as the exact reference first frame.
+              so the AI-Directed Commercial Video Studio uses it as the exact
+              reference master frame.
             </p>
           </div>
           <Button onClick={() => setActiveStep(5)} className="gap-2">
@@ -141,10 +197,54 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
   const videoUrl =
     state.video?.videoBlobKey ? blobUrls[state.video.videoBlobKey] : undefined;
 
-  const handleGenerateVideo = async () => {
+  const handleAutoDirectMotion = async () => {
+    setIsDirecting(true);
+    setDirectorError(null);
+    try {
+      const res = await fetch("/api/ai/video-direction", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          drinkName: state.drinkName.trim() || "Signature Craft Beverage",
+          ingredients: state.ingredients.trim(),
+          atmosphereEn:
+            state.atmospherePrompt?.en?.trim() ||
+            "Editorial sunlit commercial beverage scene with crisp condensation and backlit liquid glow.",
+          userMotionInput: motionInput.trim(),
+          motionPreset,
+          aspectRatio,
+        }),
+      });
+
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      const data = (await res.json()) as VideoDirectionResponse;
+      setSuggestedCamera(data.suggestedCameraStyle);
+      setSuggestedSprites(data.suggestedSpriteThemes);
+      updateState({
+        videoDirectionPrompt: data.bilingualDirection,
+      });
+    } catch (err) {
+      setDirectorError(
+        err instanceof Error
+          ? err.message
+          : "AI Auto-Director failed to generate motion script."
+      );
+    } finally {
+      setIsDirecting(false);
+    }
+  };
+
+  const handleGenerateVideo = async (isRegenerate = false) => {
     setElapsedSec(0);
     setIsGenerating(true);
     setError(null);
+
+    // Always generate a fresh random seed so trajectory, light rays & sprite paths never repeat
+    const freshSeed = createFreshSeed();
 
     updateState({
       video: {
@@ -155,6 +255,8 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         status: "generating",
         durationSeconds: 5,
         motionPreset,
+        includeAdCopyOverlay: includeAdCopy,
+        renderSeed: freshSeed,
       },
     });
 
@@ -179,17 +281,44 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         "drinkName",
         state.drinkName.trim() || "Signature Craft Beverage"
       );
+      formData.append("ingredients", state.ingredients.trim());
       formData.append(
         "atmosphereEn",
         state.atmospherePrompt?.en?.trim() ||
           "Editorial sunlit commercial beverage scene with crisp condensation and backlit liquid glow."
       );
+      formData.append("seed", String(freshSeed));
+      formData.append("includeAdCopyOverlay", includeAdCopy ? "true" : "false");
 
-      const res = await fetch("/api/ai/generate-video", {
-        method: "POST",
-        body: formData,
-        cache: "no-store",
-      });
+      if (includeAdCopy) {
+        formData.append(
+          "adCopyEn",
+          step4CopyEn || state.drinkName.trim() || "Crafted For Pure Refreshment"
+        );
+      }
+
+      if (motionInput.trim()) {
+        formData.append("motionDirectionInput", motionInput.trim());
+      }
+      if (directionPrompt?.en?.trim()) {
+        formData.append("motionDirectionEn", directionPrompt.en.trim());
+      }
+      // On Regenerate, let the fresh seed vary camera choreography unless user explicitly typed a camera cue
+      if (!isRegenerate && suggestedCamera) {
+        formData.append("preferredCameraStyle", suggestedCamera);
+      }
+      if (suggestedSprites.length > 0) {
+        formData.append("preferredSpriteThemes", suggestedSprites.join(","));
+      }
+
+      const res = await fetch(
+        `/api/ai/generate-video?s=${encodeURIComponent(String(freshSeed))}`,
+        {
+          method: "POST",
+          body: formData,
+          cache: "no-store",
+        }
+      );
 
       if (!res.ok) {
         throw new Error(await parseApiError(res));
@@ -214,6 +343,10 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         engineLabel: data.engineLabel,
         fallbackReason: data.fallbackReason,
         motionPreset: data.motionPreset ?? motionPreset,
+        cameraChoreography: data.cameraChoreography,
+        spriteThemes: data.spriteThemes,
+        includeAdCopyOverlay: data.includeAdCopyOverlay ?? includeAdCopy,
+        renderSeed: data.renderSeed ?? freshSeed,
       };
       updateState({ video: nextVideo });
       void syncProjectToVps("step6_video", { video: nextVideo });
@@ -233,6 +366,8 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
           error: message,
           durationSeconds: 5,
           motionPreset,
+          includeAdCopyOverlay: includeAdCopy,
+          renderSeed: freshSeed,
         },
       });
     } finally {
@@ -259,25 +394,25 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline" className="font-mono text-xs">
               STEP 06
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-              Google Flow / Veo · 5s 1080p HD
+              AI-Directed Commercial Motion · 5s 1080p HD
             </Badge>
             <Badge variant="secondary" className="text-xs">
-              Optional Deliverable
+              5-Layer VFX Engine
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
-            5-Second Commercial HD Video
+            AI-Directed 5-Second Commercial HD Video
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Animate your locked 4K Master Graphic as a strict reference first
-            frame. Veo adds subtle slow push-in motion, glistening droplets, and
-            shimmering backlit light while keeping brand logos and typography
-            100% static and crisp.
+            Direct custom motion &amp; VFX in Chinese or English—or let Gemini
+            auto-direct camera choreography, 2-plane depth-of-field ingredient
+            sprites, volumetric light rays, and optional kinetic ad copy while
+            keeping your cup and brand logo 100% undistorted.
           </p>
         </div>
 
@@ -300,7 +435,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
             <Button
               size="sm"
               variant="outline"
-              onClick={() => void handleGenerateVideo()}
+              onClick={() => void handleGenerateVideo(true)}
               className="gap-1.5"
             >
               <RefreshCw className="size-3.5" />
@@ -310,20 +445,146 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         </Alert>
       )}
 
-      {/* Aspect Ratio Selector + Live Reference First Frame Preview */}
+      {/* Interactive Motion Prompt & AI Auto-Director Panel */}
+      <Card className="border-amber-500/35 bg-card/95 shadow-xs">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Clapperboard className="size-4 text-amber-500" />
+                Video Motion &amp; VFX Direction (動態特效與運鏡提示詞)
+              </CardTitle>
+              <CardDescription>
+                Type custom motion, lighting, and floating particle ideas in
+                Traditional Chinese or English, or click{" "}
+                <strong className="text-foreground">
+                  AI Auto-Direct Motion
+                </strong>{" "}
+                to tailor a bilingual script to your drink&apos;s ingredients.
+              </CardDescription>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={isDirecting || isGenerating}
+              onClick={() => void handleAutoDirectMotion()}
+              className="gap-1.5 border border-amber-500/40 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-200"
+            >
+              {isDirecting ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Directing Motion Script…
+                </>
+              ) : (
+                <>
+                  <Sparkles className="size-3.5" />
+                  AI Auto-Direct Motion (AI 自動設計動態腳本)
+                </>
+              )}
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="video-motion-input" className="text-xs font-medium">
+              Custom Motion &amp; Particle VFX Idea (繁體中文或英文皆可)
+            </Label>
+            <Textarea
+              id="video-motion-input"
+              rows={2}
+              value={motionInput}
+              onChange={(e) =>
+                updateState({ videoMotionInput: e.target.value })
+              }
+              disabled={isDirecting || isGenerating}
+              placeholder="例如：玫瑰花瓣飄落、陽光灑落波光、鏡頭由下往上推近 / Falling rose petals, golden sunlight caustic shimmer, bottom-to-top hero reveal..."
+              className="bg-background/90 text-sm"
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-muted-foreground">
+                Quick direction ideas:
+              </span>
+              {QUICK_MOTION_IDEAS.map((idea) => (
+                <button
+                  key={idea}
+                  type="button"
+                  disabled={isDirecting || isGenerating}
+                  onClick={() => updateState({ videoMotionInput: idea })}
+                  className="rounded-full border border-border/80 bg-background/80 px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:border-amber-500/50 hover:text-foreground disabled:opacity-50"
+                >
+                  {idea}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {directorError && (
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertTitle>AI Auto-Director Error</AlertTitle>
+              <AlertDescription>{directorError}</AlertDescription>
+            </Alert>
+          )}
+
+          {(suggestedCamera || suggestedSprites.length > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs">
+              <span className="font-medium text-muted-foreground">
+                AI Directed Elements:
+              </span>
+              {suggestedCamera && (
+                <Badge variant="outline" className="text-[11px]">
+                  Camera: {CAMERA_LABELS[suggestedCamera]}
+                </Badge>
+              )}
+              {suggestedSprites.map((sprite) => (
+                <Badge
+                  key={sprite}
+                  variant="secondary"
+                  className="bg-amber-500/15 text-[11px] text-amber-800 dark:text-amber-200"
+                >
+                  {SPRITE_LABELS[sprite]}
+                </Badge>
+              ))}
+            </div>
+          )}
+
+          {directionPrompt && (
+            <BilingualPromptPanel
+              title="AI Auto-Directed Motion & VFX Script (中英對照動態腳本)"
+              subtitle="Review the creative direction in Traditional Chinese. The English script drives the multi-layer commercial video engine."
+              prompt={directionPrompt}
+              editableEnglish
+              onEnglishChange={(val) =>
+                updateState({
+                  videoDirectionPrompt: {
+                    ...directionPrompt,
+                    en: val,
+                  },
+                })
+              }
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Aspect Ratio, Motion Presets & Kinetic Copy Controls + First Frame Preview */}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="border-border/80 bg-card/90 shadow-xs">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Film className="size-4 text-amber-500" />
-              Reference First-Frame Aspect Ratio
+              Format, Motion Style &amp; Kinetic Typography
             </CardTitle>
             <CardDescription>
-              Your locked 4K Master is center-cropped losslessly into the exact
-              HD first frame before Veo animation begins.
+              Every Generate or Regenerate click uses a fresh random seed so
+              camera paths, volumetric light rays, and sprite trajectories are
+              never identical twice.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
+            {/* Aspect Ratio Selector */}
             <div className="grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
@@ -380,7 +641,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Commercial Motion Style Preset (動態特效風格)
+                  Base Commercial Motion Style (動態特效基底)
                 </p>
                 <Badge variant="outline" className="text-[10px]">
                   3 TV-Spot Styles
@@ -447,34 +708,69 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
               </div>
             </div>
 
+            {/* Optional Kinetic Ad Copy Overlay Toggle */}
+            <div className="flex items-start justify-between gap-3 rounded-xl border border-border/80 bg-muted/30 p-3.5">
+              <div className="space-y-1">
+                <Label
+                  htmlFor="kinetic-ad-copy-toggle"
+                  className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                >
+                  <Type className="size-3.5 text-amber-500" />
+                  Include Animated Ad Copy Overlay (加入動態廣告文字進場)
+                </Label>
+                <p className="text-[11px] leading-relaxed text-muted-foreground">
+                  Smoothly slides &amp; fades your Step 4 English marketing copy
+                  with luxury cinema framing over the lower third.
+                </p>
+                {includeAdCopy && (
+                  <p className="rounded-md bg-background/80 px-2 py-1 font-mono text-[11px] text-foreground">
+                    Copy:{" "}
+                    {step4CopyEn ||
+                      state.drinkName.trim() ||
+                      "Crafted For Pure Refreshment"}
+                  </p>
+                )}
+              </div>
+              <Switch
+                id="kinetic-ad-copy-toggle"
+                checked={includeAdCopy}
+                disabled={isGenerating}
+                onCheckedChange={(checked) =>
+                  updateState({ includeVideoAdCopy: checked })
+                }
+              />
+            </div>
+
             <div className="rounded-lg border border-border/70 bg-muted/35 p-3.5 text-xs space-y-1.5">
               <div className="flex items-center gap-1.5 font-semibold text-foreground">
                 <ShieldCheck className="size-3.5 text-emerald-500" />
-                Motion Fidelity Lock
+                5-Layer Commercial Fidelity Lock
               </div>
               <p className="leading-relaxed text-muted-foreground">
-                Multi-layer commercial motion combines smooth sinusoidal arc
-                push-in, screen-blended sunlight/rim-light sweep, rising
-                fizz/bokeh sparkles, and warm vignette color polish — keeping
-                cup geometry, brand logo, and copy 100% crisp and undistorted.
+                Multi-axis camera choreography + 2-plane DoF floating sprites +
+                volumetric light rays &amp; liquid shimmer + optional kinetic ad
+                copy — keeping cup geometry and brand trademarks 100% crisp and
+                undistorted.
               </p>
             </div>
 
             <Button
               size="lg"
-              disabled={isGenerating}
-              onClick={() => void handleGenerateVideo()}
+              disabled={isGenerating || isDirecting}
+              onClick={() =>
+                void handleGenerateVideo(state.video?.status === "done")
+              }
               className="w-full gap-2 bg-amber-600 text-white hover:bg-amber-700"
             >
               {isGenerating ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Rendering 5s HD Video ({elapsedSec}s)…
+                  Rendering 5-Layer 1080p Commercial Video ({elapsedSec}s)…
                 </>
               ) : state.video?.status === "done" ? (
                 <>
-                  <RefreshCw className="size-4" />
-                  Regenerate 5-Second HD Video ({aspectRatio})
+                  <Shuffle className="size-4" />
+                  Regenerate Video with Fresh Seed ({aspectRatio})
                 </>
               ) : (
                 <>
@@ -491,20 +787,20 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-semibold">
-                Live Center-Cropped First Frame ({aspectRatio})
+                Live Center-Cropped Master Frame ({aspectRatio})
               </CardTitle>
               <Badge variant="secondary" className="font-mono text-[11px]">
                 {aspectRatio === "16:9" ? "1920×1080" : "1080×1920"}
               </Badge>
             </div>
           </CardHeader>
-          <CardContent className="flex items-center justify-center py-4">
+          <CardContent className="flex flex-col items-center justify-center gap-3 py-4">
             <div
               className={cn(
                 "relative overflow-hidden rounded-xl border border-border/80 bg-black/80 shadow-md transition-all duration-300",
                 aspectRatio === "16:9"
                   ? "aspect-video w-full"
-                  : "aspect-[9/16] h-[340px]"
+                  : "aspect-[9/16] h-[360px]"
               )}
             >
               {masterUrl ? (
@@ -522,7 +818,16 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
               <Badge className="absolute bottom-2.5 left-2.5 bg-black/75 text-[10px] text-white backdrop-blur-sm">
                 Reference Frame · T=0.0s
               </Badge>
+              {includeAdCopy && (
+                <Badge className="absolute bottom-2.5 right-2.5 bg-amber-600/90 text-[10px] text-white backdrop-blur-sm">
+                  Kinetic Ad Copy ON
+                </Badge>
+              )}
             </div>
+            <p className="text-center text-xs text-muted-foreground">
+              2× supersampled from your locked 4K square master for sub-pixel
+              smooth cinema dolly-in &amp; parallax compositing.
+            </p>
           </CardContent>
         </Card>
       </div>
@@ -534,16 +839,15 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
             <Loader2 className="size-9 animate-spin text-amber-500" />
             <div className="space-y-1">
               <p className="text-base font-semibold">
-                Rendering your 5-second 1080p HD commercial video…
+                Compositing 5-Layer 1080p Commercial Beverage Video…
               </p>
               <p className="text-xs text-muted-foreground">
-                Trying Google Flow / Veo first, with automatic multi-layer
-                FFmpeg 1080p commercial motion fallback. Elapsed:{" "}
+                Generating themed 2-plane DoF sprites, volumetric light rays,
+                multi-axis camera choreography
+                {includeAdCopy ? ", and kinetic ad typography" : ""}. Elapsed:{" "}
                 <span className="font-mono font-semibold text-foreground">
                   {elapsedSec}s
-                </span>{" "}
-                · The final MP4 will be cached immediately into local IndexedDB
-                &amp; synced to VPS.
+                </span>
               </p>
             </div>
           </CardContent>
@@ -568,7 +872,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
                     >
                       {state.video.engineLabel ||
                         (state.video.engine === "ffmpeg-cinematic"
-                          ? "FFmpeg Commercial Motion · 1080p 30fps"
+                          ? "AI-Directed FFmpeg Studio · 1080p 30fps"
                           : "Google Flow / Veo · 1080p")}
                     </Badge>
                   </div>
@@ -576,37 +880,84 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
                     Cached locally in IndexedDB (`video:main`) &amp; synced to
                     VPS · {state.video.aspectRatio} ·{" "}
                     {state.video.durationSeconds}s H.264 MP4
+                    {state.video.renderSeed
+                      ? ` · Seed #${state.video.renderSeed}`
+                      : ""}
                   </CardDescription>
                 </div>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void handleDownloadVideo()}
-                className="gap-1.5"
-              >
-                <Download className="size-3.5" />
-                Download MP4
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={isGenerating}
+                  onClick={() => void handleGenerateVideo(true)}
+                  className="gap-1.5"
+                >
+                  <Shuffle className="size-3.5" />
+                  New Take (Random Seed)
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void handleDownloadVideo()}
+                  className="gap-1.5"
+                >
+                  <Download className="size-3.5" />
+                  Download MP4
+                </Button>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="space-y-4 pt-5">
+            {/* Rendered Choreography & VFX Layer Badges */}
+            {(state.video.cameraChoreography ||
+              (state.video.spriteThemes &&
+                state.video.spriteThemes.length > 0)) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {state.video.cameraChoreography && (
+                  <Badge variant="outline" className="text-[11px]">
+                    Camera: {CAMERA_LABELS[state.video.cameraChoreography]}
+                  </Badge>
+                )}
+                {state.video.spriteThemes?.map((theme) => (
+                  <Badge
+                    key={theme}
+                    variant="secondary"
+                    className="bg-amber-500/15 text-[11px] text-amber-800 dark:text-amber-200"
+                  >
+                    2-Plane DoF: {SPRITE_LABELS[theme]}
+                  </Badge>
+                ))}
+                {state.video.includeAdCopyOverlay && (
+                  <Badge className="bg-emerald-600 text-[11px] text-white hover:bg-emerald-600">
+                    Kinetic Ad Copy Enabled
+                  </Badge>
+                )}
+              </div>
+            )}
+
             {state.video.engine === "ffmpeg-cinematic" && (
               <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
                 <span className="font-semibold">
-                  Auto-Fallback to FFmpeg Commercial Motion Engine:
+                  AI-Directed 5-Layer FFmpeg Commercial Studio:
                 </span>{" "}
-                Veo models are not enabled on the current Google AI Studio API
-                key, so the studio rendered a multi-layer 5-second, 30fps, 1080p
-                H.264 MP4 with arc dolly-in + pan drift, diagonal sunlight
-                sweep, rising fizz/bokeh sparkles, and warm commercial vignette
-                directly from your locked 4K master. Included as Deliverable #12
-                in Step 7 Google Drive &amp; ZIP exports.
+                Rendered a high-bitrate 5-second, 30fps, 1080p H.264 MP4 with
+                multi-axis camera choreography, 2-plane depth-of-field themed
+                sprites, volumetric light rays &amp; liquid shimmer
+                {state.video.includeAdCopyOverlay
+                  ? ", and animated commercial ad typography"
+                  : ""}
+                . Ready as Deliverable #12 in Step 7 Google Drive &amp; ZIP
+                exports. Click{" "}
+                <strong className="underline">New Take (Random Seed)</strong>{" "}
+                anytime for a fresh camera &amp; lighting variation.
               </div>
             )}
 
             <div className="flex justify-center rounded-xl bg-black/90 p-3">
               <video
+                key={`${videoUrl}-${state.video.renderSeed ?? "0"}`}
                 src={videoUrl}
                 controls
                 loop
@@ -625,7 +976,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
                 <div className="mb-1 flex items-center justify-between">
                   <span className="text-xs font-semibold">
                     {state.video.engine === "ffmpeg-cinematic"
-                      ? "Cinematic Motion Brief (English)"
+                      ? "English Motion & VFX Direction Brief"
                       : "English Motion Prompt Sent to Veo"}
                   </span>
                   <Badge variant="outline" className="text-[10px]">
@@ -641,7 +992,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         </Card>
       )}
 
-      {/* Footer Nav */}
+      {/* Footer Navigation */}
       <div className="flex items-center justify-between border-t border-border/70 pt-4">
         <Button
           variant="outline"
@@ -651,8 +1002,8 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
           <ArrowLeft className="size-4" />
           Back to Step 5
         </Button>
-        <Button size="lg" onClick={() => setActiveStep(7)} className="gap-2">
-          Continue to Step 7 · Smart Crop &amp; Drive Upload
+        <Button onClick={() => setActiveStep(7)} className="gap-2">
+          Next: Step 7 · 12-Format Smart Crop &amp; Drive Upload
           <ArrowRight className="size-4" />
         </Button>
       </div>
