@@ -15,6 +15,9 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Sun,
+  Wand2,
+  Wind,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -29,12 +32,53 @@ import {
 import { base64ToBlob } from "@/lib/storage/workspace-db";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
-import type { GenerateVideoResponse, VideoAspectRatio } from "@/types/studio";
+import type {
+  GenerateVideoResponse,
+  VideoAspectRatio,
+  VideoMotionPreset,
+} from "@/types/studio";
 import { parseApiError, sanitizeDrinkNameClient } from "./deliverables";
 
 interface Step6VideoGenProps {
   studio: StudioController;
 }
+
+const MOTION_PRESETS: Array<{
+  id: VideoMotionPreset;
+  titleEn: string;
+  titleZhTW: string;
+  badge: string;
+  description: string;
+  icon: "sun" | "sparkle" | "mist";
+}> = [
+  {
+    id: "golden-sunbeam-fizz",
+    titleEn: "Golden Sunbeam & Fizz",
+    titleZhTW: "暖陽掃光＋氣泡微粒",
+    badge: "Default",
+    description:
+      "1.0x→1.12x arc dolly-in, diagonal warm golden sunbeam sweep & rising fizz bubbles + bokeh.",
+    icon: "sun",
+  },
+  {
+    id: "dynamic-hero-sparkle",
+    titleEn: "Dynamic Hero Push & Sparkle",
+    titleZhTW: "電影推軌＋星芒閃耀",
+    badge: "TV Spot",
+    description:
+      "1.0x→1.14x dramatic hero push-in, champagne studio key-light sweep & 4-point star sparkles.",
+    icon: "sparkle",
+  },
+  {
+    id: "crisp-mist-glow",
+    titleEn: "Crisp Refreshing Mist & Glow",
+    titleZhTW: "冰涼透光＋柔焦律動",
+    badge: "Chilled",
+    description:
+      "1.0x→1.11x silky floating arc, frosty rising mist drift & icy translucent rim glow.",
+    icon: "mist",
+  },
+];
 
 export function Step6VideoGen({ studio }: Step6VideoGenProps) {
   const {
@@ -50,6 +94,9 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
 
   const [aspectRatio, setAspectRatio] = useState<VideoAspectRatio>(
     state.video?.aspectRatio ?? "16:9"
+  );
+  const [motionPreset, setMotionPreset] = useState<VideoMotionPreset>(
+    state.video?.motionPreset ?? "golden-sunbeam-fizz"
   );
   const [isGenerating, setIsGenerating] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -107,6 +154,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         promptEn: state.video?.promptEn || "",
         status: "generating",
         durationSeconds: 5,
+        motionPreset,
       },
     });
 
@@ -126,6 +174,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         })
       );
       formData.append("aspectRatio", aspectRatio);
+      formData.append("motionPreset", motionPreset);
       formData.append(
         "drinkName",
         state.drinkName.trim() || "Signature Craft Beverage"
@@ -164,6 +213,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         engine: data.engine,
         engineLabel: data.engineLabel,
         fallbackReason: data.fallbackReason,
+        motionPreset: data.motionPreset ?? motionPreset,
       };
       updateState({ video: nextVideo });
       void syncProjectToVps("step6_video", { video: nextVideo });
@@ -182,6 +232,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
           status: "error",
           error: message,
           durationSeconds: 5,
+          motionPreset,
         },
       });
     } finally {
@@ -325,16 +376,87 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
               </button>
             </div>
 
+            {/* Commercial Motion Style Preset Selector */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Commercial Motion Style Preset (動態特效風格)
+                </p>
+                <Badge variant="outline" className="text-[10px]">
+                  3 TV-Spot Styles
+                </Badge>
+              </div>
+              <div className="grid gap-2.5">
+                {MOTION_PRESETS.map((preset) => {
+                  const isSelected = motionPreset === preset.id;
+                  const PresetIcon =
+                    preset.icon === "sun"
+                      ? Sun
+                      : preset.icon === "sparkle"
+                        ? Wand2
+                        : Wind;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      disabled={isGenerating}
+                      onClick={() => setMotionPreset(preset.id)}
+                      className={cn(
+                        "flex items-start gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-60",
+                        isSelected
+                          ? "border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/20"
+                          : "border-border/80 bg-background/70 hover:border-amber-500/40"
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border",
+                          isSelected
+                            ? "border-amber-500/40 bg-amber-500/20 text-amber-600 dark:text-amber-300"
+                            : "border-border/70 bg-muted/60 text-muted-foreground"
+                        )}
+                      >
+                        <PresetIcon className="size-4" />
+                      </div>
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <p className="text-xs font-semibold text-foreground">
+                            {preset.titleEn}{" "}
+                            <span className="font-normal text-muted-foreground">
+                              ({preset.titleZhTW})
+                            </span>
+                          </p>
+                          <Badge
+                            variant={isSelected ? "default" : "secondary"}
+                            className={cn(
+                              "text-[10px]",
+                              isSelected &&
+                                "bg-amber-600 text-white hover:bg-amber-600"
+                            )}
+                          >
+                            {preset.badge}
+                          </Badge>
+                        </div>
+                        <p className="text-[11px] leading-relaxed text-muted-foreground">
+                          {preset.description}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="rounded-lg border border-border/70 bg-muted/35 p-3.5 text-xs space-y-1.5">
               <div className="flex items-center gap-1.5 font-semibold text-foreground">
                 <ShieldCheck className="size-3.5 text-emerald-500" />
                 Motion Fidelity Lock
               </div>
               <p className="leading-relaxed text-muted-foreground">
-                English-only Veo directive: gentle slow camera push-in, subtle
-                sliding condensation droplets, shimmering backlit glow through
-                tea &amp; ice — cup geometry, brand logo, and copy remain 100%
-                crisp and undistorted.
+                Multi-layer commercial motion combines smooth sinusoidal arc
+                push-in, screen-blended sunlight/rim-light sweep, rising
+                fizz/bokeh sparkles, and warm vignette color polish — keeping
+                cup geometry, brand logo, and copy 100% crisp and undistorted.
               </p>
             </div>
 
@@ -347,7 +469,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
               {isGenerating ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Generating 5s HD Video ({elapsedSec}s)…
+                  Rendering 5s HD Video ({elapsedSec}s)…
                 </>
               ) : state.video?.status === "done" ? (
                 <>
@@ -357,7 +479,7 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
               ) : (
                 <>
                   <Sparkles className="size-4" />
-                  Generate 5-Second HD Video (Google Flow / Veo)
+                  Generate 5-Second Commercial HD Video
                 </>
               )}
             </Button>
@@ -415,8 +537,8 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
                 Rendering your 5-second 1080p HD commercial video…
               </p>
               <p className="text-xs text-muted-foreground">
-                Trying Google Flow / Veo first, with automatic FFmpeg 1080p
-                cinematic motion fallback. Elapsed:{" "}
+                Trying Google Flow / Veo first, with automatic multi-layer
+                FFmpeg 1080p commercial motion fallback. Elapsed:{" "}
                 <span className="font-mono font-semibold text-foreground">
                   {elapsedSec}s
                 </span>{" "}
@@ -444,9 +566,10 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
                       variant="secondary"
                       className="border border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-300"
                     >
-                      {state.video.engine === "ffmpeg-cinematic"
-                        ? "FFmpeg Cinematic Motion · 1080p 30fps"
-                        : state.video.engineLabel || "Google Flow / Veo · 1080p"}
+                      {state.video.engineLabel ||
+                        (state.video.engine === "ffmpeg-cinematic"
+                          ? "FFmpeg Commercial Motion · 1080p 30fps"
+                          : "Google Flow / Veo · 1080p")}
                     </Badge>
                   </div>
                   <CardDescription>
@@ -471,13 +594,14 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
             {state.video.engine === "ffmpeg-cinematic" && (
               <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
                 <span className="font-semibold">
-                  Auto-Fallback to FFmpeg Cinematic Motion Engine:
+                  Auto-Fallback to FFmpeg Commercial Motion Engine:
                 </span>{" "}
                 Veo models are not enabled on the current Google AI Studio API
-                key, so the studio rendered a 5-second, 30fps, 1080p H.264 MP4
-                with smooth dolly-in (`1.00x → 1.08x`) and warm rim-light
-                shimmer sweep directly from your locked 4K master. Included as
-                Deliverable #12 in Step 7 Google Drive &amp; ZIP exports.
+                key, so the studio rendered a multi-layer 5-second, 30fps, 1080p
+                H.264 MP4 with arc dolly-in + pan drift, diagonal sunlight
+                sweep, rising fizz/bokeh sparkles, and warm commercial vignette
+                directly from your locked 4K master. Included as Deliverable #12
+                in Step 7 Google Drive &amp; ZIP exports.
               </div>
             )}
 

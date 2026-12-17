@@ -56,6 +56,11 @@ export type VideoGenerationStatus = "idle" | "generating" | "done" | "error";
 
 export type VideoRenderEngine = "veo" | "ffmpeg-cinematic";
 
+export type VideoMotionPreset =
+  | "golden-sunbeam-fizz"
+  | "dynamic-hero-sparkle"
+  | "crisp-mist-glow";
+
 export interface VideoAsset {
   aspectRatio: VideoAspectRatio;
   videoBlobKey?: string;
@@ -67,6 +72,7 @@ export interface VideoAsset {
   engine?: VideoRenderEngine;
   engineLabel?: string;
   fallbackReason?: string;
+  motionPreset?: VideoMotionPreset;
 }
 
 export const DELIVERABLE_KEYS = [
@@ -262,6 +268,7 @@ export interface GenerateVideoResponse {
   engine?: VideoRenderEngine;
   engineLabel?: string;
   fallbackReason?: string;
+  motionPreset?: VideoMotionPreset;
 }
 
 /**

@@ -3,6 +3,7 @@ import type {
   MasterVariantIndex,
   StudioTemperature,
   VideoAspectRatio,
+  VideoMotionPreset,
 } from "@/types/studio";
 
 /* ========================================================================== */
@@ -461,6 +462,7 @@ export interface VideoPromptParams {
   drinkNameEn: string;
   atmosphereEn: string;
   aspectRatio: VideoAspectRatio;
+  motionPreset?: VideoMotionPreset;
 }
 
 /**
@@ -469,8 +471,15 @@ export interface VideoPromptParams {
  * brand logo/trademark, and any marketing typography 100% static and crisp.
  */
 export function buildVideoPrompt(params: VideoPromptParams): string {
-  const { drinkNameEn, atmosphereEn, aspectRatio } = params;
+  const { drinkNameEn, atmosphereEn, aspectRatio, motionPreset } = params;
   const isHot = inferIsHotFromEnglishContext(atmosphereEn, drinkNameEn, "");
+
+  const presetCue =
+    motionPreset === "dynamic-hero-sparkle"
+      ? "Dramatic slow commercial hero push-in with subtle arc drift, crisp studio champagne key-light sweep, and delicate optical starlight glints catching the ice and cup rim."
+      : motionPreset === "crisp-mist-glow"
+        ? "Silky floating camera push-in with refreshing chilled vapor mist drifting softly upward, icy translucent rim glow, and crisp glistening droplets."
+        : "Smooth cinematic arc push-in with a diagonal warm golden sunbeam sweeping across the cup and ice cubes, accompanied by delicate rising fizz bubbles and soft golden bokeh particles.";
 
   const motionDetail = isHot
     ? "Delicate, gossamer wisps of warm steam curl softly upward from the cup rim while gentle golden backlit rim light shimmers subtly across the studio surface."
@@ -483,7 +492,7 @@ export function buildVideoPrompt(params: VideoPromptParams): string {
 
   return [
     `${framingNote} animating strictly from the provided reference first frame of ${drinkNameEn || "this commercial specialty beverage"}.`,
-    "CAMERA MOTION: Ultra-smooth, imperceptibly gentle cinematic slow push-in dolly movement toward the hero cup with steady tripod-grade stabilization and zero camera shake, pan jumps, or cuts.",
+    `CAMERA & MOTION STYLE: ${presetCue} Maintain steady cinema-rig stabilization with zero camera shake, pan jumps, or cuts.`,
     `ATMOSPHERIC MICRO-MOTION: ${motionDetail}`,
     atmosphereEn
       ? `LIGHTING & MOOD CONTINUITY: Maintain the exact scene lighting, palette, and editorial atmosphere: ${atmosphereEn}.`

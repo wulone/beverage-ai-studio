@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import type { GenerateVideoResponse, VideoAspectRatio } from "@/types/studio";
+import type {
+  GenerateVideoResponse,
+  VideoAspectRatio,
+  VideoMotionPreset,
+} from "@/types/studio";
 import {
   GeminiApiError,
   containsNonAscii,
@@ -20,13 +24,21 @@ import {
   buildEnglishNormalizationPrompt,
   buildVideoPrompt,
 } from "@/lib/ai/prompts";
-import { renderCinematicMotionMp4 } from "@/lib/media/ffmpeg-video";
+import {
+  getMotionPresetProfile,
+  renderCinematicMotionMp4,
+} from "@/lib/media/ffmpeg-video";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
 const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const AspectRatioSchema = z.enum(["16:9", "9:16"]);
+const MotionPresetSchema = z.enum([
+  "golden-sunbeam-fizz",
+  "dynamic-hero-sparkle",
+  "crisp-mist-glow",
+]);
 
 const POLL_INTERVAL_MS = 5_000;
 const MAX_POLL_DURATION_MS = 240_000;
@@ -622,6 +634,14 @@ export async function POST(req: NextRequest) {
     }
     const aspectRatio: VideoAspectRatio = parsedAspect.data;
 
+    const rawMotionPreset = String(
+      formData.get("motionPreset") ?? "golden-sunbeam-fizz"
+    ).trim();
+    const parsedPreset = MotionPresetSchema.safeParse(rawMotionPreset);
+    const motionPreset: VideoMotionPreset = parsedPreset.success
+      ? parsedPreset.data
+      : "golden-sunbeam-fizz";
+
     const drinkName = String(formData.get("drinkName") ?? "").trim();
     const atmosphereEn = String(formData.get("atmosphereEn") ?? "").trim();
 
@@ -669,6 +689,7 @@ export async function POST(req: NextRequest) {
       drinkNameEn,
       atmosphereEn,
       aspectRatio,
+      motionPreset,
     });
 
     // 1. Try Google AI Studio Veo first if GEMINI_API_KEY has Veo models available.
@@ -706,6 +727,7 @@ export async function POST(req: NextRequest) {
             durationSeconds: veoResult.durationSeconds,
             engine: "veo",
             engineLabel: `Google Flow / Veo (${veoResult.modelUsed})`,
+            motionPreset,
           };
 
           return NextResponse.json<GenerateVideoResponse>(payload, {
@@ -724,14 +746,16 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 2. Seamless Automatic Fallback: FFmpeg 1080p 30fps Cinematic Motion Engine
+    // 2. Seamless Automatic Fallback: Multi-Layer FFmpeg 1080p 30fps Commercial Motion Engine
+    const presetMeta = getMotionPresetProfile(motionPreset);
     console.info(
-      `[generate-video] Falling back to FFmpeg Cinematic Motion Engine (${aspectRatio}): ${fallbackReason}`
+      `[generate-video] Falling back to FFmpeg Commercial Motion Engine (${aspectRatio}, preset=${motionPreset}): ${fallbackReason}`
     );
 
     const rendered = await renderCinematicMotionMp4({
       masterBuffer,
       aspectRatio,
+      motionPreset,
     });
 
     const payload: GenerateVideoResponse = {
@@ -741,8 +765,9 @@ export async function POST(req: NextRequest) {
       aspectRatio,
       durationSeconds: rendered.durationSeconds,
       engine: "ffmpeg-cinematic",
-      engineLabel: "FFmpeg Cinematic Motion Engine (1080p · 30fps)",
+      engineLabel: `FFmpeg Commercial Motion · ${presetMeta.labelEn} (1080p · 30fps)`,
       fallbackReason,
+      motionPreset,
     };
 
     return NextResponse.json<GenerateVideoResponse>(payload, {
