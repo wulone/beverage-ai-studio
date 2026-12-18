@@ -40,7 +40,7 @@ const THEME_RECIPES: Record<
     labelEn: "Classic Boba Mascot Everyday",
     labelZhTW: "日常可愛手搖插畫風",
     charactersAndPropsEn:
-      "Joyful 3D-inspired Pixar/Disney storybook tea shop celebration with expressive smiling boba milk tea cups clinking and raising thick striped straws in the foreground edges, bouncy glossy brown tapioca pearl mascots leaping happily in midground, swirling lush green tea leaves, warm floating caramel sparkles, and sunlit golden bokeh across layered depth planes.",
+      "3–4 cohesive 3D-inspired Pixar/Disney storybook tea-shop elements framing ONLY the outer left/right edges and bottom corners: (1) two expressive smiling boba milk tea cups with thick straws clinking happily in the bottom-left and bottom-right corners, (2) cheerful bouncy brown tapioca pearl mascots peeking from the outer side borders, and (3) airy watercolor green tea leaves and soft golden sparkles arching around the outer upper corners.",
     paletteMoodEn:
       "Warm creamy tea-shop storybook palette harmonized with GOTCHA signature teal green (#4E8D7C), toasted brown-sugar caramel, honey gold, soft sage, and sunlit milk cream.",
   },
@@ -48,7 +48,7 @@ const THEME_RECIPES: Record<
     labelEn: "Christmas & Winter Holiday",
     labelZhTW: "聖誕節慶插畫風",
     charactersAndPropsEn:
-      "Magical 3D-inspired Pixar/Disney Christmas wonderland featuring a kindly, joyful Santa Claus flying across the glowing starry upper sky in a sleigh pulled by cheerful reindeer, snow-dusted pine trees and warm glowing cottages in the midground, twinkling golden fairy lights and swirling snowflakes in depth of field, and adorable expressive smiling boba milk tea cups wearing Santa hats with happy tapioca pearl mascots raising cups in celebration along the foreground left and right edges.",
+      "3–4 cohesive 3D-inspired Pixar/Disney Christmas storybook elements framing ONLY the outer borders, bottom corners, and upper sky corners: (1) a kindly joyful Santa Claus riding a reindeer sleigh soaring across the upper-left and upper-right starry sky corners, (2) snow-dusted evergreen pine trees framing the far left and far right outer edges, (3) a cute smiling boba milk tea cup wearing a Santa hat and a cheerful tapioca pearl mascot celebrating in the bottom-left and bottom-right corners, and (4) delicate falling snowflakes and warm twinkling fairy lights along the outer perimeter. NO tables, NO banquet food piles, NO objects in the center.",
     paletteMoodEn:
       "Rich cinematic Christmas storybook palette blending warm festive crimson red, snowy evergreen pine, GOTCHA brand teal (#4E8D7C), glowing amber fairy-light gold, and sparkling snow ivory.",
   },
@@ -56,7 +56,7 @@ const THEME_RECIPES: Record<
     labelEn: "Thanksgiving Harvest",
     labelZhTW: "感恩節慶插畫風",
     charactersAndPropsEn:
-      "Warm 3D-inspired Pixar/Disney autumn harvest celebration featuring swirling crimson and golden-orange maple leaves sweeping dynamically across a golden sunset sky, rolling sunlit wheat hills and a cozy rustic red barn in the glowing midground, plump pumpkins and festive harvest baskets, and a cheerful smiling pilgrim turkey alongside expressive iced boba milk tea cups and happy pearl mascots celebrating in the foreground edges.",
+      "3–4 cohesive 3D-inspired Pixar/Disney autumn harvest elements framing ONLY the outer edges and bottom corners: (1) swirling crimson and golden-orange maple leaves sweeping around the upper-left and upper-right corners, (2) plump pumpkins and golden wheat bundles tucked in the bottom-left corner, (3) a cheerful smiling pilgrim turkey alongside an iced boba milk tea cup in the bottom-right corner, and (4) warm golden sunlit haze across the clean open center.",
     paletteMoodEn:
       "Rich golden autumn storybook palette with harvest pumpkin orange, burnt maple red, honey wheat gold, luminous sunset cream, and tasteful GOTCHA teal (#4E8D7C) accents.",
   },
@@ -64,7 +64,7 @@ const THEME_RECIPES: Record<
     labelEn: "Halloween Spooky-Cute",
     labelZhTW: "萬聖節慶插畫風",
     charactersAndPropsEn:
-      "Playful 3D-inspired Pixar/Disney spooky-cute Halloween night scene with a cute little witch soaring diagonally on her broomstick across a huge glowing golden full moon in the upper sky, playful fluttering bats and glowing magic sparkles across the twilight depth, and a friendly blushing white ghost, glowing jack-o'-lantern pumpkins, a smiling tapioca pearl mascot in a miniature witch hat, and joyful boba cups clinking glasses in the foreground edges.",
+      "3–4 cohesive 3D-inspired Pixar/Disney spooky-cute Halloween elements framing ONLY the outer edges and corners: (1) a cute little witch soaring on a broomstick near the upper-right moonlit corner with tiny playful bats, (2) glowing smiling jack-o'-lantern pumpkins tucked along the far bottom-left edge, (3) a friendly blushing white ghost and smiling boba cup with a tapioca pearl in a witch hat celebrating in the bottom-right corner, and (4) dreamy twilight starlight across the clean open center.",
     paletteMoodEn:
       "Luminous twilight storybook Halloween palette with glowing pumpkin orange, enchanting midnight teal-indigo (#2A4B4A / #4E8D7C), warm golden moonlight, and whimsical violet highlights.",
   },
@@ -72,7 +72,7 @@ const THEME_RECIPES: Record<
     labelEn: "Custom Holiday / Lunar New Year",
     labelZhTW: "自訂節日元素 / 農曆新年",
     charactersAndPropsEn:
-      "Joyful 3D-inspired Pixar/Disney festive celebration featuring glowing red-and-gold lanterns floating upward through auspicious swirling golden clouds, blooming plum and cherry blossoms drifting through shallow depth of field, and adorable smiling boba milk tea cups and cheerful tapioca pearl mascots celebrating energetically along the foreground left and right edges.",
+      "3–4 cohesive 3D-inspired Pixar/Disney festive celebration elements framing ONLY the outer edges and corners: (1) glowing red-and-gold lanterns hanging gracefully in the upper-left and upper-right corners, (2) delicate blooming plum blossom branches framing the far left and right margins, and (3) smiling boba milk tea cups and happy tapioca pearl mascots celebrating in the bottom-left and bottom-right corners.",
     paletteMoodEn:
       "Festive celebratory storybook palette combining auspicious vermilion red, warm champagne gold, soft blossom pink, glowing lantern amber, and GOTCHA signature teal (#4E8D7C) highlights.",
   },
@@ -93,7 +93,7 @@ const BG_VARIANT_SPECS: readonly BgVariantSpec[] = [
     styleLabelZhTW: "暖陽童話 3D 繪本海報版 (明亮金光)",
     surfaceTone: "light",
     compositionDirectiveEn:
-      "VARIANT 1 — WARM DAYLIGHT / GOLDEN STORYBOOK: Sunlit golden-hour 3D-inspired Pixar/Disney storybook gouache poster with rich warm volumetric sunbeams, luminous soft amber-and-cream sky, joyful expressive characters arranged dynamically across upper sky action, layered midground scenery, and lively left/right foreground framing, bathed in sparkling golden bokeh and festive warmth.",
+      "VARIANT 1 — WARM DAYLIGHT / GOLDEN STORYBOOK: Sunlit golden-hour 3D-inspired Pixar/Disney storybook gouache poster with a clean, softly luminous warm cream-and-gold central sky canvas (top-center 18% and center 45% completely unobstructed), while 3–4 joyful expressive characters and festive boba mascots dynamically frame the outer left/right borders, upper sky corners, and bottom corners with sparkling golden bokeh.",
   },
   {
     variantIndex: 1,
@@ -101,15 +101,15 @@ const BG_VARIANT_SPECS: readonly BgVariantSpec[] = [
     styleLabelZhTW: "GOTCHA 茶青星夜串燈 3D 版 (#4E8D7C 深底)",
     surfaceTone: "teal-dark",
     compositionDirectiveEn:
-      "VARIANT 2 — COZY GOTCHA TEAL STARRY NIGHT WITH GLOWING FAIRY LIGHTS: Magical cinematic starry-night 3D-inspired Pixar/Disney storybook illustration steeped in rich GOTCHA signature teal (#4E8D7C) and deep emerald-midnight twilight skies. Warm glowing golden string fairy lights drape gracefully with shallow depth-of-field bokeh, moonlit rim lighting illuminates joyful airborne/background action and smiling foreground boba mascots, with a softly luminous calm night-sky pocket at top-center so a crisp white knockout GOTCHA logo shines effortlessly.",
+      "VARIANT 2 — COZY GOTCHA TEAL STARRY NIGHT WITH GLOWING FAIRY LIGHTS: Magical cinematic starry-night 3D-inspired Pixar/Disney storybook poster steeped in rich GOTCHA signature teal (#4E8D7C) and deep emerald twilight. Keep the top-center 18% header and center 45% night sky calm, softly glowing, and completely free of solid objects so white logo & bold poster text pop effortlessly, while warm fairy lights drape along the upper outer corners and 3–4 expressive characters & smiling boba mascots celebrate along the outer left/right edges and bottom corners.",
   },
   {
     variantIndex: 2,
-    styleLabel: "Lively Festive Party Close-Up 3D Poster (Dynamic Perspective)",
-    styleLabelZhTW: "熱鬧節慶派對近景 3D 動感版 (生動視角)",
+    styleLabel: "Lively Festive Corner Framing 3D Poster (Playful Perspective)",
+    styleLabelZhTW: "活潑邊框角色 3D 派對版 (清晰中心文案區)",
     surfaceTone: "light",
     compositionDirectiveEn:
-      "VARIANT 3 — LIVELY FESTIVE PARTY CLOSE-UP: Energetic wide-angle 3D-inspired Pixar/Disney commercial tea-shop poster with joyful dynamic perspective—adorable expressive boba milk tea cups and cheerful pearl mascots raising/clinking drinks with big happy smiles from energetic foreground left and right angles, lively festive action sweeping across the upper background sky, sparkling snow/bokeh/sparkles floating through foreground and midground depth of field, and vivid high-contrast commercial poster polish.",
+      "VARIANT 3 — LIVELY FESTIVE CORNER FRAMING: Energetic 3D-inspired Pixar/Disney commercial tea-shop poster with expressive close-up smiling boba cups and cheerful mascots peeking and raising drinks playfully from the far left, far right, and bottom corners, plus dynamic sky action tucked into the upper-left and upper-right corners—deliberately opening a bright, clean, serene central 45% text canvas and top-center 18% logo sky with dreamy soft bokeh.",
   },
 ] as const;
 
@@ -133,12 +133,13 @@ function buildCustomSceneTranslationPrompt(params: {
 }): string {
   return [
     "You are an elite Pixar/Disney-inspired commercial storybook art director for a modern boba tea brand.",
-    "Convert the user's custom scene description into a vivid, richly layered ENGLISH 3D-storybook illustration directive.",
+    "Convert the user's custom scene description into a clean, focused, richly layered ENGLISH 3D-storybook illustration directive.",
     "CRITICAL RULES:",
-    "1. `visualSceneEn` MUST 100% faithfully include EVERY character, mascot, boba milk tea cup, tapioca pearl character, vehicle/sleigh, weather, trees/scenery, and joyful holiday mood mentioned in the user's custom input. Elevate it into dynamic multi-depth 3D-storybook visual storytelling (for example, placing flying characters/sleighs soaring across the upper sky, scenery/trees in midground, and cheerful boba/pearl mascots raising cups in lively foreground left/right framing—NEVER a stiff flat bottom row!).",
-    "2. STRIP ALL TEXT, DATES, AND STORE NOTICES from `visualSceneEn` (remove phrases like '公告12/24-12/26店休', 'Closed Dec 24-26', store hours, or greeting text) so the image generator NEVER paints words, dates, or numbers.",
-    "3. `paletteMoodEn`: Craft a vibrant, cinematic storybook color palette that naturally fits the user's exact custom scene (e.g., snowy festive crimson, pine green, starry teal, and warm golden lights for Santa & sleigh) harmonized with GOTCHA signature teal (#4E8D7C).",
-    "4. If `revisionInstruction` is provided in Chinese or English, translate it accurately into clear English visual art direction.",
+    "1. `visualSceneEn` MUST faithfully use ONLY the 3–4 cohesive characters, boba mascots, holiday props, and weather/trees the user asked for—DO NOT add extra unrelated clutter like banquet tables, turkey platters, or 8 random objects.",
+    "2. Explicitly arrange those 3–4 elements around the OUTER LEFT/RIGHT EDGES, BOTTOM CORNERS, and UPPER-LEFT / UPPER-RIGHT SKY CORNERS (e.g., flying Santa sleigh gliding through the upper sky corners, snow-dusted pine trees framing the far outer sides, smiling boba & tapioca mascots celebrating in the bottom-left and bottom-right corners) so the TOP-CENTER 18% and CENTER 45% stay completely open, softly lit, and uncluttered for overlaid logo and large announcement typography!",
+    "3. STRIP ALL TEXT, DATES, AND STORE NOTICES from `visualSceneEn` (remove phrases like '公告12/24-12/26店休', 'Closed Dec 24-26', store hours, or greeting text) so the image generator NEVER paints words, dates, or numbers.",
+    "4. `paletteMoodEn`: Craft a vibrant, cinematic storybook color palette matching the user's exact custom scene, harmonized with GOTCHA signature teal (#4E8D7C).",
+    "5. If `revisionInstruction` is provided in Chinese or English, translate it accurately into clear English visual art direction.",
     `User Custom Scene Input: ${JSON.stringify(params.customSceneRaw)}`,
     `Optional Extra Art Direction: ${JSON.stringify(params.bgPromptEnInput)}`,
     `Revision Instruction Input: ${JSON.stringify(params.revisionInstruction)}`,
@@ -182,12 +183,11 @@ function buildIllustrationBgPrompt(params: {
   const recipe = THEME_RECIPES[theme];
   // STRICT PRIORITY RULE: Whenever the user provides ANY custom scene prompt,
   // it is 100% the sole primary scene directive—NEVER override or pollute it
-  // with a preset theme's hardcoded characters (such as Halloween witches/pumpkins
-  // or Lunar New Year lanterns).
+  // with a preset theme's hardcoded characters.
   const hasCustomScene = Boolean(customSceneEn.trim());
 
   const primarySceneBlock = hasCustomScene
-    ? `PRIMARY VISUAL SCENE & CHARACTERS (100% USER CUSTOM PROMPT — ABSOLUTE TOP PRIORITY): Faithfully bring this exact user-requested scene, characters, boba mascots, holiday props, and festive setting to life: ${customSceneEn.trim()}. STRICTLY follow ONLY the user's custom scene—DO NOT inject or substitute unrelated preset holiday themes (no Halloween witches/pumpkins, no Thanksgiving turkeys, no Lunar New Year lanterns unless explicitly described above).`
+    ? `PRIMARY VISUAL SCENE & CHARACTERS (100% USER CUSTOM PROMPT — ABSOLUTE TOP PRIORITY): Faithfully illustrate ONLY these user-requested 3–4 cohesive characters, boba mascots, and scenery: ${customSceneEn.trim()}. STRICTLY follow ONLY the user's custom scene—DO NOT add unrelated preset themes or extra clutter (no banquet tables, no random extra toys/food piles).`
     : `PRIMARY VISUAL SCENE & CHARACTERS (${recipe.labelEn}): ${recipe.charactersAndPropsEn}`;
 
   const paletteBlock =
@@ -198,10 +198,10 @@ function buildIllustrationBgPrompt(params: {
         : recipe.paletteMoodEn;
 
   const lines = [
-    "ART STYLE & VISUAL QUALITY (COMMERCIAL 3D STORYBOOK POSTER): Vibrant 3D-inspired Pixar/Disney storybook gouache illustration, rich warm cinematic lighting, joyful expressive smiling characters, dynamic layered perspective (foreground, midground, background), sparkling golden bokeh and festive atmosphere, commercial tea shop poster quality. Full-bleed 1:1 square artwork extending seamlessly to all four edges with zero white borders, zero mockups, and zero flat clip-art look.",
+    "ART STYLE & VISUAL QUALITY (COMMERCIAL 3D STORYBOOK POSTER): Vibrant 3D-inspired Pixar/Disney storybook gouache illustration, rich warm cinematic lighting, joyful expressive smiling characters, dynamic layered perspective (foreground corners, midground side framing, dreamy background sky), sparkling golden bokeh and festive atmosphere, commercial tea shop poster quality. Full-bleed 1:1 square artwork extending seamlessly to all four edges with zero white borders, zero mockups, and zero flat clip-art look.",
     primarySceneBlock,
     `COMPOSITION & LIGHTING VARIANT: ${variant.compositionDirectiveEn}`,
-    "DYNAMIC MULTI-DEPTH COMPOSITION (NOT STIFF BOTTOM-ROW STICKERS): Compose a lush, energetic, multi-layered 3D storybook scene with genuine depth across foreground, midground, and background! Use natural sky/upper-corner action (such as airborne festive characters, sweeping snow/sparkles, starry skies, glowing fairy lights, or floating ornaments) balanced with lively, expressive foreground boba mascots and holiday characters framing the left and right sides at varied scales and dynamic poses. DO NOT line characters up stiffly in a flat row along the bottom edge, and DO NOT leave a giant empty sterile void. Instead, keep ONLY (1) a softly harmonized top-center logo badge pocket and (2) a gently balanced center-lower focal zone so an overlaid GOTCHA logo and bold festive ribbon typography pop vividly over the rich living illustration.",
+    "LIVELY PERIMETER FRAMING + CLEAN CENTER TEXT CANVAS (CRITICAL LAYOUT RULE): Limit the scene to 3–4 cohesive illustrated elements (never cram 8 objects into the middle!). Position ALL characters, boba mascots, sleighs, snowmen, and pine trees dynamically around the OUTER LEFT/RIGHT EDGES, BOTTOM CORNERS, and UPPER-LEFT / UPPER-RIGHT SKY CORNERS. Keep (1) the TOP-CENTER 18% HEADER AREA (for the GOTCHA logo) and (2) the CENTER 45% AREA completely clean, softly lit, and free of solid characters, tables, trees, or cluttered props—filled only with smooth glowing sky/atmosphere and gentle soft-focus bokeh so large overlaid announcement typography is crystal clear and effortless to read!",
     `COLOR HARMONY: ${paletteBlock} Harmonize naturally with GOTCHA brand palette anchors — Primary Teal ${GOTCHA_BRAND_PALETTE.primaryTeal.hex}, Charcoal ${GOTCHA_BRAND_PALETTE.charcoalGrey.hex}, and Crisp White ${GOTCHA_BRAND_PALETTE.pureWhite.hex} (preferred emphasis: ${selectedPaletteHex}).`,
     `POSTER CONTEXT: Commercial boba shop announcement ("${category}", mood "${tone}"). ${!hasCustomScene && bgPromptEn ? `Additional creative direction: ${bgPromptEn}` : ""}`,
     "STRICT ZERO-TEXT & ZERO-LOGO PROHIBITION (ABSOLUTE RULE): DO NOT draw, paint, write, or hallucinate ANY text, words, greeting letters, numbers, dates, Chinese characters, brand logos, cup labels with words, signs with writing, watermarks, or seals ANYWHERE in the illustration. Every boba cup, sign, and banner must be 100% blank of text—our lossless Sharp engine composites the exact official GOTCHA PNG logo and bold festive display typography separately.",
@@ -209,7 +209,7 @@ function buildIllustrationBgPrompt(params: {
 
   if (revisionInstructionEn?.trim()) {
     lines.push(
-      `USER ILLUSTRATION REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revisionInstructionEn.trim()}. Apply this exact adjustment while maintaining the vibrant 3D-inspired Pixar/Disney storybook gouache style, dynamic multi-depth composition, harmonized top-center logo & lower-center ribbon pockets, and ZERO AI-drawn text or logos.`
+      `USER ILLUSTRATION REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revisionInstructionEn.trim()}. Apply this exact adjustment while keeping the vibrant 3D-inspired Pixar/Disney storybook style, 3–4 cohesive perimeter elements, clean unobstructed top-center 18% & center 45% text canvas, and ZERO AI-drawn text or logos.`
     );
   }
 
@@ -219,8 +219,9 @@ function buildIllustrationBgPrompt(params: {
 /**
  * POST /api/announcement/generate-bg
  * Generates 3 lively, distinct 4K (3840x3840) full-bleed 3D-inspired Pixar/Disney
- * storybook commercial beverage poster backgrounds with strict 100% priority for
- * the user's custom scene prompt and ZERO AI-drawn logos or text.
+ * storybook commercial beverage poster backgrounds with 3–4 cohesive perimeter
+ * elements, clean top-center 18% & center 45% text canvas, 100% custom prompt
+ * priority, and ZERO AI-drawn logos or text.
  */
 export async function POST(req: NextRequest): Promise<Response> {
   try {
@@ -249,8 +250,6 @@ export async function POST(req: NextRequest): Promise<Response> {
 
     const ai = getGeminiClient();
 
-    // ALWAYS translate & enrich customSceneRaw via Gemini when provided (stripping
-    // dates/store notices so AI never paints text and always honors 100% of custom characters).
     let translatedRevisionEn: string | undefined;
     let resolvedBgPromptEn = bgPromptEnInput;
     let resolvedCustomSceneEn = customSceneRaw;
@@ -387,7 +386,7 @@ export async function POST(req: NextRequest): Promise<Response> {
               config: {
                 responseModalities: ["IMAGE", "TEXT"],
                 imageConfig: { aspectRatio: "1:1" },
-                temperature: mode === "revise" ? 0.6 : 0.88,
+                temperature: mode === "revise" ? 0.6 : 0.85,
               },
             }),
           { operationName: `announcement-bg-v${spec.variantIndex}` }

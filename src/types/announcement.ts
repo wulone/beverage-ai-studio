@@ -110,6 +110,8 @@ export interface AnnouncementBgVariant {
   styleLabelZhTW: string;
   surfaceTone: AnnouncementSurfaceTone;
   imageBlobKey: string;
+  compositedBlobKey?: string;
+  usedLogoSlot?: BrandLogoSlot | null;
   mimeType: string;
   promptEn: string;
 }

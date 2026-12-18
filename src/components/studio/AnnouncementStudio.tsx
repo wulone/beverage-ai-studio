@@ -259,9 +259,17 @@ export function AnnouncementStudio({
   const [state, setState] = useState<AnnouncementWorkspaceState>(
     createInitialAnnouncementState
   );
+  const stateRef = useRef<AnnouncementWorkspaceState>(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
   const [blobUrls, setBlobUrls] = useState<Record<string, string>>({});
   const blobUrlsRef = useRef<Record<string, string>>({});
   const [isHydrated, setIsHydrated] = useState(false);
+  const [previewMode, setPreviewMode] = useState<"composited" | "raw">(
+    "composited"
+  );
 
   // Brand Logo Vault state (persisted on VPS under data/brand-logos/)
   const [brandLogos, setBrandLogos] = useState<
@@ -334,13 +342,15 @@ export function AnnouncementStudio({
           const keys: string[] = [];
           for (const v of saved.bgVariants ?? []) {
             if (v.imageBlobKey) keys.push(v.imageBlobKey);
+            if (v.compositedBlobKey) keys.push(v.compositedBlobKey);
           }
           if (saved.compositedMasterBlobKey) {
             keys.push(saved.compositedMasterBlobKey);
           }
+          const uniqueKeys = [...new Set(keys)];
           const restoredUrls: Record<string, string> = {};
           await Promise.all(
-            keys.map(async (k) => {
+            uniqueKeys.map(async (k) => {
               const b = await loadMediaBlob(k);
               if (b && !cancelled) {
                 restoredUrls[k] = URL.createObjectURL(b);
@@ -495,6 +505,8 @@ export function AnnouncementStudio({
     }
   };
 
+  const compositeAllRef = useRef<(() => Promise<void>) | null>(null);
+
   const handleUploadBrandLogo = async (slot: BrandLogoSlot, file: File) => {
     setUploadingSlot(slot);
     setLogoError(null);
@@ -518,6 +530,9 @@ export function AnnouncementStudio({
       onNotify(
         `Saved official GOTCHA logo (${data.saved.width}×${data.saved.height}px transparent PNG) into VPS Brand Logo Vault.`
       );
+      if (stateRef.current.bgVariants.length > 0) {
+        void compositeAllRef.current?.();
+      }
     } catch (err) {
       setLogoError(
         err instanceof Error ? err.message : "Failed to upload brand logo."
@@ -541,6 +556,9 @@ export function AnnouncementStudio({
         logos: BrandAssetsListResponse["logos"];
       };
       setBrandLogos(data.logos ?? {});
+      if (stateRef.current.bgVariants.length > 0) {
+        void compositeAllRef.current?.();
+      }
     } catch (err) {
       setLogoError(
         err instanceof Error ? err.message : "Failed to delete brand logo."
@@ -584,114 +602,186 @@ export function AnnouncementStudio({
     }
   };
 
-  const runSharpComposite = useCallback(
+  type CompositeOverrides = Partial<
+    Pick<
+      AnnouncementWorkspaceState,
+      | "logoVariant"
+      | "logoLayout"
+      | "logoPosition"
+      | "displayLanguage"
+      | "textColorMode"
+      | "ribbonAccent"
+      | "showTextPanel"
+      | "festiveHeadlineInput"
+      | "ribbonNoticeInput"
+      | "detailsInput"
+      | "footerInput"
+      | "polishedCopy"
+      | "illustrationTheme"
+    >
+  >;
+
+  const compositeVariantRequest = useCallback(
     async (
       bgVariant: AnnouncementBgVariant,
-      overrides?: Partial<
-        Pick<
-          AnnouncementWorkspaceState,
-          | "logoVariant"
-          | "logoLayout"
-          | "logoPosition"
-          | "displayLanguage"
-          | "textColorMode"
-          | "ribbonAccent"
-          | "showTextPanel"
-        >
-      >
+      snapshot: AnnouncementWorkspaceState,
+      overrides?: CompositeOverrides,
+      useAutoVariantLogo = false
+    ): Promise<{
+      compositedBlobKey: string;
+      width: number;
+      height: number;
+      usedLogoSlot: BrandLogoSlot | null;
+    }> => {
+      const bgBlob = await loadMediaBlob(bgVariant.imageBlobKey);
+      if (!bgBlob) {
+        throw new Error(
+          "Selected 4K illustrated background was not found in IndexedDB."
+        );
+      }
+
+      const effLogoVariant: BrandLogoVariant =
+        overrides?.logoVariant ??
+        (useAutoVariantLogo
+          ? bgVariant.surfaceTone === "teal-dark"
+            ? "white"
+            : "primary"
+          : snapshot.logoVariant);
+      const effLogoLayout = overrides?.logoLayout ?? snapshot.logoLayout;
+      const effLogoPosition = overrides?.logoPosition ?? snapshot.logoPosition;
+      const effLang = overrides?.displayLanguage ?? snapshot.displayLanguage;
+      const effTextColor = overrides?.textColorMode ?? snapshot.textColorMode;
+      const effRibbonAccent = overrides?.ribbonAccent ?? snapshot.ribbonAccent;
+      const effShowPanel = overrides?.showTextPanel ?? snapshot.showTextPanel;
+      const effTheme =
+        overrides?.illustrationTheme ?? snapshot.illustrationTheme;
+
+      const copy =
+        overrides && "polishedCopy" in overrides
+          ? overrides.polishedCopy
+          : snapshot.polishedCopy;
+      const headlineIn =
+        overrides?.festiveHeadlineInput ?? snapshot.festiveHeadlineInput;
+      const ribbonIn =
+        overrides?.ribbonNoticeInput ?? snapshot.ribbonNoticeInput;
+      const detailsIn = overrides?.detailsInput ?? snapshot.detailsInput;
+      const footerIn = overrides?.footerInput ?? snapshot.footerInput;
+
+      const formData = new FormData();
+      formData.append(
+        "backgroundImage",
+        new File([bgBlob], "announcement_bg_4k.png", {
+          type: bgBlob.type || "image/png",
+        })
+      );
+      formData.append("illustrationTheme", effTheme);
+      formData.append("ribbonAccent", effRibbonAccent);
+      formData.append("logoVariant", effLogoVariant);
+      formData.append("logoLayout", effLogoLayout);
+      formData.append("logoPosition", effLogoPosition);
+      formData.append("surfaceTone", bgVariant.surfaceTone);
+      formData.append("textColorMode", effTextColor);
+      formData.append("displayLanguage", effLang);
+      formData.append("showTextPanel", effShowPanel ? "true" : "false");
+
+      formData.append(
+        "festiveHeadlineZhTW",
+        copy?.festiveHeadlineZhTW || copy?.titleZhTW || headlineIn
+      );
+      formData.append(
+        "festiveHeadlineEn",
+        copy?.festiveHeadlineEn || copy?.titleEn || headlineIn
+      );
+      formData.append(
+        "ribbonNoticeZhTW",
+        copy?.ribbonNoticeZhTW || ribbonIn
+      );
+      formData.append("ribbonNoticeEn", copy?.ribbonNoticeEn || ribbonIn);
+      formData.append("subtitleZhTW", copy?.subtitleZhTW || "");
+      formData.append("subtitleEn", copy?.subtitleEn || "");
+      formData.append("bodyZhTW", copy?.bodyZhTW || detailsIn);
+      formData.append("bodyEn", copy?.bodyEn || detailsIn);
+      formData.append("footerZhTW", copy?.footerZhTW || footerIn);
+      formData.append("footerEn", copy?.footerEn || footerIn);
+
+      const res = await fetch("/api/announcement/composite", {
+        method: "POST",
+        body: formData,
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      const data = (await res.json()) as CompositeAnnouncementResponse;
+      const compBlob = base64ToBlob(data.imageBase64, data.mimeType);
+      const compKey = `announcement-comp:${Date.now()}:v${bgVariant.variantIndex}`;
+      await storeBlobAndPreview(compKey, compBlob);
+
+      return {
+        compositedBlobKey: compKey,
+        width: data.width,
+        height: data.height,
+        usedLogoSlot: data.usedLogoSlot,
+      };
+    },
+    [storeBlobAndPreview]
+  );
+
+  const compositeAllVariants = useCallback(
+    async (
+      targetVariants?: AnnouncementBgVariant[],
+      overrides?: CompositeOverrides & {
+        selectedId?: string | null;
+        forceSameLogoVariant?: boolean;
+      }
     ) => {
+      const snapshot = stateRef.current;
+      const variants = targetVariants ?? snapshot.bgVariants;
+      if (variants.length === 0) return;
+
       setIsCompositing(true);
       setStudioError(null);
       try {
-        const bgBlob = await loadMediaBlob(bgVariant.imageBlobKey);
-        if (!bgBlob) {
-          throw new Error(
-            "Selected 4K illustrated background was not found in IndexedDB."
-          );
-        }
+        const useAutoPerCard =
+          !overrides?.forceSameLogoVariant && !overrides?.logoVariant;
 
-        const effLogoVariant = overrides?.logoVariant ?? state.logoVariant;
-        const effLogoLayout = overrides?.logoLayout ?? state.logoLayout;
-        const effLogoPosition = overrides?.logoPosition ?? state.logoPosition;
-        const effLang = overrides?.displayLanguage ?? state.displayLanguage;
-        const effTextColor = overrides?.textColorMode ?? state.textColorMode;
-        const effRibbonAccent = overrides?.ribbonAccent ?? state.ribbonAccent;
-        const effShowPanel = overrides?.showTextPanel ?? state.showTextPanel;
-
-        const formData = new FormData();
-        formData.append(
-          "backgroundImage",
-          new File([bgBlob], "announcement_bg_4k.png", {
-            type: bgBlob.type || "image/png",
+        const results = await Promise.all(
+          variants.map(async (v) => {
+            const comp = await compositeVariantRequest(
+              v,
+              snapshot,
+              overrides,
+              useAutoPerCard
+            );
+            return {
+              variant: {
+                ...v,
+                compositedBlobKey: comp.compositedBlobKey,
+                usedLogoSlot: comp.usedLogoSlot,
+              },
+              width: comp.width,
+              height: comp.height,
+            };
           })
         );
-        formData.append("illustrationTheme", state.illustrationTheme);
-        formData.append("ribbonAccent", effRibbonAccent);
-        formData.append("logoVariant", effLogoVariant);
-        formData.append("logoLayout", effLogoLayout);
-        formData.append("logoPosition", effLogoPosition);
-        formData.append("surfaceTone", bgVariant.surfaceTone);
-        formData.append("textColorMode", effTextColor);
-        formData.append("displayLanguage", effLang);
-        formData.append("showTextPanel", effShowPanel ? "true" : "false");
 
-        formData.append(
-          "festiveHeadlineZhTW",
-          state.polishedCopy?.festiveHeadlineZhTW ||
-            state.polishedCopy?.titleZhTW ||
-            state.festiveHeadlineInput
-        );
-        formData.append(
-          "festiveHeadlineEn",
-          state.polishedCopy?.festiveHeadlineEn ||
-            state.polishedCopy?.titleEn ||
-            state.festiveHeadlineInput
-        );
-        formData.append(
-          "ribbonNoticeZhTW",
-          state.polishedCopy?.ribbonNoticeZhTW || state.ribbonNoticeInput
-        );
-        formData.append(
-          "ribbonNoticeEn",
-          state.polishedCopy?.ribbonNoticeEn || state.ribbonNoticeInput
-        );
-        formData.append("subtitleZhTW", state.polishedCopy?.subtitleZhTW || "");
-        formData.append("subtitleEn", state.polishedCopy?.subtitleEn || "");
-        formData.append(
-          "bodyZhTW",
-          state.polishedCopy?.bodyZhTW || state.detailsInput
-        );
-        formData.append(
-          "bodyEn",
-          state.polishedCopy?.bodyEn || state.detailsInput
-        );
-        formData.append(
-          "footerZhTW",
-          state.polishedCopy?.footerZhTW || state.footerInput
-        );
-        formData.append(
-          "footerEn",
-          state.polishedCopy?.footerEn || state.footerInput
-        );
-
-        const res = await fetch("/api/announcement/composite", {
-          method: "POST",
-          body: formData,
-          cache: "no-store",
-        });
-        if (!res.ok) {
-          throw new Error(await parseApiError(res));
-        }
-
-        const data = (await res.json()) as CompositeAnnouncementResponse;
-        const masterBlob = base64ToBlob(data.imageBase64, data.mimeType);
-        const masterKey = `announcement-master:${Date.now()}`;
-        await storeBlobAndPreview(masterKey, masterBlob);
+        const updatedVariants = results.map((r) => r.variant);
+        const activeId =
+          overrides?.selectedId ??
+          snapshot.selectedBgId ??
+          updatedVariants[0]?.id ??
+          null;
+        const activeEntry =
+          results.find((r) => r.variant.id === activeId) ?? results[0];
 
         updateState({
-          compositedMasterBlobKey: masterKey,
-          compositedWidth: data.width,
-          compositedHeight: data.height,
+          bgVariants: updatedVariants,
+          selectedBgId: activeEntry?.variant.id ?? activeId,
+          compositedMasterBlobKey:
+            activeEntry?.variant.compositedBlobKey ?? null,
+          compositedWidth: activeEntry?.width,
+          compositedHeight: activeEntry?.height,
         });
       } catch (err) {
         setStudioError(
@@ -703,24 +793,139 @@ export function AnnouncementStudio({
         setIsCompositing(false);
       }
     },
+    [compositeVariantRequest, updateState]
+  );
+
+  useEffect(() => {
+    compositeAllRef.current = () => compositeAllVariants();
+  }, [compositeAllVariants]);
+
+  const runSharpComposite = useCallback(
+    async (
+      bgVariant: AnnouncementBgVariant,
+      overrides?: CompositeOverrides
+    ) => {
+      const snapshot = stateRef.current;
+      // If changing layout, language, ribbon accent, or text panel, refresh ALL 3 preview cards together
+      const affectsAllCards = Boolean(
+        !overrides ||
+          overrides.logoLayout ||
+          overrides.logoPosition ||
+          overrides.displayLanguage ||
+          overrides.ribbonAccent ||
+          overrides.textColorMode ||
+          overrides.showTextPanel !== undefined
+      );
+
+      if (affectsAllCards && snapshot.bgVariants.length > 1) {
+        await compositeAllVariants(snapshot.bgVariants, {
+          ...overrides,
+          selectedId: bgVariant.id,
+        });
+        return;
+      }
+
+      setIsCompositing(true);
+      setStudioError(null);
+      try {
+        const comp = await compositeVariantRequest(
+          bgVariant,
+          snapshot,
+          overrides,
+          false
+        );
+
+        updateState((prev) => ({
+          ...prev,
+          bgVariants: prev.bgVariants.map((v) =>
+            v.id === bgVariant.id
+              ? {
+                  ...v,
+                  compositedBlobKey: comp.compositedBlobKey,
+                  usedLogoSlot: comp.usedLogoSlot,
+                }
+              : v
+          ),
+          compositedMasterBlobKey: comp.compositedBlobKey,
+          compositedWidth: comp.width,
+          compositedHeight: comp.height,
+        }));
+      } catch (err) {
+        setStudioError(
+          err instanceof Error
+            ? err.message
+            : "Lossless Sharp compositing failed."
+        );
+      } finally {
+        setIsCompositing(false);
+      }
+    },
+    [compositeAllVariants, compositeVariantRequest, updateState]
+  );
+
+  // Live debounced overlay refresh when user edits the 4 Announcement Text fields
+  // while 3 background variants already exist (zero AI cost — pure Sharp overlay).
+  const textOverlaySig = useMemo(
+    () =>
+      JSON.stringify([
+        state.festiveHeadlineInput,
+        state.ribbonNoticeInput,
+        state.detailsInput,
+        state.footerInput,
+        state.polishedCopy?.festiveHeadlineZhTW ?? "",
+        state.polishedCopy?.festiveHeadlineEn ?? "",
+        state.polishedCopy?.ribbonNoticeZhTW ?? "",
+        state.polishedCopy?.ribbonNoticeEn ?? "",
+        state.polishedCopy?.bodyZhTW ?? "",
+        state.polishedCopy?.bodyEn ?? "",
+        state.polishedCopy?.footerZhTW ?? "",
+        state.polishedCopy?.footerEn ?? "",
+      ]),
     [
       state.detailsInput,
-      state.displayLanguage,
       state.festiveHeadlineInput,
       state.footerInput,
-      state.illustrationTheme,
-      state.logoLayout,
-      state.logoPosition,
-      state.logoVariant,
-      state.polishedCopy,
-      state.ribbonAccent,
+      state.polishedCopy?.bodyEn,
+      state.polishedCopy?.bodyZhTW,
+      state.polishedCopy?.festiveHeadlineEn,
+      state.polishedCopy?.festiveHeadlineZhTW,
+      state.polishedCopy?.footerEn,
+      state.polishedCopy?.footerZhTW,
+      state.polishedCopy?.ribbonNoticeEn,
+      state.polishedCopy?.ribbonNoticeZhTW,
       state.ribbonNoticeInput,
-      state.showTextPanel,
-      state.textColorMode,
-      storeBlobAndPreview,
-      updateState,
     ]
   );
+  const lastSyncedTextSigRef = useRef<string>(textOverlaySig);
+
+  useEffect(() => {
+    if (!isHydrated) {
+      lastSyncedTextSigRef.current = textOverlaySig;
+      return;
+    }
+    if (textOverlaySig === lastSyncedTextSigRef.current) return;
+    lastSyncedTextSigRef.current = textOverlaySig;
+
+    if (
+      stateRef.current.bgVariants.length === 0 ||
+      isGeneratingBg ||
+      isRevisingBg
+    ) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void compositeAllVariants(stateRef.current.bgVariants);
+    }, 800);
+
+    return () => clearTimeout(timer);
+  }, [
+    compositeAllVariants,
+    isGeneratingBg,
+    isHydrated,
+    isRevisingBg,
+    textOverlaySig,
+  ]);
 
   const handleGenerateBackgrounds = async (mode: "initial" | "revise") => {
     if (mode === "initial") {
@@ -736,7 +941,7 @@ export function AnnouncementStudio({
       formData.append("illustrationTheme", state.illustrationTheme);
       const trimmedCustomScene = state.customScenePrompt.trim();
       formData.append("customScenePrompt", trimmedCustomScene);
-      if (state.illustrationTheme === "lunar-custom" && trimmedCustomScene) {
+      if (trimmedCustomScene) {
         formData.append("prioritizeCustomScene", "true");
       }
       formData.append("category", state.category);
@@ -801,8 +1006,14 @@ export function AnnouncementStudio({
         revisionInput: mode === "revise" ? "" : state.revisionInput,
       });
 
-      if (first) {
-        await runSharpComposite(first, { logoVariant: autoLogoVariant });
+      setPreviewMode("composited");
+
+      // Automatically composite GOTCHA PNG logo + all 4 Announcement Text fields
+      // onto ALL 3 generated 4K preview cards in parallel!
+      if (nextVariants.length > 0) {
+        await compositeAllVariants(nextVariants, {
+          selectedId: first?.id ?? null,
+        });
       }
     } catch (err) {
       setStudioError(
@@ -819,6 +1030,16 @@ export function AnnouncementStudio({
   const handleSelectBgVariant = async (variant: AnnouncementBgVariant) => {
     const autoLogoVariant: BrandLogoVariant =
       variant.surfaceTone === "teal-dark" ? "white" : "primary";
+
+    if (variant.compositedBlobKey) {
+      updateState({
+        selectedBgId: variant.id,
+        logoVariant: autoLogoVariant,
+        compositedMasterBlobKey: variant.compositedBlobKey,
+      });
+      return;
+    }
+
     updateState({
       selectedBgId: variant.id,
       logoVariant: autoLogoVariant,
@@ -1461,103 +1682,140 @@ export function AnnouncementStudio({
             </div>
           </div>
 
-          {/* Festive Headline + Ribbon Notice + Hours/Details */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="ann-festive-headline"
-                  className="text-xs font-semibold"
+          {/* Prominent Announcement Text & Notice Details Form (公告內容填寫區) */}
+          <div className="space-y-4 rounded-2xl border-2 border-[#4E8D7C]/45 bg-card p-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-foreground">
+                    Announcement Text &amp; Notice Details (公告內容填寫區)
+                  </h3>
+                  <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
+                    Auto-Composited onto All 3 Previews · 可直接手動修改
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  These 4 fields are rendered with bold, high-contrast
+                  commercial poster typography in the clean center zone of all 3
+                  preview cards alongside your uploaded GOTCHA PNG logo.
+                </p>
+              </div>
+              {state.bgVariants.length > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isCompositing || isGeneratingBg || isRevisingBg}
+                  onClick={() => void compositeAllVariants()}
+                  className="gap-1.5 border-[#4E8D7C]/50 text-[#4E8D7C] hover:bg-[#4E8D7C]/10 dark:text-emerald-300"
                 >
-                  Festive Display Headline (大型節慶主題標題)
-                </Label>
-                <Input
-                  id="ann-festive-headline"
-                  value={state.festiveHeadlineInput}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    updateState((prev) => ({
-                      ...prev,
-                      festiveHeadlineInput: val,
-                      titleInput: val,
-                      polishedCopy: prev.polishedCopy
-                        ? {
-                            ...prev.polishedCopy,
-                            festiveHeadlineZhTW: val,
-                            festiveHeadlineEn: val,
-                            titleZhTW: val,
-                            titleEn: val,
-                          }
-                        : null,
-                    }));
-                  }}
-                  placeholder="例如：Happy Thanksgiving! / Merry Christmas! / 新春快樂"
-                  className="font-semibold"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="ann-ribbon-notice"
-                  className="text-xs font-semibold"
-                >
-                  Core Ribbon Banner Callout (緞帶橫幅醒目公告)
-                </Label>
-                <Input
-                  id="ann-ribbon-notice"
-                  value={state.ribbonNoticeInput}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    updateState((prev) => ({
-                      ...prev,
-                      ribbonNoticeInput: val,
-                      polishedCopy: prev.polishedCopy
-                        ? {
-                            ...prev.polishedCopy,
-                            ribbonNoticeZhTW: val,
-                            ribbonNoticeEn: val,
-                          }
-                        : null,
-                    }));
-                  }}
-                  placeholder="例如：WE WILL BE CLOSED · 今日公休 / BUY 1 GET 1 FREE"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="ann-footer" className="text-xs font-semibold">
-                  Footer / Store Sign-Off Pill (頁尾暖心署名)
-                </Label>
-                <Input
-                  id="ann-footer"
-                  value={state.footerInput}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    updateState((prev) => ({
-                      ...prev,
-                      footerInput: val,
-                      polishedCopy: prev.polishedCopy
-                        ? {
-                            ...prev.polishedCopy,
-                            footerZhTW: val,
-                            footerEn: val,
-                          }
-                        : null,
-                    }));
-                  }}
-                  placeholder="GOTCHA 嗑茶 · Thank You For Your Support"
-                />
-              </div>
+                  {isCompositing ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-3.5" />
+                  )}
+                  Refresh Overlay on All 3 Previews (即時更新文字與 Logo，不重跑 AI)
+                </Button>
+              )}
             </div>
 
-            <div className="space-y-3">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="ann-festive-headline"
+                    className="text-xs font-semibold"
+                  >
+                    1. Festival / Top Display Title (節慶主標題)
+                  </Label>
+                  <Input
+                    id="ann-festive-headline"
+                    value={state.festiveHeadlineInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      updateState((prev) => ({
+                        ...prev,
+                        festiveHeadlineInput: val,
+                        titleInput: val,
+                        polishedCopy: prev.polishedCopy
+                          ? {
+                              ...prev.polishedCopy,
+                              festiveHeadlineZhTW: val,
+                              festiveHeadlineEn: val,
+                              titleZhTW: val,
+                              titleEn: val,
+                            }
+                          : null,
+                      }));
+                    }}
+                    placeholder="例如：Merry Christmas! 或 聖誕快樂！"
+                    className="bg-background font-semibold"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="ann-ribbon-notice"
+                    className="text-xs font-semibold"
+                  >
+                    2. Main Announcement Banner (核心公告標語)
+                  </Label>
+                  <Input
+                    id="ann-ribbon-notice"
+                    value={state.ribbonNoticeInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      updateState((prev) => ({
+                        ...prev,
+                        ribbonNoticeInput: val,
+                        polishedCopy: prev.polishedCopy
+                          ? {
+                              ...prev.polishedCopy,
+                              ribbonNoticeZhTW: val,
+                              ribbonNoticeEn: val,
+                            }
+                          : null,
+                      }));
+                    }}
+                    placeholder="例如：WE WILL BE CLOSED / 聖誕節店休公告"
+                    className="bg-background font-medium"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="ann-footer" className="text-xs font-semibold">
+                    4. Footer Note (底部補充資訊)
+                  </Label>
+                  <Input
+                    id="ann-footer"
+                    value={state.footerInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      updateState((prev) => ({
+                        ...prev,
+                        footerInput: val,
+                        polishedCopy: prev.polishedCopy
+                          ? {
+                              ...prev.polishedCopy,
+                              footerZhTW: val,
+                              footerEn: val,
+                            }
+                          : null,
+                      }));
+                    }}
+                    placeholder="例如：GOTCHA 嗑茶 Drinks & Dessert · 祝您佳節愉快"
+                    className="bg-background"
+                  />
+                </div>
+              </div>
+
               <div className="space-y-1.5">
                 <Label htmlFor="ann-details" className="text-xs font-semibold">
-                  Store Hours / Event Details (營業時間或活動細節，顯示於高對比柔霧圓角卡)
+                  3. Dates, Hours &amp; Details (日期、時間與詳細事項)
                 </Label>
                 <Textarea
                   id="ann-details"
-                  rows={5}
+                  rows={6}
                   value={state.detailsInput}
                   onChange={(e) => {
                     const val = e.target.value;
@@ -1573,9 +1831,56 @@ export function AnnouncementStudio({
                         : null,
                     }));
                   }}
-                  placeholder="輸入公休日期、恢復營業時間或限定優惠內容（支援換行）..."
+                  placeholder="例如：12/24 (Thu) – 12/26 (Sat) 店休三日，12/27 正常營業（支援換行）..."
+                  className="bg-background"
                 />
               </div>
+            </div>
+
+            {uploadedLogoCount === 0 && (
+              <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+                <AlertCircle className="size-4 shrink-0" />
+                <span>
+                  Tip: Upload your official transparent GOTCHA PNG logo in{" "}
+                  <strong>Step 1 (Brand Logo Vault)</strong> above so it
+                  automatically composites at Top Center of all 3 posters.
+                </span>
+              </div>
+            )}
+
+            {/* Primary Generate Action Bar Right Below the 4 Notice Fields */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3.5">
+              <p className="text-xs text-muted-foreground">
+                Generates 3 clean-center 3D storybook illustrations and
+                automatically composites your GOTCHA PNG logo + all 4 fields
+                above onto every preview card.
+              </p>
+              <Button
+                type="button"
+                size="lg"
+                disabled={isGeneratingBg || isRevisingBg || isCompositing}
+                onClick={() => void handleGenerateBackgrounds("initial")}
+                className="gap-2 bg-[#4E8D7C] px-6 text-white shadow-sm hover:bg-[#3f7566]"
+              >
+                {isGeneratingBg ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Illustrating &amp; Compositing 3 × 4K Posters…
+                  </>
+                ) : isCompositing ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Compositing GOTCHA Logo &amp; Text…
+                  </>
+                ) : (
+                  <>
+                    <Wand2 className="size-4" />
+                    {state.bgVariants.length > 0
+                      ? "Regenerate 3 × 4K Posters (重新生成 3 款海報)"
+                      : "Generate 3 × 4K Posters w/ Logo & Text (生成 3 款 4K 完稿海報)"}
+                  </>
+                )}
+              </Button>
             </div>
           </div>
 
@@ -1689,7 +1994,7 @@ export function AnnouncementStudio({
 
               <BilingualPromptPanel
                 title="AI Illustrated Boba & Holiday Scene Prompt (Zero Logo / Zero Text)"
-                subtitle="English prompt drives the 3-variant full-bleed hand-drawn storybook illustration generator."
+                subtitle="English prompt drives the 3-variant 3D storybook illustration generator."
                 prompt={state.polishedCopy.bilingualBgPrompt}
                 editableEnglish
                 onEnglishChange={(val) =>
@@ -1711,53 +2016,157 @@ export function AnnouncementStudio({
         </CardContent>
       </Card>
 
-      {/* Step 3: 3-Variant Vibrant 4K Illustrated Background Generator */}
+      {/* Step 3: 3-Variant Live Composited 4K Poster Gallery */}
       <Card className="border-border/80 bg-card/95 shadow-xs">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Palette className="size-4 text-[#4E8D7C]" />
-                3. Vibrant 3D-Storybook 4K Posters (3 Distinct Variations · Zero AI Text/Logo)
+                3. 3-Variant 4K Poster Previews (已自動合成 GOTCHA Logo 與 4 欄公告文案)
               </CardTitle>
               <CardDescription>
-                Generates 3 lush, multi-depth Pixar/Disney-inspired storybook
-                commercial poster scenes (Warm Golden Daylight, GOTCHA #4E8D7C
-                Starry Fairy-Light Night, and Lively Festive Party Close-Up)
-                ready for crisp GOTCHA logo &amp; ribbon compositing.
+                Every preview card displays your exact transparent GOTCHA PNG
+                logo at Top Center (Green on light scenes, White Knockout on
+                #4E8D7C dark teal) plus your 4 notice fields in the clean center
+                zone. Edit text or switch logo layout anytime—no AI regeneration
+                required!
               </CardDescription>
             </div>
-            <Button
-              type="button"
-              size="lg"
-              disabled={isGeneratingBg || isRevisingBg}
-              onClick={() => void handleGenerateBackgrounds("initial")}
-              className="gap-2 bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
-            >
-              {isGeneratingBg ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  Illustrating 3 × 4K Posters…
-                </>
-              ) : (
-                <>
-                  <Wand2 className="size-4" />
-                  {state.bgVariants.length > 0
-                    ? "Regenerate 3 × 4K Illustrations"
-                    : "Generate 3 × 4K Illustrated Posters"}
-                </>
+            <div className="flex flex-wrap items-center gap-2">
+              {state.bgVariants.length > 0 && (
+                <div className="inline-flex rounded-lg border border-border bg-muted/40 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode("composited")}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer",
+                      previewMode === "composited"
+                        ? "bg-[#4E8D7C] text-white"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Final Posters (含 Logo &amp; 文案)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode("raw")}
+                    className={cn(
+                      "rounded-md px-2.5 py-1 font-medium transition-colors cursor-pointer",
+                      previewMode === "raw"
+                        ? "bg-[#4E8D7C] text-white"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Raw Art (純插畫底圖)
+                  </button>
+                </div>
               )}
-            </Button>
+            </div>
           </div>
         </CardHeader>
 
         <CardContent className="space-y-4">
           {state.bgVariants.length > 0 ? (
             <>
+              {/* Quick Zero-Cost Overlay Controls Bar for All 3 Preview Cards */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#4E8D7C]/30 bg-[#4E8D7C]/[0.05] px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold text-foreground">
+                    Live Overlay (即時切換，不重跑 AI):
+                  </span>
+                  <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: "vertical", label: "直式 Logo" },
+                        { id: "horizontal", label: "橫式 Logo" },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={isCompositing}
+                        onClick={() => {
+                          updateState({ logoLayout: opt.id });
+                          void compositeAllVariants(undefined, {
+                            logoLayout: opt.id,
+                          });
+                        }}
+                        className={cn(
+                          "rounded px-2 py-1 font-medium transition-colors cursor-pointer",
+                          state.logoLayout === opt.id
+                            ? "bg-[#4E8D7C] text-white"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: "bilingual", label: "中英雙語" },
+                        { id: "zh-TW", label: "繁體中文" },
+                        { id: "en", label: "English" },
+                      ] as Array<{
+                        id: AnnouncementDisplayLanguage;
+                        label: string;
+                      }>
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={isCompositing}
+                        onClick={() => {
+                          updateState({ displayLanguage: opt.id });
+                          void compositeAllVariants(undefined, {
+                            displayLanguage: opt.id,
+                          });
+                        }}
+                        className={cn(
+                          "rounded px-2 py-1 font-medium transition-colors cursor-pointer",
+                          state.displayLanguage === opt.id
+                            ? "bg-[#4E8D7C] text-white"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={isCompositing}
+                  onClick={() => void compositeAllVariants()}
+                  className="h-7 gap-1.5 text-xs"
+                >
+                  {isCompositing ? (
+                    <>
+                      <Loader2 className="size-3 animate-spin" />
+                      Updating All 3 Previews…
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="size-3" />
+                      Refresh All 3 Overlays
+                    </>
+                  )}
+                </Button>
+              </div>
+
               <div className="grid gap-4 md:grid-cols-3">
                 {state.bgVariants.map((variant) => {
                   const isSelected = selectedBg?.id === variant.id;
-                  const url = blobUrls[variant.imageBlobKey];
+                  const activeBlobKey =
+                    previewMode === "composited"
+                      ? variant.compositedBlobKey || variant.imageBlobKey
+                      : variant.imageBlobKey;
+                  const url = blobUrls[activeBlobKey];
+                  const isCompositedReady = Boolean(variant.compositedBlobKey);
                   return (
                     <button
                       key={variant.id}
@@ -1781,7 +2190,15 @@ export function AnnouncementStudio({
                           />
                         ) : (
                           <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
-                            Loading 4K illustration…
+                            Loading 4K poster…
+                          </div>
+                        )}
+                        {isCompositing && previewMode === "composited" && (
+                          <div className="absolute inset-0 flex items-center justify-center bg-background/45 backdrop-blur-[1px]">
+                            <Badge className="gap-1.5 bg-[#4E8D7C] text-white">
+                              <Loader2 className="size-3 animate-spin" />
+                              Compositing Logo &amp; Text…
+                            </Badge>
                           </div>
                         )}
                         <Badge
@@ -1800,6 +2217,11 @@ export function AnnouncementStudio({
                           <Badge className="absolute top-2.5 right-2.5 gap-1 bg-emerald-600 text-[10px] text-white">
                             <Check className="size-3" />
                             Selected
+                          </Badge>
+                        )}
+                        {isCompositedReady && previewMode === "composited" && (
+                          <Badge className="absolute bottom-2.5 left-2.5 bg-black/70 text-[10px] text-white hover:bg-black/70">
+                            ✓ Sharp Logo + 4-Field Poster
                           </Badge>
                         )}
                       </div>
@@ -1829,7 +2251,7 @@ export function AnnouncementStudio({
                       updateState({ revisionInput: e.target.value })
                     }
                     disabled={isRevisingBg}
-                    placeholder="例如：增加更多飄雪與溫暖燈串、讓左下角的微笑珍奶杯更可愛一點..."
+                    placeholder="例如：讓中間區域更留白乾淨、增加外圍飄雪與溫暖燈串、珍奶角色更可愛..."
                     className="bg-background text-xs"
                   />
                 </div>
@@ -1853,12 +2275,13 @@ export function AnnouncementStudio({
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/80 py-10 text-center">
               <ImagePlus className="size-7 text-[#4E8D7C]" />
               <p className="text-sm font-medium">
-                Click &ldquo;Generate 3 × 4K Illustrated Posters&rdquo; to
-                create lively hand-drawn boba &amp; holiday scenes
+                Click &ldquo;Generate 3 × 4K Posters w/ Logo &amp; Text&rdquo;
+                above to create 3 complete commercial posters
               </p>
               <p className="text-xs text-muted-foreground">
-                AI paints full-bleed characters &amp; mascots along the edges
-                and bottom while keeping top header &amp; banner clean.
+                3–4 lively 3D storybook elements frame the outer borders &amp;
+                corners while your GOTCHA PNG logo &amp; 4 notice fields appear
+                boldly in the clean center canvas.
               </p>
             </div>
           )}
