@@ -126,7 +126,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       "   - `subtitleZhTW` / `subtitleEn`: Key date or date-range highlight.",
       "   - `bodyZhTW` / `bodyEn`: 2–3 crisp, friendly lines separated by \\n (hours, reopening date, or promo details).",
       "   - `footerZhTW` / `footerEn`: Warm shop sign-off.",
-      "2. Write a rich bilingual art-direction prompt (`bilingualBgPrompt`) for a full-bleed hand-drawn storybook / cartoon boba tea shop illustration strictly matching the user's custom scene & mascots (if provided, NEVER overriding with an unrelated preset), harmonized with GOTCHA #4E8D7C teal accents — stripping all dates/text notices from the visual prompt, explicitly keeping the TOP 22% sky/header area and CENTER-MIDDLE message banner area clean and uncluttered, with ZERO text and ZERO logos drawn by AI.",
+      "2. Write a rich bilingual art-direction prompt (`bilingualBgPrompt`) for a full-bleed 3D-inspired Pixar/Disney storybook gouache commercial tea-shop poster illustration strictly matching the user's custom scene & mascots (if provided, NEVER overriding with an unrelated preset), featuring dynamic foreground/midground/background depth, sparkling golden bokeh, and GOTCHA #4E8D7C harmony — stripping all dates/text notices from the visual prompt, keeping only a softly harmonized top-center logo badge pocket and center-lower ribbon zone cleanly balanced, with ZERO text and ZERO logos drawn by AI.",
       "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
       JSON.stringify(
         {
@@ -143,8 +143,8 @@ export async function POST(req: NextRequest): Promise<Response> {
           footerZhTW: "string",
           footerEn: "string",
           bilingualBgPrompt: {
-            zhTW: "string (Traditional Chinese hand-drawn boba & festive illustration scene description)",
-            en: "string (Vivid English storybook cartoon beverage shop illustration prompt with clean top 22% header & uncluttered center banner, zero text/logos)",
+            zhTW: "string (Traditional Chinese 3D Pixar/Disney storybook boba & festive illustration scene description)",
+            en: "string (Vivid English 3D-inspired Pixar/Disney storybook gouache multi-depth beverage poster prompt with harmonized logo/ribbon pockets, zero text/logos)",
             reasoningZhTW: "string",
             reasoningEn: "string",
           },

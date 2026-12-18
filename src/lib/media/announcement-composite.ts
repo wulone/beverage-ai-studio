@@ -486,6 +486,13 @@ export async function compositeAnnouncementMaster4k(
   const svgParts: string[] = [];
 
   // Shared gradients & crisp commercial drop shadows
+  const logoHaloColor = isDarkSurface
+    ? "rgba(18, 46, 39, 0.56)"
+    : "rgba(255, 253, 248, 0.72)";
+  const logoHaloMidColor = isDarkSurface
+    ? "rgba(18, 46, 39, 0.24)"
+    : "rgba(255, 253, 248, 0.34)";
+
   svgParts.push(`
     <defs>
       <linearGradient id="ribbonMainGrad" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -493,23 +500,38 @@ export async function compositeAnnouncementMaster4k(
         <stop offset="50%" stop-color="${ribbonPalette.mainStart}"/>
         <stop offset="100%" stop-color="${ribbonPalette.mainEnd}"/>
       </linearGradient>
+      <radialGradient id="logoHaloGrad" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="${logoHaloColor}"/>
+        <stop offset="55%" stop-color="${logoHaloMidColor}"/>
+        <stop offset="100%" stop-color="${isDarkSurface ? "rgba(18, 46, 39, 0)" : "rgba(255, 253, 248, 0)"}"/>
+      </radialGradient>
       <filter id="headlineShadow" x="-12%" y="-12%" width="124%" height="130%">
-        <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="${isDarkSurface ? "0.45" : "0.22"}"/>
+        <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="${isDarkSurface ? "0.48" : "0.26"}"/>
       </filter>
       <filter id="ribbonShadow" x="-10%" y="-15%" width="120%" height="145%">
-        <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.30"/>
+        <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.32"/>
       </filter>
       <filter id="badgeShadow" x="-8%" y="-10%" width="116%" height="130%">
-        <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.18"/>
+        <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.22"/>
       </filter>
     </defs>
   `);
+
+  // Soft organic radial halo behind the exact uploaded GOTCHA PNG logo so it pops over vibrant 3D skies
+  if (preparedLogo) {
+    const haloRx = Math.round(preparedLogo.width * 0.78);
+    const haloRy = Math.round(preparedLogo.height * 0.78);
+    const haloCy = Math.round(logoTopY + preparedLogo.height / 2);
+    svgParts.push(
+      `<ellipse cx="${centerX}" cy="${haloCy}" rx="${haloRx}" ry="${haloRy}" fill="url(#logoHaloGrad)"/>`
+    );
+  }
 
   // 1. Bold Expressive Festive Display Headline (with crisp outline halo for illustration pop)
   for (const line of headlineLines) {
     cursorY += headlineStep;
     svgParts.push(
-      `<text x="${centerX}" y="${cursorY}" text-anchor="middle" font-family="Noto Serif CJK TC, Liberation Serif, DejaVu Serif, Georgia, serif" font-size="${headlineFontSize}" font-weight="800" letter-spacing="4" fill="${headlineFill}" stroke="${headlineOutline}" stroke-width="24" stroke-linejoin="round" paint-order="stroke" filter="url(#headlineShadow)">${escapeXml(line)}</text>`
+      `<text x="${centerX}" y="${cursorY}" text-anchor="middle" font-family="Noto Serif CJK TC, Liberation Serif, DejaVu Serif, Georgia, serif" font-size="${headlineFontSize}" font-weight="800" letter-spacing="4" fill="${headlineFill}" stroke="${headlineOutline}" stroke-width="26" stroke-linejoin="round" paint-order="stroke" filter="url(#headlineShadow)">${escapeXml(line)}</text>`
     );
   }
 

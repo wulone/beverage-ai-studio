@@ -95,7 +95,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       "   - `detailsInput`: 2–3 clear, well-structured lines separated by \\n preserving EVERY date/time the user gave.",
       "   - `footerInput`: Warm GOTCHA 嗑茶 shop sign-off (e.g., 'GOTCHA 嗑茶 · Wishing You Warm Holidays').",
       "   - Also provide clean separate `festiveHeadlineZhTW`, `festiveHeadlineEn`, `ribbonNoticeZhTW`, `ribbonNoticeEn`, `subtitleZhTW`, `subtitleEn`, `bodyZhTW`, `bodyEn`, `footerZhTW`, `footerEn`.",
-      "3. Output `bilingualBgPrompt` (`zhTW` & `en`) strictly describing ONLY the visual hand-drawn cartoon/storybook characters, boba mascots, props, weather, and setting requested by the user—STRIPPING ALL dates, closure notices, and text phrases so the image generator NEVER paints words or numbers, and keeping the top 22% sky/header and center-middle banner uncluttered.",
+      "3. Output `bilingualBgPrompt` (`zhTW` & `en`) strictly describing ONLY the visual 3D-inspired Pixar/Disney storybook gouache characters, boba mascots, props, weather, and dynamic multi-depth setting (foreground, midground, background sky action, sparkling golden bokeh) requested by the user—STRIPPING ALL dates, closure notices, and text phrases so the image generator NEVER paints words or numbers, and keeping only a softly harmonized top-center logo pocket and center-lower ribbon zone cleanly balanced.",
       "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
       JSON.stringify(
         {
@@ -114,8 +114,8 @@ export async function POST(req: NextRequest): Promise<Response> {
           footerZhTW: "string",
           footerEn: "string",
           bilingualBgPrompt: {
-            zhTW: "string (Traditional Chinese visual-only storybook illustration description, zero text/dates)",
-            en: "string (Vivid English visual-only storybook illustration prompt faithfully matching the user's requested characters/props, zero text/dates/logos)",
+            zhTW: "string (Traditional Chinese 3D Pixar/Disney storybook visual-only illustration description, zero text/dates)",
+            en: "string (Vivid English 3D-inspired Pixar/Disney storybook gouache multi-depth illustration prompt faithfully matching the user's requested characters/props, zero text/dates/logos)",
             reasoningZhTW: "string",
             reasoningEn: "string",
           },

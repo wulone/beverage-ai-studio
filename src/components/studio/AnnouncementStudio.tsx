@@ -350,7 +350,19 @@ export function AnnouncementStudio({
           if (!cancelled) {
             blobUrlsRef.current = restoredUrls;
             setBlobUrls(restoredUrls);
-            setState({ ...createInitialAnnouncementState(), ...saved });
+            const merged = { ...createInitialAnnouncementState(), ...saved };
+            const activeThemePreset = ILLUSTRATION_THEMES.find(
+              (t) => t.id === merged.illustrationTheme
+            );
+            if (
+              merged.customScenePrompt.trim() &&
+              activeThemePreset &&
+              merged.customScenePrompt.trim() !==
+                activeThemePreset.sampleCustomScene.trim()
+            ) {
+              merged.illustrationTheme = "lunar-custom";
+            }
+            setState(merged);
           }
         }
       } catch {
@@ -1443,8 +1455,8 @@ export function AnnouncementStudio({
               <p className="text-[11px] text-muted-foreground">
                 Editing above automatically switches to{" "}
                 <strong className="text-foreground">Custom Holiday</strong> so
-                your custom scene takes top visual priority (with clean top 22%
-                header &amp; center banner).
+                your custom scene takes 100% visual priority in a lush 3D
+                Pixar/Disney storybook composition.
               </p>
             </div>
           </div>
@@ -1706,12 +1718,13 @@ export function AnnouncementStudio({
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Palette className="size-4 text-[#4E8D7C]" />
-                3. Vibrant 4K Boba &amp; Holiday Illustrations (3 Distinct Variants · Zero AI Text/Logo)
+                3. Vibrant 3D-Storybook 4K Posters (3 Distinct Variations · Zero AI Text/Logo)
               </CardTitle>
               <CardDescription>
-                Generates 3 lively full-bleed hand-drawn storybook tea-shop
-                illustrations with open top 22% sky &amp; center banner space
-                ready for lossless GOTCHA logo &amp; ribbon compositing.
+                Generates 3 lush, multi-depth Pixar/Disney-inspired storybook
+                commercial poster scenes (Warm Golden Daylight, GOTCHA #4E8D7C
+                Starry Fairy-Light Night, and Lively Festive Party Close-Up)
+                ready for crisp GOTCHA logo &amp; ribbon compositing.
               </CardDescription>
             </div>
             <Button
