@@ -2,6 +2,8 @@ import sharp, { type OverlayOptions } from "sharp";
 import {
   GOTCHA_BRAND_PALETTE,
   type AnnouncementDisplayLanguage,
+  type AnnouncementIllustrationTheme,
+  type AnnouncementRibbonAccent,
   type AnnouncementSurfaceTone,
   type BrandLogoLayout,
   type BrandLogoPosition,
@@ -12,11 +14,17 @@ export interface CompositeAnnouncementParams {
   logoBuffer: Buffer | null;
   logoLayout: BrandLogoLayout;
   logoPosition: BrandLogoPosition;
+  illustrationTheme?: AnnouncementIllustrationTheme;
+  ribbonAccent?: AnnouncementRibbonAccent;
   surfaceTone: AnnouncementSurfaceTone;
   textColorMode: "auto" | "charcoal" | "white";
   displayLanguage: AnnouncementDisplayLanguage;
   showTextPanel: boolean;
   kickerText?: string;
+  festiveHeadlineZhTW?: string;
+  festiveHeadlineEn?: string;
+  ribbonNoticeZhTW?: string;
+  ribbonNoticeEn?: string;
   titleZhTW?: string;
   titleEn?: string;
   subtitleZhTW?: string;
@@ -35,10 +43,10 @@ export interface CompositeAnnouncementResult {
 }
 
 const CANVAS_SIZE = 3840;
-// Central 52% safe box (920..2920 = 2000x2000px) guarantees zero clipping on
-// ALL 11 platform ratios, from 9:16 mobile (1080x1920) to 1.91:1 Facebook (1200x630).
-const SAFE_ORIGIN = 920;
-const SAFE_SIZE = 2000;
+// Central safe zone (880..2960 = 2080px) ensures bold poster typography & logo
+// stay legible and unclipped across all 11 crops (9:16 mobile through 1.91:1 Facebook).
+const SAFE_ORIGIN = 880;
+const SAFE_SIZE = 2080;
 
 function escapeXml(text: string): string {
   return text
@@ -51,7 +59,6 @@ function escapeXml(text: string): string {
 
 function charDisplayWidth(ch: string): number {
   const code = ch.charCodeAt(0);
-  // CJK / full-width glyphs take ~1.9x the width of Latin characters
   if (
     (code >= 0x2e80 && code <= 0x9fff) ||
     (code >= 0xf900 && code <= 0xfaff) ||
@@ -80,8 +87,8 @@ function wrapMixedText(
 
   for (const para of paragraphs) {
     if (lines.length >= maxLines) break;
-    // Tokenize into CJK single chars, Latin/number words, and spaces
-    const tokens = para.match(/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]|\S+|\s+/g) ?? [];
+    const tokens =
+      para.match(/[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]|\S+|\s+/g) ?? [];
     let current = "";
     let currentUnits = 0;
 
@@ -113,12 +120,152 @@ function wrapMixedText(
   return lines.slice(0, maxLines);
 }
 
+interface RibbonPalette {
+  mainStart: string;
+  mainEnd: string;
+  foldDark: string;
+  tailFill: string;
+  stitchStroke: string;
+  headlineColorLight: string;
+  accentTextLight: string;
+}
+
+function resolveRibbonPalette(
+  theme: AnnouncementIllustrationTheme,
+  accent: AnnouncementRibbonAccent
+): RibbonPalette {
+  if (accent === "gotcha-teal") {
+    return {
+      mainStart: "#5AA08E",
+      mainEnd: "#417B6B",
+      foldDark: "#2A564A",
+      tailFill: "#3B7062",
+      stitchStroke: "rgba(255, 255, 255, 0.55)",
+      headlineColorLight: "#33695B",
+      accentTextLight: "#4E8D7C",
+    };
+  }
+  if (accent === "warm-crimson") {
+    return {
+      mainStart: "#D84A3A",
+      mainEnd: "#B42E22",
+      foldDark: "#7D1C14",
+      tailFill: "#9E271C",
+      stitchStroke: "rgba(255, 241, 204, 0.65)",
+      headlineColorLight: "#A82A1E",
+      accentTextLight: "#C23B2B",
+    };
+  }
+
+  // Auto-festive palette harmonized to the chosen holiday theme + GOTCHA brand aesthetic
+  switch (theme) {
+    case "christmas-winter":
+      return {
+        mainStart: "#D43F35",
+        mainEnd: "#AD2A22",
+        foldDark: "#731812",
+        tailFill: "#96241D",
+        stitchStroke: "rgba(255, 236, 179, 0.7)",
+        headlineColorLight: "#B32B23",
+        accentTextLight: "#4E8D7C",
+      };
+    case "thanksgiving-harvest":
+      return {
+        mainStart: "#DA6D27",
+        mainEnd: "#B85217",
+        foldDark: "#7C330B",
+        tailFill: "#9F4411",
+        stitchStroke: "rgba(255, 243, 209, 0.68)",
+        headlineColorLight: "#9A3F12",
+        accentTextLight: "#C45B1C",
+      };
+    case "halloween-spooky":
+      return {
+        mainStart: "#EB7B22",
+        mainEnd: "#C75A10",
+        foldDark: "#7E3306",
+        tailFill: "#A8490C",
+        stitchStroke: "rgba(255, 244, 204, 0.72)",
+        headlineColorLight: "#5B3278",
+        accentTextLight: "#C75A10",
+      };
+    case "lunar-custom":
+      return {
+        mainStart: "#D4382C",
+        mainEnd: "#AC231B",
+        foldDark: "#75140E",
+        tailFill: "#961E17",
+        stitchStroke: "rgba(255, 228, 148, 0.78)",
+        headlineColorLight: "#B22219",
+        accentTextLight: "#C47D18",
+      };
+    case "classic-boba":
+    default:
+      return {
+        mainStart: "#589D8B",
+        mainEnd: "#417B6B",
+        foldDark: "#2A564A",
+        tailFill: "#3A6E60",
+        stitchStroke: "rgba(255, 250, 236, 0.62)",
+        headlineColorLight: "#33685A",
+        accentTextLight: "#4E8D7C",
+      };
+  }
+}
+
 /**
- * Losslessly composites the 4K clean announcement background plate, crisp
- * editorial typography (CJK + English), and the user's EXACT uploaded
- * high-resolution transparent GOTCHA PNG logo onto a 3840 x 3840 master PNG.
- *
- * ZERO AI regeneration of logos — strict aspect ratio preserved via Sharp `fit: "inside"`.
+ * Renders a folded swallowtail commercial poster ribbon banner SVG with
+ * 3D underside fold shadows, stitched accent hairline, and tiny sparkle stars.
+ */
+function buildDecorativeRibbonBannerSvg(params: {
+  centerX: number;
+  topY: number;
+  width: number;
+  height: number;
+  text: string;
+  palette: RibbonPalette;
+}): string {
+  const { centerX, topY, width, height, text, palette } = params;
+  const x = centerX - width / 2;
+  const y = topY;
+  const tailW = 148;
+  const tailDrop = 34;
+  const foldW = 46;
+
+  const textUnits = [...text].reduce((acc, ch) => acc + charDisplayWidth(ch), 0);
+  const fontSize =
+    textUnits > 26 ? 68 : textUnits > 20 ? 78 : textUnits > 14 ? 88 : 96;
+  const textY = y + height / 2 + Math.round(fontSize * 0.34);
+
+  return `
+    <g filter="url(#ribbonShadow)">
+      <!-- Left swallowtail ribbon end -->
+      <polygon points="${x - tailW},${y + tailDrop} ${x + foldW},${y + tailDrop} ${x + foldW},${y + height + tailDrop} ${x - tailW},${y + height + tailDrop} ${x - tailW + 54},${y + tailDrop + height / 2}" fill="${palette.tailFill}"/>
+      <!-- Right swallowtail ribbon end -->
+      <polygon points="${x + width + tailW},${y + tailDrop} ${x + width - foldW},${y + tailDrop} ${x + width - foldW},${y + height + tailDrop} ${x + width + tailW},${y + height + tailDrop} ${x + width + tailW - 54},${y + tailDrop + height / 2}" fill="${palette.tailFill}"/>
+      <!-- Underside 3D fold triangles -->
+      <polygon points="${x},${y + height} ${x + foldW},${y + height} ${x + foldW},${y + height + tailDrop}" fill="${palette.foldDark}"/>
+      <polygon points="${x + width},${y + height} ${x + width - foldW},${y + height} ${x + width - foldW},${y + height + tailDrop}" fill="${palette.foldDark}"/>
+      <!-- Main ribbon body -->
+      <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="20" fill="url(#ribbonMainGrad)"/>
+      <!-- Crisp decorative stitched inner border -->
+      <rect x="${x + 16}" y="${y + 14}" width="${width - 32}" height="${height - 28}" rx="12" fill="none" stroke="${palette.stitchStroke}" stroke-width="4" stroke-dasharray="14 10"/>
+      <!-- Flanking festive sparkle stars -->
+      <path d="M ${x + 76},${y + height / 2 - 22} Q ${x + 80},${y + height / 2 - 4} ${x + 98},${y + height / 2} Q ${x + 80},${y + height / 2 + 4} ${x + 76},${y + height / 2 + 22} Q ${x + 72},${y + height / 2 + 4} ${x + 54},${y + height / 2} Q ${x + 72},${y + height / 2 - 4} ${x + 76},${y + height / 2 - 22} Z" fill="#FFF7DC" fill-opacity="0.92"/>
+      <path d="M ${x + width - 76},${y + height / 2 - 22} Q ${x + width - 72},${y + height / 2 - 4} ${x + width - 54},${y + height / 2} Q ${x + width - 72},${y + height / 2 + 4} ${x + width - 76},${y + height / 2 + 22} Q ${x + width - 80},${y + height / 2 + 4} ${x + width - 98},${y + height / 2} Q ${x + width - 80},${y + height / 2 - 4} ${x + width - 76},${y + height / 2 - 22} Z" fill="#FFF7DC" fill-opacity="0.92"/>
+      <!-- Bold High-Contrast Callout Text -->
+      <text x="${centerX}" y="${textY}" text-anchor="middle" font-family="Noto Sans CJK TC, Liberation Sans, DejaVu Sans, sans-serif" font-size="${fontSize}" font-weight="800" letter-spacing="4" fill="#FFFFFF">${escapeXml(text)}</text>
+    </g>
+  `;
+}
+
+/**
+ * Losslessly composites a vibrant 4K (3840x3840) illustrated holiday/boba poster:
+ * - Full-bleed hand-drawn storybook illustration background plate
+ * - Exact uploaded high-res transparent GOTCHA PNG logo (zero AI distortion, strict aspect ratio)
+ * - Bold, expressive large-scale Festive Display Headline with crisp outline halo
+ * - Styled 3D folded Decorative Ribbon Banner for the core notice ("WE WILL BE CLOSED / 今日公休")
+ * - Soft translucent high-contrast Details Badge for store hours & promo details
  */
 export async function compositeAnnouncementMaster4k(
   params: CompositeAnnouncementParams
@@ -134,7 +281,13 @@ export async function compositeAnnouncementMaster4k(
     showTextPanel,
   } = params;
 
-  // 1. Normalize background plate to exact 3840 x 3840 RGBA
+  const theme: AnnouncementIllustrationTheme =
+    params.illustrationTheme ?? "classic-boba";
+  const ribbonAccent: AnnouncementRibbonAccent =
+    params.ribbonAccent ?? "auto-festive";
+  const ribbonPalette = resolveRibbonPalette(theme, ribbonAccent);
+
+  // 1. Normalize 4K background illustration to exact 3840 x 3840 RGBA
   const baseBgBuffer = await sharp(backgroundBuffer)
     .ensureAlpha()
     .resize({
@@ -147,32 +300,37 @@ export async function compositeAnnouncementMaster4k(
     .png({ compressionLevel: 4 })
     .toBuffer();
 
-  // Resolve typography palette strictly anchored to GOTCHA official colors
-  const isLightText =
+  const isDarkSurface =
     textColorMode === "white" ||
     (textColorMode === "auto" && surfaceTone === "teal-dark");
 
-  const primaryTextColor = isLightText
+  const headlineFill = isDarkSurface
+    ? "#FFFFFF"
+    : ribbonPalette.headlineColorLight;
+  const headlineOutline = isDarkSurface ? "#1F443A" : "#FFFDF9";
+  const subHeadlineFill = isDarkSurface ? "#FFEFC4" : "#4E8D7C";
+
+  const badgeBgFill = isDarkSurface
+    ? "rgba(22, 52, 44, 0.80)"
+    : "rgba(255, 253, 248, 0.88)";
+  const badgeStroke = isDarkSurface
+    ? "rgba(255, 255, 255, 0.36)"
+    : "rgba(78, 141, 124, 0.45)";
+  const bodyTextColor = isDarkSurface
     ? GOTCHA_BRAND_PALETTE.pureWhite.hex
-    : GOTCHA_BRAND_PALETTE.charcoalGrey.hex;
-  const accentColor = isLightText
-    ? "#D9EFE7"
-    : GOTCHA_BRAND_PALETTE.primaryTeal.hex;
-  const mutedTextColor = isLightText ? "#F2F8F6" : "#6E6C6C";
-  const panelFill = isLightText
-    ? "rgba(28, 56, 48, 0.42)"
-    : "rgba(255, 255, 255, 0.76)";
-  const panelStroke = isLightText
-    ? "rgba(255, 255, 255, 0.34)"
-    : "rgba(78, 141, 124, 0.38)";
+    : "#3D3B3B";
+  const subtitleColor = isDarkSurface
+    ? "#FFE7A8"
+    : ribbonPalette.accentTextLight;
+  const mutedFooterColor = isDarkSurface ? "#F2F8F6" : "#595757";
 
   // 2. Prepare exact uploaded GOTCHA PNG logo (strict aspect ratio, zero distortion)
   let preparedLogo: { buffer: Buffer; width: number; height: number } | null =
     null;
 
   if (logoBuffer && logoBuffer.byteLength > 0) {
-    const maxLogoW = logoLayout === "horizontal" ? 980 : 540;
-    const maxLogoH = logoLayout === "horizontal" ? 300 : 380;
+    const maxLogoW = logoLayout === "horizontal" ? 1040 : 540;
+    const maxLogoH = logoLayout === "horizontal" ? 310 : 370;
 
     const resizedLogo = await sharp(logoBuffer)
       .ensureAlpha()
@@ -193,9 +351,13 @@ export async function compositeAnnouncementMaster4k(
     };
   }
 
-  // 3. Build structured typography blocks according to chosen language mode
-  const titleZh = params.titleZhTW?.trim() || "";
-  const titleEn = params.titleEn?.trim() || "";
+  // 3. Resolve poster typography copy blocks
+  const headZh =
+    params.festiveHeadlineZhTW?.trim() || params.titleZhTW?.trim() || "";
+  const headEn =
+    params.festiveHeadlineEn?.trim() || params.titleEn?.trim() || "";
+  const ribbonZh = params.ribbonNoticeZhTW?.trim() || "";
+  const ribbonEn = params.ribbonNoticeEn?.trim() || "";
   const subtitleZh = params.subtitleZhTW?.trim() || "";
   const subtitleEn = params.subtitleEn?.trim() || "";
   const bodyZh = params.bodyZhTW?.trim() || "";
@@ -203,14 +365,31 @@ export async function compositeAnnouncementMaster4k(
   const footerZh = params.footerZhTW?.trim() || "";
   const footerEn = params.footerEn?.trim() || "";
 
-  const headlinePrimary =
+  const displayHeadlinePrimary =
     displayLanguage === "en"
-      ? titleEn || titleZh || "STORE ANNOUNCEMENT"
-      : titleZh || titleEn || "營業公告";
-  const headlineSecondary =
-    displayLanguage === "bilingual" && titleEn && titleZh ? titleEn : "";
+      ? headEn || headZh || "Happy Holidays!"
+      : displayLanguage === "bilingual"
+        ? headEn || headZh || "Happy Holidays!"
+        : headZh || headEn || "佳節愉快";
 
-  const subtitlePrimary =
+  const displayHeadlineSecondary =
+    displayLanguage === "bilingual" && headZh && headEn && headZh !== headEn
+      ? headZh
+      : "";
+
+  const ribbonBannerText =
+    displayLanguage === "en"
+      ? (ribbonEn || ribbonZh || params.kickerText || "SPECIAL NOTICE").toUpperCase()
+      : displayLanguage === "bilingual"
+        ? [ribbonEn?.toUpperCase(), ribbonZh]
+            .filter(Boolean)
+            .filter((v, i, a) => a.indexOf(v) === i)
+            .join("  ·  ") ||
+          params.kickerText?.toUpperCase() ||
+          "STORE NOTICE"
+        : ribbonZh || ribbonEn || "門市公告";
+
+  const subtitleText =
     displayLanguage === "en"
       ? subtitleEn || subtitleZh
       : displayLanguage === "bilingual"
@@ -219,170 +398,200 @@ export async function compositeAnnouncementMaster4k(
 
   const bodyLinesPrimary =
     displayLanguage === "en"
-      ? wrapMixedText(bodyEn || bodyZh, 36, 5)
-      : wrapMixedText(bodyZh || bodyEn, 32, 4);
+      ? wrapMixedText(bodyEn || bodyZh, 34, 4)
+      : wrapMixedText(bodyZh || bodyEn, 28, 4);
 
   const bodyLinesSecondary =
-    displayLanguage === "bilingual" && bodyEn && bodyZh
-      ? wrapMixedText(bodyEn, 44, 3)
+    displayLanguage === "bilingual" && bodyEn && bodyZh && bodyEn !== bodyZh
+      ? wrapMixedText(bodyEn, 40, 3)
       : [];
 
   const footerText =
     displayLanguage === "en"
-      ? footerEn || footerZh || "GOTCHA · CRAFTED TEA HOUSE"
+      ? footerEn || footerZh || "GOTCHA · CRAFTED BOBA & TEA"
       : displayLanguage === "bilingual"
         ? [footerZh, footerEn].filter(Boolean).join("  |  ") ||
           "GOTCHA 嗑茶 · 感謝您的支持"
         : footerZh || footerEn || "GOTCHA 嗑茶 · 感謝您的支持";
 
-  const kickerText = (params.kickerText?.trim() || "OFFICIAL NOTICE").toUpperCase();
-
-  // 4. Vertical layout inside central 52% Safe Zone (y: 920..2920)
+  // 4. Expressive vertical layout keeping Logo + Festive Headline + Ribbon + Details
+  // cleanly inside the multi-crop safe area (y: 880..2960) while letting bottom
+  // illustrated boba mascots & festive characters shine underneath!
+  const centerX = CANVAS_SIZE / 2;
   const safeTop = SAFE_ORIGIN;
   const safeBottom = SAFE_ORIGIN + SAFE_SIZE;
-  const centerX = CANVAS_SIZE / 2;
 
-  const logoReserveH = preparedLogo ? preparedLogo.height + 64 : 0;
   const logoTopY =
     preparedLogo && logoPosition === "top-center"
-      ? safeTop + 56
+      ? safeTop + 20
       : preparedLogo && logoPosition === "bottom-center"
-        ? safeBottom - preparedLogo.height - 56
+        ? safeBottom - preparedLogo.height - 20
         : safeTop;
 
-  const textZoneTop =
-    logoPosition === "top-center" ? safeTop + 56 + logoReserveH : safeTop + 72;
-  const textZoneBottom =
-    logoPosition === "bottom-center"
-      ? safeBottom - 56 - logoReserveH
-      : safeBottom - 68;
-  const textZoneHeight = Math.max(820, textZoneBottom - textZoneTop);
+  const contentTop =
+    preparedLogo && logoPosition === "top-center"
+      ? logoTopY + preparedLogo.height + 54
+      : safeTop + 44;
 
-  // Compute typography lines & total block height so text centers cleanly in textZone
-  const titleLines = wrapMixedText(headlinePrimary, 18, 2);
-  const titleFontSize = titleLines.length > 1 ? 116 : 132;
-  const titleLineStep = Math.round(titleFontSize * 1.24);
+  const contentBottom =
+    preparedLogo && logoPosition === "bottom-center"
+      ? logoTopY - 46
+      : safeBottom - 36;
 
-  const subTitleEnLines = headlineSecondary
-    ? wrapMixedText(headlineSecondary, 34, 2)
-    : [];
-  const subTitleFontSize = 54;
-  const subTitleLineStep = 68;
+  // Measure headline & details badge dimensions cleanly
+  const headlineLines = wrapMixedText(displayHeadlinePrimary, 17, 2);
+  const headlineFontSize = headlineLines.length > 1 ? 136 : 158;
+  const headlineStep = Math.round(headlineFontSize * 1.18);
 
-  const subtitleBadgeLines = subtitlePrimary
-    ? wrapMixedText(subtitlePrimary, 34, 2)
-    : [];
+  const ribbonH = 178;
+  const ribbonW = 1660;
 
-  const bodyFontSize = bodyLinesPrimary.length >= 4 ? 54 : 60;
-  const bodyLineStep = Math.round(bodyFontSize * 1.42);
-  const bodyEnFontSize = 44;
-  const bodyEnLineStep = 62;
+  const bodyFontSize = bodyLinesPrimary.length >= 4 ? 58 : 66;
+  const bodyStep = Math.round(bodyFontSize * 1.4);
+  const bodyEnFontSize = 48;
+  const bodyEnStep = 66;
 
-  let blockHeight = 64; // kicker + divider
-  blockHeight += titleLines.length * titleLineStep + 26;
-  if (subTitleEnLines.length > 0) {
-    blockHeight += subTitleEnLines.length * subTitleLineStep + 22;
-  }
-  if (subtitleBadgeLines.length > 0) {
-    blockHeight += subtitleBadgeLines.length * 64 + 34;
+  const subtitleLines = subtitleText ? wrapMixedText(subtitleText, 30, 2) : [];
+
+  const badgePadTop = 58;
+  const badgePadBottom = 56;
+  let badgeInnerH = 0;
+  if (subtitleLines.length > 0) {
+    badgeInnerH += subtitleLines.length * 74 + 22;
   }
   if (bodyLinesPrimary.length > 0) {
-    blockHeight += bodyLinesPrimary.length * bodyLineStep + 28;
+    badgeInnerH += bodyLinesPrimary.length * bodyStep;
   }
   if (bodyLinesSecondary.length > 0) {
-    blockHeight += bodyLinesSecondary.length * bodyEnLineStep + 24;
+    badgeInnerH += 22 + bodyLinesSecondary.length * bodyEnStep;
   }
-  blockHeight += 68; // footer
+  const hasDetailsBadge = badgeInnerH > 0;
+  const badgeTotalH = hasDetailsBadge
+    ? badgeInnerH + badgePadTop + badgePadBottom
+    : 0;
 
+  const totalContentH =
+    headlineLines.length * headlineStep +
+    (displayHeadlineSecondary ? 96 : 0) +
+    46 +
+    ribbonH +
+    52 +
+    (hasDetailsBadge ? badgeTotalH + 40 : 0) +
+    74;
+
+  const availableH = Math.max(1000, contentBottom - contentTop);
   let cursorY =
-    textZoneTop + Math.max(24, Math.round((textZoneHeight - blockHeight) / 2));
+    contentTop + Math.max(0, Math.round((availableH - totalContentH) / 2));
 
   const svgParts: string[] = [];
 
-  // Optional subtle frosted card panel inside Safe Zone for ultra-clean contrast
-  if (showTextPanel) {
-    const panelPadX = 96;
-    const panelX = SAFE_ORIGIN + 40;
-    const panelW = SAFE_SIZE - 80;
-    const panelY = Math.max(safeTop + 20, safeTop + 24);
-    const panelH = SAFE_SIZE - 48;
+  // Shared gradients & crisp commercial drop shadows
+  svgParts.push(`
+    <defs>
+      <linearGradient id="ribbonMainGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <stop offset="0%" stop-color="${ribbonPalette.mainEnd}"/>
+        <stop offset="50%" stop-color="${ribbonPalette.mainStart}"/>
+        <stop offset="100%" stop-color="${ribbonPalette.mainEnd}"/>
+      </linearGradient>
+      <filter id="headlineShadow" x="-12%" y="-12%" width="124%" height="130%">
+        <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="${isDarkSurface ? "0.45" : "0.22"}"/>
+      </filter>
+      <filter id="ribbonShadow" x="-10%" y="-15%" width="120%" height="145%">
+        <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.30"/>
+      </filter>
+      <filter id="badgeShadow" x="-8%" y="-10%" width="116%" height="130%">
+        <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.18"/>
+      </filter>
+    </defs>
+  `);
+
+  // 1. Bold Expressive Festive Display Headline (with crisp outline halo for illustration pop)
+  for (const line of headlineLines) {
+    cursorY += headlineStep;
     svgParts.push(
-      `<rect x="${panelX}" y="${panelY}" width="${panelW}" height="${panelH}" rx="48" fill="${panelFill}" stroke="${panelStroke}" stroke-width="4"/>`,
-      `<rect x="${panelX + 22}" y="${panelY + 22}" width="${panelW - 44}" height="${panelH - 44}" rx="34" fill="none" stroke="${panelStroke}" stroke-opacity="0.55" stroke-width="2"/>`
+      `<text x="${centerX}" y="${cursorY}" text-anchor="middle" font-family="Noto Serif CJK TC, Liberation Serif, DejaVu Serif, Georgia, serif" font-size="${headlineFontSize}" font-weight="800" letter-spacing="4" fill="${headlineFill}" stroke="${headlineOutline}" stroke-width="24" stroke-linejoin="round" paint-order="stroke" filter="url(#headlineShadow)">${escapeXml(line)}</text>`
     );
-    void panelPadX;
   }
 
-  // Kicker with refined GOTCHA brand teal accent hairlines
-  const kickerY = cursorY + 36;
+  // Optional bilingual festive sub-headline (e.g., 聖誕快樂 beneath Merry Christmas!)
+  if (displayHeadlineSecondary) {
+    cursorY += 94;
+    svgParts.push(
+      `<text x="${centerX}" y="${cursorY}" text-anchor="middle" font-family="Noto Serif CJK TC, Liberation Serif, serif" font-size="78" font-weight="700" letter-spacing="8" fill="${subHeadlineFill}" stroke="${headlineOutline}" stroke-width="16" stroke-linejoin="round" paint-order="stroke" filter="url(#headlineShadow)">${escapeXml(displayHeadlineSecondary)}</text>`
+    );
+  }
+
+  // 2. Styled 3D Folded Decorative Ribbon Banner (Core Notice)
+  cursorY += 46;
   svgParts.push(
-    `<line x1="${centerX - 460}" y1="${kickerY - 12}" x2="${centerX - 240}" y2="${kickerY - 12}" stroke="${accentColor}" stroke-width="3.5" stroke-opacity="0.75"/>`,
-    `<text x="${centerX}" y="${kickerY}" text-anchor="middle" font-family="Liberation Sans, Noto Sans CJK TC, DejaVu Sans, sans-serif" font-size="38" font-weight="700" letter-spacing="10" fill="${accentColor}">${escapeXml(kickerText)}</text>`,
-    `<line x1="${centerX + 240}" y1="${kickerY - 12}" x2="${centerX + 460}" y2="${kickerY - 12}" stroke="${accentColor}" stroke-width="3.5" stroke-opacity="0.75"/>`
+    buildDecorativeRibbonBannerSvg({
+      centerX,
+      topY: cursorY,
+      width: ribbonW,
+      height: ribbonH,
+      text: ribbonBannerText,
+      palette: ribbonPalette,
+    })
   );
-  cursorY = kickerY + 46;
+  cursorY += ribbonH + 56;
 
-  // Primary Headline (Traditional Chinese or English)
-  for (const line of titleLines) {
-    cursorY += titleLineStep;
-    svgParts.push(
-      `<text x="${centerX}" y="${cursorY}" text-anchor="middle" font-family="Noto Serif CJK TC, Liberation Serif, DejaVu Serif, serif" font-size="${titleFontSize}" font-weight="700" letter-spacing="4" fill="${primaryTextColor}">${escapeXml(line)}</text>`
-    );
-  }
-  cursorY += 22;
+  // 3. Soft Translucent Rounded Details Badge (Store Hours / Promo Notice)
+  if (hasDetailsBadge) {
+    const badgeW = 1860;
+    const badgeX = centerX - badgeW / 2;
+    const badgeY = cursorY;
 
-  // Bilingual English Secondary Headline
-  if (subTitleEnLines.length > 0) {
-    for (const line of subTitleEnLines) {
-      cursorY += subTitleLineStep;
+    if (showTextPanel) {
       svgParts.push(
-        `<text x="${centerX}" y="${cursorY}" text-anchor="middle" font-family="Liberation Serif, DejaVu Serif, serif" font-size="${subTitleFontSize}" font-weight="600" letter-spacing="2.5" fill="${accentColor}">${escapeXml(line)}</text>`
+        `<g filter="url(#badgeShadow)">
+          <rect x="${badgeX}" y="${badgeY}" width="${badgeW}" height="${badgeTotalH}" rx="54" fill="${badgeBgFill}" stroke="${badgeStroke}" stroke-width="5"/>
+          <rect x="${badgeX + 20}" y="${badgeY + 20}" width="${badgeW - 40}" height="${badgeTotalH - 40}" rx="38" fill="none" stroke="${badgeStroke}" stroke-opacity="0.5" stroke-width="2.5"/>
+        </g>`
       );
     }
-    cursorY += 18;
+
+    let badgeCursorY = badgeY + badgePadTop;
+
+    for (const line of subtitleLines) {
+      badgeCursorY += 68;
+      svgParts.push(
+        `<text x="${centerX}" y="${badgeCursorY}" text-anchor="middle" font-family="Noto Sans CJK TC, Liberation Sans, DejaVu Sans, sans-serif" font-size="62" font-weight="800" letter-spacing="2.5" fill="${subtitleColor}">${escapeXml(line)}</text>`
+      );
+    }
+    if (subtitleLines.length > 0) {
+      badgeCursorY += 22;
+    }
+
+    for (const line of bodyLinesPrimary) {
+      badgeCursorY += bodyStep;
+      svgParts.push(
+        `<text x="${centerX}" y="${badgeCursorY}" text-anchor="middle" font-family="Noto Sans CJK TC, Liberation Sans, DejaVu Sans, sans-serif" font-size="${bodyFontSize}" font-weight="700" letter-spacing="1.5" fill="${bodyTextColor}">${escapeXml(line)}</text>`
+      );
+    }
+
+    if (bodyLinesSecondary.length > 0) {
+      badgeCursorY += 22;
+      for (const line of bodyLinesSecondary) {
+        badgeCursorY += bodyEnStep;
+        svgParts.push(
+          `<text x="${centerX}" y="${badgeCursorY}" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="${bodyEnFontSize}" font-weight="600" letter-spacing="0.8" fill="${mutedFooterColor}">${escapeXml(line)}</text>`
+        );
+      }
+    }
+
+    cursorY += badgeTotalH + 40;
   }
 
-  // Decorative brand divider bar
-  cursorY += 16;
+  // 4. Warm Footer Sign-Off Pill
+  const footerPillW = 1280;
+  const footerPillH = 82;
+  const footerPillY = Math.min(contentBottom - footerPillH, cursorY);
+  const footerPillFill = isDarkSurface
+    ? "rgba(22, 52, 44, 0.72)"
+    : "rgba(255, 253, 248, 0.84)";
   svgParts.push(
-    `<rect x="${centerX - 110}" y="${cursorY}" width="220" height="6" rx="3" fill="${accentColor}" fill-opacity="0.85"/>`
-  );
-  cursorY += 36;
-
-  // Subtitle / Key Date-Time highlight
-  if (subtitleBadgeLines.length > 0) {
-    for (const line of subtitleBadgeLines) {
-      cursorY += 62;
-      svgParts.push(
-        `<text x="${centerX}" y="${cursorY}" text-anchor="middle" font-family="Noto Sans CJK TC, Liberation Sans, DejaVu Sans, sans-serif" font-size="52" font-weight="700" letter-spacing="2" fill="${accentColor}">${escapeXml(line)}</text>`
-      );
-    }
-    cursorY += 26;
-  }
-
-  // Primary Announcement Body Lines
-  for (const line of bodyLinesPrimary) {
-    cursorY += bodyLineStep;
-    svgParts.push(
-      `<text x="${centerX}" y="${cursorY}" text-anchor="middle" font-family="Noto Sans CJK TC, Liberation Sans, DejaVu Sans, sans-serif" font-size="${bodyFontSize}" font-weight="500" letter-spacing="1.5" fill="${primaryTextColor}">${escapeXml(line)}</text>`
-    );
-  }
-
-  // Secondary Bilingual English Body Lines
-  if (bodyLinesSecondary.length > 0) {
-    cursorY += 22;
-    for (const line of bodyLinesSecondary) {
-      cursorY += bodyEnLineStep;
-      svgParts.push(
-        `<text x="${centerX}" y="${cursorY}" text-anchor="middle" font-family="Liberation Sans, DejaVu Sans, sans-serif" font-size="${bodyEnFontSize}" font-weight="400" letter-spacing="0.8" fill="${mutedTextColor}">${escapeXml(line)}</text>`
-      );
-    }
-  }
-
-  // Footer sign-off anchored cleanly inside text zone
-  const footerY = Math.min(textZoneBottom - 16, cursorY + 78);
-  svgParts.push(
-    `<text x="${centerX}" y="${footerY}" text-anchor="middle" font-family="Noto Sans CJK TC, Liberation Sans, DejaVu Sans, sans-serif" font-size="38" font-weight="600" letter-spacing="4" fill="${mutedTextColor}">${escapeXml(footerText)}</text>`
+    `<rect x="${centerX - footerPillW / 2}" y="${footerPillY}" width="${footerPillW}" height="${footerPillH}" rx="41" fill="${footerPillFill}" stroke="${badgeStroke}" stroke-width="3"/>`,
+    `<text x="${centerX}" y="${footerPillY + 55}" text-anchor="middle" font-family="Noto Sans CJK TC, Liberation Sans, DejaVu Sans, sans-serif" font-size="42" font-weight="700" letter-spacing="4" fill="${mutedFooterColor}">${escapeXml(footerText)}</text>`
   );
 
   const typographySvg = `<svg xmlns="http://www.w3.org/2000/svg" width="${CANVAS_SIZE}" height="${CANVAS_SIZE}" viewBox="0 0 ${CANVAS_SIZE} ${CANVAS_SIZE}">${svgParts.join("")}</svg>`;
@@ -392,7 +601,7 @@ export async function compositeAnnouncementMaster4k(
     .png({ compressionLevel: 4 })
     .toBuffer();
 
-  // 5. Lossless Sharp composite: [4K Background] + [Typography Layer] + [Exact GOTCHA PNG Logo]
+  // 5. Lossless Sharp composite: [4K Illustrated Background] + [Festive Poster Typography & Ribbon] + [Exact GOTCHA PNG Logo]
   const compositeInputs: OverlayOptions[] = [
     { input: typographyLayerBuffer, left: 0, top: 0 },
   ];

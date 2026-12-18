@@ -7,11 +7,15 @@ import {
   Check,
   CheckCircle2,
   CloudUpload,
+  CupSoda,
   Download,
   ExternalLink,
   FolderOpen,
+  Ghost,
+  Gift,
   ImagePlus,
   Layers,
+  Leaf,
   Loader2,
   Megaphone,
   Palette,
@@ -49,10 +53,10 @@ import { cn } from "@/lib/utils";
 import {
   GOTCHA_BRAND_PALETTE,
   type AnnouncementBgVariant,
-  type AnnouncementCategory,
   type AnnouncementCopyDraft,
   type AnnouncementDisplayLanguage,
-  type AnnouncementTone,
+  type AnnouncementIllustrationTheme,
+  type AnnouncementRibbonAccent,
   type AnnouncementWorkspaceState,
   type BrandAssetsListResponse,
   type BrandLogoAssetInfo,
@@ -84,75 +88,99 @@ const ANNOUNCEMENT_DELIVERABLES = CLIENT_DELIVERABLE_SPECS.filter(
   (spec) => spec.kind !== "video"
 );
 
-const CATEGORIES: Array<{
-  id: AnnouncementCategory;
-  labelZh: string;
+const ILLUSTRATION_THEMES: Array<{
+  id: AnnouncementIllustrationTheme;
   labelEn: string;
-  kicker: string;
-  sampleTitle: string;
+  labelZh: string;
+  accentBg: string;
+  description: string;
+  sampleHeadline: string;
+  sampleRibbon: string;
   sampleDetails: string;
   sampleFooter: string;
+  sampleCustomScene: string;
+  icon: "boba" | "christmas" | "thanksgiving" | "halloween" | "lunar";
 }> = [
   {
-    id: "holiday-hours",
-    labelZh: "節日公休 / 營業時間異動",
-    labelEn: "Holiday Hours",
-    kicker: "HOLIDAY HOURS",
-    sampleTitle: "春節營業時間公告",
+    id: "classic-boba",
+    labelEn: "Classic Boba Mascot Everyday",
+    labelZh: "日常可愛手搖插畫風",
+    accentBg: "from-[#4E8D7C]/20 to-amber-500/15",
+    description:
+      "Cute smiling boba cups with thick straws, happy tapioca pearl mascots & tea leaf characters.",
+    sampleHeadline: "Hello Boba Lovers!",
+    sampleRibbon: "SPECIAL STORE NOTICE · 門市公告",
     sampleDetails:
-      "除夕 1/28（二）11:00 - 17:00\n初一至初二 1/29 - 1/30 全店公休\n初三 1/31（五）起恢復正常營業 11:00 - 21:00",
-    sampleFooter: "GOTCHA 嗑茶 · 敬祝新春愉快",
+      "每日現煮手作茶飲 11:00 - 21:00\n新鮮手作珍珠限量供應，歡迎提前預訂",
+    sampleFooter: "GOTCHA 嗑茶 · 每日新鮮現泡",
+    sampleCustomScene:
+      "微笑可愛的珍奶杯配粗吸管、開心的珍珠小角色、綠茶葉吉祥物與溫暖水彩茶葉花圈",
+    icon: "boba",
   },
   {
-    id: "grand-opening",
-    labelZh: "新店開幕慶",
-    labelEn: "Grand Opening",
-    kicker: "GRAND OPENING",
-    sampleTitle: "全新門市盛大開幕",
+    id: "christmas-winter",
+    labelEn: "Christmas & Winter Holiday",
+    labelZh: "聖誕節慶插畫風",
+    accentBg: "from-red-500/20 to-[#4E8D7C]/20",
+    description:
+      "Santa Claus, reindeer, turkey feast, gingerbread, candy canes, snowmen & boba cups in Santa hats.",
+    sampleHeadline: "Merry Christmas!",
+    sampleRibbon: "WE WILL BE CLOSED · 聖誕公休",
     sampleDetails:
-      "12/20 - 12/22 連續三天\n全系列手作茶飲 買一送一\n現場打卡再贈品牌限定環保提袋",
-    sampleFooter: "GOTCHA 嗑茶 · 期待與您相見",
+      "12/24 (Thu) 11:00 AM - 6:00 PM\n12/25 (Fri) Closed for Christmas Day\n12/26 (Sat) Normal Hours Resume",
+    sampleFooter: "GOTCHA 嗑茶 · Wishing You Warm Holidays",
+    sampleCustomScene:
+      "聖誕老人、可愛麋鹿、烤火雞大餐、薑餅人、柺杖糖、雪人與戴聖誕帽的微笑珍奶杯在溫暖小燈泡下",
+    icon: "christmas",
   },
   {
-    id: "store-notice",
-    labelZh: "門市營運公告",
-    labelEn: "Store Notice",
-    kicker: "STORE NOTICE",
-    sampleTitle: "設備保養暫停營業通知",
+    id: "thanksgiving-harvest",
+    labelEn: "Thanksgiving Harvest",
+    labelZh: "感恩節慶插畫風",
+    accentBg: "from-orange-500/20 to-amber-500/20",
+    description:
+      "Cheerful pilgrim turkey, autumn maple leaves, pumpkins, golden wheat fields, red barn & iced boba.",
+    sampleHeadline: "Happy Thanksgiving!",
+    sampleRibbon: "WE WILL BE CLOSED · 感恩節公休",
     sampleDetails:
-      "為提供更優質的茶飲品質\n本門市將於 12/24（四）14:00 - 17:00 進行例行保養\n造成不便，敬請見諒",
-    sampleFooter: "GOTCHA 嗑茶 · 感謝您的體諒與支持",
+      "Closed Thursday, Nov 26 for Thanksgiving\nReopening Friday, Nov 27 at 11:00 AM\nThank you for your warm support!",
+    sampleFooter: "GOTCHA 嗑茶 · Grateful For You",
+    sampleCustomScene:
+      "開心微笑的清教徒火雞、秋日楓葉、南瓜、金色麥田、紅色穀倉與角落的冰珍珠奶茶杯",
+    icon: "thanksgiving",
   },
   {
-    id: "seasonal-promo",
-    labelZh: "季節限定活動",
-    labelEn: "Seasonal Promo",
-    kicker: "SEASONAL SPECIAL",
-    sampleTitle: "冬季限定新品上市",
+    id: "halloween-spooky",
+    labelEn: "Halloween Spooky-Cute",
+    labelZh: "萬聖節慶插畫風",
+    accentBg: "from-orange-500/20 to-purple-500/20",
+    description:
+      "Friendly ghost, little witch on broomstick, glowing pumpkins, pearl in witch hat & full moon.",
+    sampleHeadline: "Happy Halloween!",
+    sampleRibbon: "TRICK OR BOBA · 萬聖限定活動",
     sampleDetails:
-      "暖心焙茶系列 12/18 溫潤登場\n任選兩杯季節限定飲品享 88 折優惠\n每日限量供應，售完為止",
-    sampleFooter: "GOTCHA 嗑茶 · 冬日暖心手作",
+      "10/30 - 10/31 變裝來店享飲品 88 折\n打卡再贈限定萬聖手繪貼紙乙張",
+    sampleFooter: "GOTCHA 嗑茶 · Spooky Sweet Sips",
+    sampleCustomScene:
+      "可愛友善的小幽靈、騎掃帚的小女巫、發光南瓜燈、戴巫師帽的微笑珍珠角色與滿月下的快樂珍奶杯",
+    icon: "halloween",
   },
   {
-    id: "custom",
-    labelZh: "自訂公告",
-    labelEn: "Custom",
-    kicker: "OFFICIAL NOTICE",
-    sampleTitle: "",
-    sampleDetails: "",
-    sampleFooter: "GOTCHA 嗑茶",
+    id: "lunar-custom",
+    labelEn: "Lunar New Year / Custom Holiday",
+    labelZh: "農曆新年 / 自訂節日元素",
+    accentBg: "from-rose-500/20 to-amber-400/20",
+    description:
+      "Festive red/gold lanterns, blossoms & boba mascots — or type any custom holiday elements below.",
+    sampleHeadline: "Happy Lunar New Year!",
+    sampleRibbon: "春節營業時間公告 · HOLIDAY HOURS",
+    sampleDetails:
+      "除夕 11:00 - 17:00 提前打烊\n初一至初二 全店公休\n初三起恢復正常營業 11:00 - 21:00",
+    sampleFooter: "GOTCHA 嗑茶 · 敬祝新春大吉",
+    sampleCustomScene:
+      "喜慶紅金燈籠、祥雲、綻放梅花與拿著春聯的可愛微笑珍奶杯",
+    icon: "lunar",
   },
-];
-
-const TONES: Array<{
-  id: AnnouncementTone;
-  labelZh: string;
-  labelEn: string;
-}> = [
-  { id: "warm-minimal", labelZh: "溫潤極簡茶室", labelEn: "Warm Minimal" },
-  { id: "teal-signature", labelZh: "品牌茶青旗艦", labelEn: "Teal Signature" },
-  { id: "festive-editorial", labelZh: "節慶質感海報", labelEn: "Festive Editorial" },
-  { id: "modern-clean", labelZh: "現代商務俐落", labelEn: "Modern Clean" },
 ];
 
 const LOGO_SLOT_CARDS: Array<{
@@ -166,42 +194,47 @@ const LOGO_SLOT_CARDS: Array<{
     slot: "primary-vertical",
     titleZh: "主色綠灰 Logo · 直式堆疊",
     titleEn: "Primary Green/Charcoal · Vertical",
-    usage: "淺色底圖首選 (Light Backgrounds)",
+    usage: "淺色插畫頂部首選 (Light Sky)",
     darkBg: false,
   },
   {
     slot: "primary-horizontal",
     titleZh: "主色綠灰 Logo · 橫式橫幅",
     titleEn: "Primary Green/Charcoal · Horizontal",
-    usage: "淺色橫幅 / 頂部標題 (Light Banners)",
+    usage: "淺色插畫橫幅 (Light Banners)",
     darkBg: false,
   },
   {
     slot: "white-vertical",
     titleZh: "純白反白 Logo · 直式堆疊",
     titleEn: "White Knockout · Vertical",
-    usage: "#4E8D7C 深色/茶青底圖 (Dark/Teal)",
+    usage: "#4E8D7C 深色夜空插畫 (Dark/Teal)",
     darkBg: true,
   },
   {
     slot: "white-horizontal",
     titleZh: "純白反白 Logo · 橫式橫幅",
     titleEn: "White Knockout · Horizontal",
-    usage: "#4E8D7C 深色橫幅 (Dark/Teal Banners)",
+    usage: "#4E8D7C 深色橫幅 (Dark/Teal)",
     darkBg: true,
   },
 ];
 
 function createInitialAnnouncementState(): AnnouncementWorkspaceState {
+  const defaultTheme = ILLUSTRATION_THEMES[1]; // Christmas & Winter Holiday showcase default
   return {
+    illustrationTheme: defaultTheme.id,
+    customScenePrompt: defaultTheme.sampleCustomScene,
     category: "holiday-hours",
-    tone: "warm-minimal",
-    titleInput: "春節營業時間公告",
-    detailsInput:
-      "除夕 1/28（二）11:00 - 17:00\n初一至初二 1/29 - 1/30 全店公休\n初三 1/31（五）起恢復正常營業 11:00 - 21:00",
-    footerInput: "GOTCHA 嗑茶 · 敬祝新春愉快",
+    tone: "festive-editorial",
+    festiveHeadlineInput: defaultTheme.sampleHeadline,
+    ribbonNoticeInput: defaultTheme.sampleRibbon,
+    titleInput: defaultTheme.sampleHeadline,
+    detailsInput: defaultTheme.sampleDetails,
+    footerInput: defaultTheme.sampleFooter,
     atmosphereInput: "",
     selectedPaletteHex: GOTCHA_BRAND_PALETTE.primaryTeal.hex,
+    ribbonAccent: "auto-festive",
     polishedCopy: null,
     bgVariants: [],
     selectedBgId: null,
@@ -260,9 +293,7 @@ export function AnnouncementStudio({
     ) => {
       setState((prev) => {
         const next =
-          typeof patch === "function"
-            ? patch(prev)
-            : { ...prev, ...patch };
+          typeof patch === "function" ? patch(prev) : { ...prev, ...patch };
         return { ...next, updatedAt: new Date().toISOString() };
       });
     },
@@ -356,12 +387,33 @@ export function AnnouncementStudio({
 
   const announcementTitleForFiles = useMemo(() => {
     const raw =
+      state.polishedCopy?.festiveHeadlineZhTW ||
       state.polishedCopy?.titleZhTW ||
+      state.festiveHeadlineInput ||
       state.titleInput ||
-      state.polishedCopy?.titleEn ||
       "GOTCHA營業公告";
     return sanitizeDrinkNameClient(raw);
-  }, [state.polishedCopy?.titleEn, state.polishedCopy?.titleZhTW, state.titleInput]);
+  }, [
+    state.festiveHeadlineInput,
+    state.polishedCopy?.festiveHeadlineZhTW,
+    state.polishedCopy?.titleZhTW,
+    state.titleInput,
+  ]);
+
+  const handleSelectIllustrationTheme = (
+    themeCard: (typeof ILLUSTRATION_THEMES)[number]
+  ) => {
+    updateState({
+      illustrationTheme: themeCard.id,
+      customScenePrompt: themeCard.sampleCustomScene,
+      festiveHeadlineInput: themeCard.sampleHeadline,
+      titleInput: themeCard.sampleHeadline,
+      ribbonNoticeInput: themeCard.sampleRibbon,
+      detailsInput: themeCard.sampleDetails,
+      footerInput: themeCard.sampleFooter,
+      polishedCopy: null,
+    });
+  };
 
   const handleUploadBrandLogo = async (slot: BrandLogoSlot, file: File) => {
     setUploadingSlot(slot);
@@ -425,9 +477,13 @@ export function AnnouncementStudio({
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
         body: JSON.stringify({
+          illustrationTheme: state.illustrationTheme,
+          customScenePrompt: state.customScenePrompt,
           category: state.category,
           tone: state.tone,
-          titleInput: state.titleInput,
+          festiveHeadlineInput: state.festiveHeadlineInput,
+          ribbonNoticeInput: state.ribbonNoticeInput,
+          titleInput: state.festiveHeadlineInput || state.titleInput,
           detailsInput: state.detailsInput,
           footerInput: state.footerInput,
           atmosphereInput: state.atmosphereInput,
@@ -459,6 +515,7 @@ export function AnnouncementStudio({
           | "logoPosition"
           | "displayLanguage"
           | "textColorMode"
+          | "ribbonAccent"
           | "showTextPanel"
         >
       >
@@ -469,17 +526,16 @@ export function AnnouncementStudio({
         const bgBlob = await loadMediaBlob(bgVariant.imageBlobKey);
         if (!bgBlob) {
           throw new Error(
-            "Selected 4K background plate was not found in IndexedDB."
+            "Selected 4K illustrated background was not found in IndexedDB."
           );
         }
 
-        const catMeta =
-          CATEGORIES.find((c) => c.id === state.category) ?? CATEGORIES[0];
         const effLogoVariant = overrides?.logoVariant ?? state.logoVariant;
         const effLogoLayout = overrides?.logoLayout ?? state.logoLayout;
         const effLogoPosition = overrides?.logoPosition ?? state.logoPosition;
         const effLang = overrides?.displayLanguage ?? state.displayLanguage;
         const effTextColor = overrides?.textColorMode ?? state.textColorMode;
+        const effRibbonAccent = overrides?.ribbonAccent ?? state.ribbonAccent;
         const effShowPanel = overrides?.showTextPanel ?? state.showTextPanel;
 
         const formData = new FormData();
@@ -489,6 +545,8 @@ export function AnnouncementStudio({
             type: bgBlob.type || "image/png",
           })
         );
+        formData.append("illustrationTheme", state.illustrationTheme);
+        formData.append("ribbonAccent", effRibbonAccent);
         formData.append("logoVariant", effLogoVariant);
         formData.append("logoLayout", effLogoLayout);
         formData.append("logoPosition", effLogoPosition);
@@ -496,14 +554,26 @@ export function AnnouncementStudio({
         formData.append("textColorMode", effTextColor);
         formData.append("displayLanguage", effLang);
         formData.append("showTextPanel", effShowPanel ? "true" : "false");
-        formData.append("kickerText", catMeta.kicker);
+
         formData.append(
-          "titleZhTW",
-          state.polishedCopy?.titleZhTW || state.titleInput
+          "festiveHeadlineZhTW",
+          state.polishedCopy?.festiveHeadlineZhTW ||
+            state.polishedCopy?.titleZhTW ||
+            state.festiveHeadlineInput
         );
         formData.append(
-          "titleEn",
-          state.polishedCopy?.titleEn || state.titleInput
+          "festiveHeadlineEn",
+          state.polishedCopy?.festiveHeadlineEn ||
+            state.polishedCopy?.titleEn ||
+            state.festiveHeadlineInput
+        );
+        formData.append(
+          "ribbonNoticeZhTW",
+          state.polishedCopy?.ribbonNoticeZhTW || state.ribbonNoticeInput
+        );
+        formData.append(
+          "ribbonNoticeEn",
+          state.polishedCopy?.ribbonNoticeEn || state.ribbonNoticeInput
         );
         formData.append("subtitleZhTW", state.polishedCopy?.subtitleZhTW || "");
         formData.append("subtitleEn", state.polishedCopy?.subtitleEn || "");
@@ -554,17 +624,19 @@ export function AnnouncementStudio({
       }
     },
     [
-      state.category,
       state.detailsInput,
       state.displayLanguage,
+      state.festiveHeadlineInput,
       state.footerInput,
+      state.illustrationTheme,
       state.logoLayout,
       state.logoPosition,
       state.logoVariant,
       state.polishedCopy,
+      state.ribbonAccent,
+      state.ribbonNoticeInput,
       state.showTextPanel,
       state.textColorMode,
-      state.titleInput,
       storeBlobAndPreview,
       updateState,
     ]
@@ -581,6 +653,8 @@ export function AnnouncementStudio({
     try {
       const formData = new FormData();
       formData.append("mode", mode);
+      formData.append("illustrationTheme", state.illustrationTheme);
+      formData.append("customScenePrompt", state.customScenePrompt.trim());
       formData.append("category", state.category);
       formData.append("tone", state.tone);
       formData.append(
@@ -650,7 +724,7 @@ export function AnnouncementStudio({
       setStudioError(
         err instanceof Error
           ? err.message
-          : "Failed to generate 4K announcement backgrounds."
+          : "Failed to generate 4K illustrated announcement backgrounds."
       );
     } finally {
       setIsGeneratingBg(false);
@@ -685,16 +759,14 @@ export function AnnouncementStudio({
       const metadata = {
         id: state.projectId,
         drinkName: `[公告] ${announcementTitleForFiles}`,
-        ingredients: `${state.category} · GOTCHA Brand Announcement`,
+        ingredients: `${state.illustrationTheme} · GOTCHA Illustrated Announcement`,
         activeStep: 7,
-        atmosphereInput: state.atmosphereInput,
+        atmosphereInput: state.customScenePrompt,
         atmospherePrompt: state.polishedCopy?.bilingualBgPrompt ?? null,
-        marketingCopy: state.polishedCopy
-          ? {
-              zhTW: `${state.polishedCopy.titleZhTW}\n${state.polishedCopy.bodyZhTW}`,
-              en: `${state.polishedCopy.titleEn}\n${state.polishedCopy.bodyEn}`,
-            }
-          : null,
+        marketingCopy: {
+          zhTW: `${state.festiveHeadlineInput}\n${state.ribbonNoticeInput}\n${state.detailsInput}`,
+          en: `${state.polishedCopy?.festiveHeadlineEn || state.festiveHeadlineInput}\n${state.polishedCopy?.ribbonNoticeEn || state.ribbonNoticeInput}`,
+        },
         exportProgress: state.exportProgress,
       };
       formData.append("metadata", JSON.stringify(metadata));
@@ -946,34 +1018,31 @@ export function AnnouncementStudio({
   return (
     <div className="space-y-6">
       {/* Mode B Hero Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#4E8D7C]/35 bg-gradient-to-br from-[#4E8D7C]/12 via-card to-card p-5 shadow-xs">
+      <div className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#4E8D7C]/35 bg-gradient-to-br from-[#4E8D7C]/15 via-amber-500/8 to-card p-5 shadow-xs">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="bg-[#4E8D7C] text-white hover:bg-[#4E8D7C]">
-              MODE B · 營業公告美編工作室
+              MODE B · 手搖節慶插畫海報工作室
             </Badge>
             <Badge
               variant="outline"
               className="gap-1 border-[#4E8D7C]/40 text-xs text-[#4E8D7C] dark:text-emerald-300"
             >
               <ShieldCheck className="size-3.5" />
-              Zero-Distortion GOTCHA Logo Compositing
+              Zero-Distortion GOTCHA Logo + Bold Ribbon Poster
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
-            GOTCHA Business Announcement Studio (營業公告 AI 美編生成器)
+            GOTCHA Illustrated Boba &amp; Holiday Announcement Studio
           </h2>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Generate brand-locked 4K announcement backgrounds harmonized with
-            GOTCHA&apos;s official{" "}
-            <code className="font-mono text-xs text-[#4E8D7C] dark:text-emerald-300">
-              #4E8D7C
-            </code>{" "}
-            &amp;{" "}
-            <code className="font-mono text-xs">#595757</code> palette, then
-            losslessly composite your exact uploaded transparent PNG logo &amp;
-            crisp bilingual typography via Sharp—zero AI logo warping—and export
-            all 11 sizes into a versioned Google Drive subfolder.
+            Create vibrant, warm, hand-drawn{" "}
+            <strong className="text-foreground">
+              Boba &amp; Holiday Cartoon Illustration Posters
+            </strong>{" "}
+            with smiling boba cups, cute mascots, bold festive display lettering,
+            and folded ribbon banners—while Sharp composites your exact uploaded
+            transparent GOTCHA PNG logo with 0% distortion.
           </p>
         </div>
 
@@ -1029,16 +1098,13 @@ export function AnnouncementStudio({
                 1. GOTCHA Official Brand Logo Vault (VPS 永久品牌 Logo 庫)
               </CardTitle>
               <CardDescription>
-                Upload transparent PNG logos once to{" "}
-                <code className="font-mono text-xs">data/brand-logos/</code>.
-                AI never redraws the GOTCHA logo or &ldquo;嗑茶&rdquo; seal—Sharp
-                composites your exact PNG losslessly with strict aspect ratio.
+                AI never draws any logo or &ldquo;嗑茶&rdquo; seal—Sharp
+                composites your exact transparent PNG logo from{" "}
+                <code className="font-mono text-xs">data/brand-logos/</code>{" "}
+                into the clean top header sky with 100% accuracy.
               </CardDescription>
             </div>
-            <Badge
-              variant="secondary"
-              className="font-mono text-xs"
-            >
+            <Badge variant="secondary" className="font-mono text-xs">
               {uploadedLogoCount} / 4 Slots Stored
             </Badge>
           </div>
@@ -1153,19 +1219,19 @@ export function AnnouncementStudio({
         </CardContent>
       </Card>
 
-      {/* Step 2: Announcement Input & AI Polish */}
+      {/* Step 2: Holiday & Boba Illustration Theme + Poster Copy */}
       <Card className="border-border/80 bg-card/95 shadow-xs">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Megaphone className="size-4 text-[#4E8D7C]" />
-                2. Announcement Content &amp; AI Copy Polish (公告文案與風格設定)
+                2. Holiday &amp; Boba Illustration Theme + Poster Copy (節日插畫主題與海報文案)
               </CardTitle>
               <CardDescription>
-                Enter your store notice in Traditional Chinese or English, pick
-                the tone, and optionally click AI Polish for bilingual copy &amp;
-                brand-locked background direction.
+                Pick a hand-drawn boba &amp; holiday illustration style, customize
+                mascots or holiday props, and set your bold festive headline &amp;
+                ribbon callout banner.
               </CardDescription>
             </div>
             <Button
@@ -1178,127 +1244,171 @@ export function AnnouncementStudio({
               {isPolishing ? (
                 <>
                   <Loader2 className="size-3.5 animate-spin" />
-                  Polishing Copy…
+                  Polishing Festive Copy…
                 </>
               ) : (
                 <>
                   <Sparkles className="size-3.5" />
-                  AI Polish Announcement Copy (AI 潤飾公告文案)
+                  AI Polish Announcement Copy (AI 潤飾節日海報文案)
                 </>
               )}
             </Button>
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-4">
-          {/* Category Pills */}
-          <div className="flex flex-wrap items-center gap-2">
-            {CATEGORIES.map((cat) => {
-              const active = state.category === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() =>
-                    updateState({
-                      category: cat.id,
-                      ...(cat.sampleTitle
-                        ? {
-                            titleInput: cat.sampleTitle,
-                            detailsInput: cat.sampleDetails,
-                            footerInput: cat.sampleFooter,
-                          }
-                        : {}),
-                    })
-                  }
-                  className={cn(
-                    "rounded-full border px-3 py-1 text-xs font-medium transition-all cursor-pointer",
-                    active
-                      ? "border-[#4E8D7C] bg-[#4E8D7C] text-white"
-                      : "border-border/80 bg-background/80 text-muted-foreground hover:border-[#4E8D7C]/50 hover:text-foreground"
-                  )}
-                >
-                  {cat.labelZh} · {cat.labelEn}
-                </button>
-              );
-            })}
+        <CardContent className="space-y-5">
+          {/* 5 Holiday & Boba Illustration Theme Cards */}
+          <div className="space-y-2">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Holiday &amp; Boba Illustration Theme (節日與手搖插畫主題)
+            </Label>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+              {ILLUSTRATION_THEMES.map((themeCard) => {
+                const isSelected = state.illustrationTheme === themeCard.id;
+                const ThemeIcon =
+                  themeCard.icon === "christmas"
+                    ? Gift
+                    : themeCard.icon === "thanksgiving"
+                      ? Leaf
+                      : themeCard.icon === "halloween"
+                        ? Ghost
+                        : themeCard.icon === "lunar"
+                          ? Sparkles
+                          : CupSoda;
+                return (
+                  <button
+                    key={themeCard.id}
+                    type="button"
+                    onClick={() => handleSelectIllustrationTheme(themeCard)}
+                    className={cn(
+                      "flex flex-col gap-2 rounded-xl border bg-gradient-to-br p-3 text-left transition-all cursor-pointer",
+                      themeCard.accentBg,
+                      isSelected
+                        ? "border-[#4E8D7C] ring-2 ring-[#4E8D7C]/35 shadow-sm"
+                        : "border-border/80 hover:border-[#4E8D7C]/50"
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <div
+                        className={cn(
+                          "flex size-8 items-center justify-center rounded-lg",
+                          isSelected
+                            ? "bg-[#4E8D7C] text-white"
+                            : "bg-background/80 text-foreground"
+                        )}
+                      >
+                        <ThemeIcon className="size-4" />
+                      </div>
+                      {isSelected && (
+                        <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
+                          Active
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-semibold leading-snug text-foreground">
+                        {themeCard.labelZh}
+                      </p>
+                      <p className="text-[10px] font-medium text-muted-foreground">
+                        {themeCard.labelEn}
+                      </p>
+                      <p className="pt-1 text-[10px] leading-relaxed text-muted-foreground">
+                        {themeCard.description}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
+          {/* Custom Scene / Mascot Character Prompt Input */}
+          <div className="space-y-1.5 rounded-xl border border-[#4E8D7C]/30 bg-[#4E8D7C]/[0.04] p-3.5">
+            <Label htmlFor="ann-custom-scene" className="text-xs font-semibold">
+              Custom Illustrated Scene &amp; Mascot Characters (自訂插畫場景與節日角色 · 繁體中文或英文)
+            </Label>
+            <Textarea
+              id="ann-custom-scene"
+              rows={2}
+              value={state.customScenePrompt}
+              onChange={(e) =>
+                updateState({ customScenePrompt: e.target.value })
+              }
+              placeholder="例如：可愛戴聖誕帽的珍奶杯、微笑珍珠角色、聖誕老人、雪人、薑餅人、溫暖串燈..."
+              className="bg-background text-sm"
+            />
+            <p className="text-[11px] text-muted-foreground">
+              Characters &amp; boba mascots are illustrated along the bottom &amp;
+              outer borders while keeping the top 22% header and center banner
+              clean for your GOTCHA logo and typography.
+            </p>
+          </div>
+
+          {/* Festive Headline + Ribbon Notice + Hours/Details */}
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ann-title" className="text-xs font-semibold">
-                  Announcement Title (公告主標題)
+                <Label
+                  htmlFor="ann-festive-headline"
+                  className="text-xs font-semibold"
+                >
+                  Festive Display Headline (大型節慶主題標題)
                 </Label>
                 <Input
-                  id="ann-title"
-                  value={state.titleInput}
-                  onChange={(e) => updateState({ titleInput: e.target.value })}
-                  placeholder="例如：春節營業時間公告 / Holiday Hours Notice"
+                  id="ann-festive-headline"
+                  value={state.festiveHeadlineInput}
+                  onChange={(e) =>
+                    updateState({
+                      festiveHeadlineInput: e.target.value,
+                      titleInput: e.target.value,
+                    })
+                  }
+                  placeholder="例如：Happy Thanksgiving! / Merry Christmas! / 新春快樂"
+                  className="font-semibold"
                 />
               </div>
+
               <div className="space-y-1.5">
-                <Label htmlFor="ann-details" className="text-xs font-semibold">
-                  Announcement Details / Dates / Hours (公告內文細節)
+                <Label
+                  htmlFor="ann-ribbon-notice"
+                  className="text-xs font-semibold"
+                >
+                  Core Ribbon Banner Callout (緞帶橫幅醒目公告)
                 </Label>
-                <Textarea
-                  id="ann-details"
-                  rows={4}
-                  value={state.detailsInput}
-                  onChange={(e) => updateState({ detailsInput: e.target.value })}
-                  placeholder="輸入日期、時間、優惠或注意事項（支援換行）..."
+                <Input
+                  id="ann-ribbon-notice"
+                  value={state.ribbonNoticeInput}
+                  onChange={(e) =>
+                    updateState({ ribbonNoticeInput: e.target.value })
+                  }
+                  placeholder="例如：WE WILL BE CLOSED · 今日公休 / BUY 1 GET 1 FREE"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="ann-footer" className="text-xs font-semibold">
+                  Footer / Store Sign-Off Pill (頁尾暖心署名)
+                </Label>
+                <Input
+                  id="ann-footer"
+                  value={state.footerInput}
+                  onChange={(e) => updateState({ footerInput: e.target.value })}
+                  placeholder="GOTCHA 嗑茶 · Thank You For Your Support"
                 />
               </div>
             </div>
 
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ann-footer" className="text-xs font-semibold">
-                  Footer / Store Sign-Off (頁尾署名或門市資訊)
+                <Label htmlFor="ann-details" className="text-xs font-semibold">
+                  Store Hours / Event Details (營業時間或活動細節，顯示於高對比柔霧圓角卡)
                 </Label>
-                <Input
-                  id="ann-footer"
-                  value={state.footerInput}
-                  onChange={(e) => updateState({ footerInput: e.target.value })}
-                  placeholder="GOTCHA 嗑茶 · 感謝您的支持"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">
-                  Visual Tone &amp; Atmosphere (品牌視覺氛圍)
-                </Label>
-                <div className="grid grid-cols-2 gap-2">
-                  {TONES.map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => updateState({ tone: t.id })}
-                      className={cn(
-                        "rounded-lg border px-3 py-2 text-left text-xs transition-all cursor-pointer",
-                        state.tone === t.id
-                          ? "border-[#4E8D7C] bg-[#4E8D7C]/12 font-semibold text-foreground"
-                          : "border-border/80 bg-background/70 text-muted-foreground hover:border-[#4E8D7C]/40"
-                      )}
-                    >
-                      <p>{t.labelZh}</p>
-                      <p className="text-[10px] opacity-80">{t.labelEn}</p>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="ann-atmo" className="text-xs font-semibold">
-                  Optional Background Motif Idea (選填底圖裝飾想法)
-                </Label>
-                <Input
-                  id="ann-atmo"
-                  value={state.atmosphereInput}
-                  onChange={(e) =>
-                    updateState({ atmosphereInput: e.target.value })
-                  }
-                  placeholder="例如：細緻茶葉光影、宣紙紋理、低調茶青金線邊框..."
+                <Textarea
+                  id="ann-details"
+                  rows={5}
+                  value={state.detailsInput}
+                  onChange={(e) => updateState({ detailsInput: e.target.value })}
+                  placeholder="輸入公休日期、恢復營業時間或限定優惠內容（支援換行）..."
                 />
               </div>
             </div>
@@ -1310,33 +1420,41 @@ export function AnnouncementStudio({
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="space-y-2">
                   <Badge variant="outline" className="text-[11px]">
-                    繁體中文公告文案 (可微調)
+                    繁體中文海報文案 (可微調)
                   </Badge>
                   <Input
-                    value={state.polishedCopy.titleZhTW}
-                    onChange={(e) =>
-                      updateState({
-                        polishedCopy: state.polishedCopy
-                          ? { ...state.polishedCopy, titleZhTW: e.target.value }
-                          : null,
-                      })
+                    value={
+                      state.polishedCopy.festiveHeadlineZhTW ||
+                      state.polishedCopy.titleZhTW
                     }
-                    className="bg-background text-sm font-semibold"
-                  />
-                  <Input
-                    value={state.polishedCopy.subtitleZhTW}
                     onChange={(e) =>
                       updateState({
                         polishedCopy: state.polishedCopy
                           ? {
                               ...state.polishedCopy,
-                              subtitleZhTW: e.target.value,
+                              festiveHeadlineZhTW: e.target.value,
+                              titleZhTW: e.target.value,
                             }
                           : null,
                       })
                     }
-                    placeholder="重點副標 / 日期"
-                    className="bg-background text-xs"
+                    placeholder="中文節日主標題"
+                    className="bg-background text-sm font-semibold"
+                  />
+                  <Input
+                    value={state.polishedCopy.ribbonNoticeZhTW || ""}
+                    onChange={(e) =>
+                      updateState({
+                        polishedCopy: state.polishedCopy
+                          ? {
+                              ...state.polishedCopy,
+                              ribbonNoticeZhTW: e.target.value,
+                            }
+                          : null,
+                      })
+                    }
+                    placeholder="中文緞帶橫幅標語"
+                    className="bg-background text-xs font-medium"
                   />
                   <Textarea
                     rows={3}
@@ -1353,33 +1471,41 @@ export function AnnouncementStudio({
                 </div>
                 <div className="space-y-2">
                   <Badge variant="outline" className="text-[11px]">
-                    English Commercial Copy (Editable)
+                    English Poster Copy (Editable)
                   </Badge>
                   <Input
-                    value={state.polishedCopy.titleEn}
-                    onChange={(e) =>
-                      updateState({
-                        polishedCopy: state.polishedCopy
-                          ? { ...state.polishedCopy, titleEn: e.target.value }
-                          : null,
-                      })
+                    value={
+                      state.polishedCopy.festiveHeadlineEn ||
+                      state.polishedCopy.titleEn
                     }
-                    className="bg-background text-sm font-semibold"
-                  />
-                  <Input
-                    value={state.polishedCopy.subtitleEn}
                     onChange={(e) =>
                       updateState({
                         polishedCopy: state.polishedCopy
                           ? {
                               ...state.polishedCopy,
-                              subtitleEn: e.target.value,
+                              festiveHeadlineEn: e.target.value,
+                              titleEn: e.target.value,
                             }
                           : null,
                       })
                     }
-                    placeholder="Key date / highlight"
-                    className="bg-background text-xs"
+                    placeholder="English Festive Headline"
+                    className="bg-background text-sm font-semibold"
+                  />
+                  <Input
+                    value={state.polishedCopy.ribbonNoticeEn || ""}
+                    onChange={(e) =>
+                      updateState({
+                        polishedCopy: state.polishedCopy
+                          ? {
+                              ...state.polishedCopy,
+                              ribbonNoticeEn: e.target.value,
+                            }
+                          : null,
+                      })
+                    }
+                    placeholder="English Ribbon Banner (e.g., WE WILL BE CLOSED)"
+                    className="bg-background text-xs font-medium"
                   />
                   <Textarea
                     rows={3}
@@ -1397,8 +1523,8 @@ export function AnnouncementStudio({
               </div>
 
               <BilingualPromptPanel
-                title="AI Brand-Locked Background Art Direction (Zero Logo / Zero Text)"
-                subtitle="English prompt is sent to Nano Banana to generate clean 4K frames with central 60% negative space."
+                title="AI Illustrated Boba & Holiday Scene Prompt (Zero Logo / Zero Text)"
+                subtitle="English prompt drives the 3-variant full-bleed hand-drawn storybook illustration generator."
                 prompt={state.polishedCopy.bilingualBgPrompt}
                 editableEnglish
                 onEnglishChange={(val) =>
@@ -1420,20 +1546,19 @@ export function AnnouncementStudio({
         </CardContent>
       </Card>
 
-      {/* Step 3: 3-Variant 4K Brand-Locked Background Generator */}
+      {/* Step 3: 3-Variant Vibrant 4K Illustrated Background Generator */}
       <Card className="border-border/80 bg-card/95 shadow-xs">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Palette className="size-4 text-[#4E8D7C]" />
-                3. AI 4K Safe-Margin Backgrounds (3 Variants · Zero AI Text/Logo)
+                3. Vibrant 4K Boba &amp; Holiday Illustrations (3 Distinct Variants · Zero AI Text/Logo)
               </CardTitle>
               <CardDescription>
-                Generates 3 clean 3840×3840 GOTCHA brand backgrounds (Light
-                Paper, Signature{" "}
-                <code className="font-mono text-xs">#4E8D7C</code> Teal, Modern
-                Stone) with open central negative space.
+                Generates 3 lively full-bleed hand-drawn storybook tea-shop
+                illustrations with open top 22% sky &amp; center banner space
+                ready for lossless GOTCHA logo &amp; ribbon compositing.
               </CardDescription>
             </div>
             <Button
@@ -1446,14 +1571,14 @@ export function AnnouncementStudio({
               {isGeneratingBg ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Generating 3 × 4K Brand Backgrounds…
+                  Illustrating 3 × 4K Posters…
                 </>
               ) : (
                 <>
                   <Wand2 className="size-4" />
                   {state.bgVariants.length > 0
-                    ? "Regenerate 3 × 4K Backgrounds"
-                    : "Generate 3 × 4K Brand Backgrounds"}
+                    ? "Regenerate 3 × 4K Illustrations"
+                    : "Generate 3 × 4K Illustrated Posters"}
                 </>
               )}
             </Button>
@@ -1490,7 +1615,7 @@ export function AnnouncementStudio({
                           />
                         ) : (
                           <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
-                            Loading 4K plate…
+                            Loading 4K illustration…
                           </div>
                         )}
                         <Badge
@@ -1502,8 +1627,8 @@ export function AnnouncementStudio({
                           )}
                         >
                           {variant.surfaceTone === "teal-dark"
-                            ? "Teal Dark · White Logo"
-                            : "Light · Green Logo"}
+                            ? "Teal Night · White Logo"
+                            : "Storybook Light · Green Logo"}
                         </Badge>
                         {isSelected && (
                           <Badge className="absolute top-2.5 right-2.5 gap-1 bg-emerald-600 text-[10px] text-white">
@@ -1529,7 +1654,7 @@ export function AnnouncementStudio({
               <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-muted/30 p-3.5 sm:flex-row sm:items-end">
                 <div className="flex-1 space-y-1">
                   <Label htmlFor="bg-revision" className="text-xs font-medium">
-                    Request Background Revisions (修改背景底圖 · 繁體中文或英文)
+                    Request Illustration Revisions (微調插畫角色或氛圍 · 繁體中文或英文)
                   </Label>
                   <Input
                     id="bg-revision"
@@ -1538,7 +1663,7 @@ export function AnnouncementStudio({
                       updateState({ revisionInput: e.target.value })
                     }
                     disabled={isRevisingBg}
-                    placeholder="例如：增加細緻金色春節光影、邊緣茶葉更柔和簡約..."
+                    placeholder="例如：增加更多飄雪與溫暖燈串、讓左下角的微笑珍奶杯更可愛一點..."
                     className="bg-background text-xs"
                   />
                 </div>
@@ -1554,7 +1679,7 @@ export function AnnouncementStudio({
                   ) : (
                     <RefreshCw className="size-3.5" />
                   )}
-                  Revise Backgrounds
+                  Revise Illustrations
                 </Button>
               </div>
             </>
@@ -1562,19 +1687,19 @@ export function AnnouncementStudio({
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/80 py-10 text-center">
               <ImagePlus className="size-7 text-[#4E8D7C]" />
               <p className="text-sm font-medium">
-                Click &ldquo;Generate 3 × 4K Brand Backgrounds&rdquo; to create
-                your clean GOTCHA announcement frames
+                Click &ldquo;Generate 3 × 4K Illustrated Posters&rdquo; to
+                create lively hand-drawn boba &amp; holiday scenes
               </p>
               <p className="text-xs text-muted-foreground">
-                AI generates only the decorative background &amp; framing—never
-                the GOTCHA logo or text.
+                AI paints full-bleed characters &amp; mascots along the edges
+                and bottom while keeping top header &amp; banner clean.
               </p>
             </div>
           )}
         </CardContent>
       </Card>
 
-      {/* Step 4: Lossless Sharp Compositor Studio */}
+      {/* Step 4: Lossless Sharp Poster Compositor */}
       {selectedBg && (
         <Card className="border-[#4E8D7C]/40 bg-card/95 shadow-sm">
           <CardHeader className="border-b border-border/70 pb-4">
@@ -1582,12 +1707,12 @@ export function AnnouncementStudio({
               <div>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Layers className="size-4 text-[#4E8D7C]" />
-                  4. Lossless 4K Sharp Logo &amp; Typography Compositor (無損合成 4K 主圖)
+                  4. Lossless 4K Sharp Logo + Ribbon Poster Compositor (無損合成海報主圖)
                 </CardTitle>
                 <CardDescription>
-                  Adjust logo color, layout, position, and typography language
-                  instantly—Sharp composites your exact transparent GOTCHA PNG
-                  logo with 0% distortion inside the 11-format Safe Zone.
+                  Combines your exact transparent GOTCHA PNG logo, expressive
+                  festive display headline, 3D folded ribbon banner, and
+                  high-contrast hours badge at 3840×3840.
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1624,6 +1749,45 @@ export function AnnouncementStudio({
           <CardContent className="grid gap-6 pt-5 lg:grid-cols-12">
             {/* Compositor Controls */}
             <div className="space-y-4 lg:col-span-5">
+              {/* Ribbon Accent Color */}
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold">
+                  Ribbon Banner Accent Color (緞帶橫幅配色)
+                </Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "auto-festive", label: "Auto 節慶配色" },
+                      { id: "gotcha-teal", label: "#4E8D7C 茶青" },
+                      { id: "warm-crimson", label: "喜慶暖紅" },
+                    ] as Array<{ id: AnnouncementRibbonAccent; label: string }>
+                  ).map((opt) => (
+                    <Button
+                      key={opt.id}
+                      type="button"
+                      size="sm"
+                      variant={
+                        state.ribbonAccent === opt.id ? "default" : "outline"
+                      }
+                      disabled={isCompositing}
+                      onClick={() => {
+                        updateState({ ribbonAccent: opt.id });
+                        void runSharpComposite(selectedBg, {
+                          ribbonAccent: opt.id,
+                        });
+                      }}
+                      className={cn(
+                        "text-xs",
+                        state.ribbonAccent === opt.id &&
+                          "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
+                      )}
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
               {/* Logo Variant */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">
@@ -1744,7 +1908,7 @@ export function AnnouncementStudio({
               {/* Display Language */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">
-                  Typography Language (海報文字語言)
+                  Poster Typography Language (海報文字語言)
                 </Label>
                 <div className="grid grid-cols-3 gap-2">
                   {(
@@ -1786,14 +1950,14 @@ export function AnnouncementStudio({
               {/* Text Color Override */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">
-                  Typography Color (字體品牌色)
+                  Typography Theme (字體明暗模式)
                 </Label>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
                       { id: "auto", label: "Auto 自動" },
-                      { id: "charcoal", label: "#595757 炭灰" },
-                      { id: "white", label: "#FFFFFF 純白" },
+                      { id: "charcoal", label: "淺底深字" },
+                      { id: "white", label: "深底白字" },
                     ] as const
                   ).map((opt) => (
                     <Button
@@ -1822,17 +1986,17 @@ export function AnnouncementStudio({
                 </div>
               </div>
 
-              {/* Soft Safe-Zone Panel Toggle */}
+              {/* Soft Translucent Details Badge Toggle */}
               <div className="flex items-center justify-between rounded-xl border border-border/80 bg-muted/35 p-3">
                 <div>
                   <Label
                     htmlFor="ann-text-panel"
                     className="text-xs font-semibold cursor-pointer"
                   >
-                    Soft Frosted Safe-Zone Card (柔霧文字框)
+                    Translucent Details Badge (柔霧資訊底卡)
                   </Label>
                   <p className="text-[11px] text-muted-foreground">
-                    Enhances legibility across all 11 platform crops
+                    Keeps hours &amp; promo text super crisp over illustrations
                   </p>
                 </div>
                 <Switch
@@ -1856,7 +2020,7 @@ export function AnnouncementStudio({
                   <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background/75 backdrop-blur-xs">
                     <Loader2 className="size-8 animate-spin text-[#4E8D7C]" />
                     <span className="text-xs font-semibold">
-                      Losslessly Compositing 3840×3840 Master via Sharp…
+                      Losslessly Compositing 3840×3840 Illustrated Poster…
                     </span>
                   </div>
                 )}
@@ -1874,7 +2038,7 @@ export function AnnouncementStudio({
                   </div>
                 )}
                 <Badge className="absolute bottom-3 left-3 bg-black/75 font-mono text-[10px] text-white backdrop-blur-xs">
-                  3840×3840 · Central 52% Safe-Zone Verified
+                  3840×3840 · Bold Poster Type + 3D Ribbon + Exact GOTCHA Logo
                 </Badge>
               </div>
             </div>
@@ -1898,8 +2062,7 @@ export function AnnouncementStudio({
                     {todayStr} - {announcementTitleForFiles} - V[N]
                   </code>{" "}
                   inside Google Drive and uploads all 11 standard platform sizes
-                  (4K Clean Background, 4K Master, Clover POS, Letter Portrait/Landscape,
-                  Website Desktop/Mobile, IG, Facebook, Uber Eats, DoorDash).
+                  cleanly inside it.
                 </CardDescription>
               </div>
 
@@ -1955,7 +2118,6 @@ export function AnnouncementStudio({
           </CardHeader>
 
           <CardContent className="space-y-4">
-            {/* Parent Drive Folder ID Override */}
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[260px] flex-1 space-y-1">
                 <Label htmlFor="ann-folder-id" className="text-xs font-medium">
@@ -1972,7 +2134,6 @@ export function AnnouncementStudio({
               </div>
             </div>
 
-            {/* Created Subfolder Success Banner */}
             {state.lastExportedFolder && (
               <Alert className="border-emerald-500/50 bg-emerald-500/10">
                 <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />
@@ -2007,7 +2168,6 @@ export function AnnouncementStudio({
               </Alert>
             )}
 
-            {/* Progress Bar */}
             {(isExportingDrive || state.exportProgress.length > 0) && (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
@@ -2023,14 +2183,12 @@ export function AnnouncementStudio({
               </div>
             )}
 
-            {/* Compact 11-Format Matrix */}
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {ANNOUNCEMENT_DELIVERABLES.map((spec) => {
                 const prog = state.exportProgress.find(
                   (p) => p.key === spec.key
                 );
-                const label =
-                  spec.kind === "cutout" ? "4K背景底圖" : spec.key;
+                const label = spec.kind === "cutout" ? "4K背景底圖" : spec.key;
                 return (
                   <div
                     key={spec.key}

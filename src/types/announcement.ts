@@ -61,6 +61,13 @@ export interface BrandAssetsListResponse {
   logos: Partial<Record<BrandLogoSlot, BrandLogoAssetInfo>>;
 }
 
+export type AnnouncementIllustrationTheme =
+  | "classic-boba"
+  | "christmas-winter"
+  | "thanksgiving-harvest"
+  | "halloween-spooky"
+  | "lunar-custom";
+
 export type AnnouncementCategory =
   | "holiday-hours"
   | "grand-opening"
@@ -78,7 +85,13 @@ export type AnnouncementDisplayLanguage = "zh-TW" | "en" | "bilingual";
 
 export type AnnouncementSurfaceTone = "light" | "teal-dark";
 
+export type AnnouncementRibbonAccent = "auto-festive" | "gotcha-teal" | "warm-crimson";
+
 export interface AnnouncementCopyDraft {
+  festiveHeadlineZhTW?: string;
+  festiveHeadlineEn?: string;
+  ribbonNoticeZhTW?: string;
+  ribbonNoticeEn?: string;
   titleZhTW: string;
   titleEn: string;
   subtitleZhTW: string;
@@ -126,13 +139,18 @@ export interface CompositeAnnouncementResponse {
 
 export interface AnnouncementWorkspaceState {
   projectId?: string;
+  illustrationTheme: AnnouncementIllustrationTheme;
+  customScenePrompt: string;
   category: AnnouncementCategory;
   tone: AnnouncementTone;
+  festiveHeadlineInput: string;
+  ribbonNoticeInput: string;
   titleInput: string;
   detailsInput: string;
   footerInput: string;
   atmosphereInput: string;
   selectedPaletteHex: string;
+  ribbonAccent: AnnouncementRibbonAccent;
   polishedCopy: AnnouncementCopyDraft | null;
   bgVariants: AnnouncementBgVariant[];
   selectedBgId: string | null;

@@ -18,8 +18,12 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const PolishCopyRequestSchema = z.object({
-  category: z.string().default("store-notice"),
-  tone: z.string().default("warm-minimal"),
+  illustrationTheme: z.string().default("classic-boba"),
+  customScenePrompt: z.string().default(""),
+  category: z.string().default("holiday-hours"),
+  tone: z.string().default("festive-editorial"),
+  festiveHeadlineInput: z.string().default(""),
+  ribbonNoticeInput: z.string().default(""),
   titleInput: z.string().default(""),
   detailsInput: z.string().default(""),
   footerInput: z.string().default(""),
@@ -30,6 +34,10 @@ const PolishCopyRequestSchema = z.object({
 });
 
 const PolishCopyOutputSchema = z.object({
+  festiveHeadlineZhTW: z.string().default(""),
+  festiveHeadlineEn: z.string().default(""),
+  ribbonNoticeZhTW: z.string().default(""),
+  ribbonNoticeEn: z.string().default(""),
   titleZhTW: z.string().default(""),
   titleEn: z.string().default(""),
   subtitleZhTW: z.string().default(""),
@@ -48,9 +56,10 @@ const PolishCopyOutputSchema = z.object({
 
 /**
  * POST /api/announcement/polish-copy
- * Polishes raw Traditional Chinese / English store announcement input into
- * refined bilingual commercial copy + a brand-locked GOTCHA background art
- * direction prompt (strictly zero logos/text in the AI background).
+ * Polishes raw Traditional Chinese / English store notice into vibrant festive
+ * poster copy (playful display headline, punchy ribbon banner callout, scannable
+ * hours/details, and warm sign-off) plus a hand-drawn Boba & Holiday storybook
+ * illustration direction prompt (zero AI-drawn logos/text).
  */
 export async function POST(req: NextRequest): Promise<Response> {
   try {
@@ -67,8 +76,12 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
 
     const {
+      illustrationTheme,
+      customScenePrompt,
       category,
       tone,
+      festiveHeadlineInput,
+      ribbonNoticeInput,
       titleInput,
       detailsInput,
       footerInput,
@@ -76,10 +89,15 @@ export async function POST(req: NextRequest): Promise<Response> {
       selectedPaletteHex,
     } = parsedReq.data;
 
-    if (!titleInput.trim() && !detailsInput.trim()) {
+    if (
+      !titleInput.trim() &&
+      !festiveHeadlineInput.trim() &&
+      !ribbonNoticeInput.trim() &&
+      !detailsInput.trim()
+    ) {
       throw new GeminiApiError({
         message:
-          "Please enter an Announcement Title or Details before polishing copy.",
+          "Please enter a Festive Headline, Ribbon Notice, or Details before polishing copy.",
         status: 400,
         retryable: false,
         code: "EMPTY_INPUT",
@@ -87,32 +105,42 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
 
     const prompt = [
-      "You are the Brand Creative Director for GOTCHA (嗑茶), a refined modern Taiwanese craft tea house.",
-      `Official GOTCHA Brand Palette: Primary Brand Teal/Green ${GOTCHA_BRAND_PALETTE.primaryTeal.hex} (${GOTCHA_BRAND_PALETTE.primaryTeal.cmyk}), Secondary Brand Charcoal Grey ${GOTCHA_BRAND_PALETTE.charcoalGrey.hex} (${GOTCHA_BRAND_PALETTE.charcoalGrey.cmyk}), and Crisp Pure White ${GOTCHA_BRAND_PALETTE.pureWhite.hex}.`,
-      `Announcement Category: ${category}`,
-      `Visual Tone: ${tone}`,
-      `Preferred Brand Accent Swatch: ${selectedPaletteHex}`,
-      `User Announcement Title Input: "${titleInput.trim()}"`,
-      `User Announcement Details Input: "${detailsInput.trim()}"`,
-      `User Footer / Store Info Input: "${footerInput.trim()}"`,
-      `User Background Atmosphere Idea: "${atmosphereInput.trim() || "(auto-recommend tasteful GOTCHA brand aesthetic)"}"`,
+      "You are the Creative Director & Illustrated Poster Copywriter for GOTCHA (嗑茶), a charming, vibrant modern Taiwanese boba & craft tea shop.",
+      `Official GOTCHA Brand Palette: Primary Brand Teal/Green ${GOTCHA_BRAND_PALETTE.primaryTeal.hex}, Charcoal Grey ${GOTCHA_BRAND_PALETTE.charcoalGrey.hex}, Pure White ${GOTCHA_BRAND_PALETTE.pureWhite.hex} (preferred emphasis: ${selectedPaletteHex}).`,
+      `Selected Illustration Theme: ${illustrationTheme}`,
+      `Custom Scene / Mascot Elements: "${customScenePrompt.trim() || "(use theme defaults with cute smiling boba milk tea cups & happy tapioca mascots)"}"`,
+      `Announcement Category: ${category} | Visual Tone: ${tone}`,
+      `User Festive Display Headline: "${festiveHeadlineInput.trim() || titleInput.trim()}"`,
+      `User Core Ribbon Banner Callout: "${ribbonNoticeInput.trim()}"`,
+      `User Details / Hours: "${detailsInput.trim()}"`,
+      `User Footer / Sign-off: "${footerInput.trim()}"`,
+      `Extra Atmosphere Notes: "${atmosphereInput.trim()}"`,
       "TASK:",
-      "1. Polish and elevate the announcement into crisp, polite, commercial-ready bilingual store copy (Traditional Chinese zh-TW and natural English). Keep titles concise (under 14 CJK chars / 6 English words), extract key dates/hours into `subtitleZhTW` / `subtitleEn`, format `bodyZhTW` / `bodyEn` into 2–4 clean scannable lines separated by newlines, and craft a warm `footerZhTW` / `footerEn`.",
-      "2. Write a bilingual visual background art-direction prompt (`bilingualBgPrompt`) harmonized strictly with GOTCHA's #4E8D7C teal green and #595757 charcoal grey palette, specifying generous clean negative space in the central 60% Safe Zone and ZERO logos, ZERO text, and ZERO watermarks (because the exact official GOTCHA PNG logo and typography will be composited programmatically via Sharp).",
+      "1. Craft warm, cheerful, super-legible holiday/store poster copy in BOTH Traditional Chinese (zh-TW) and natural English:",
+      "   - `festiveHeadlineZhTW` / `festiveHeadlineEn`: Bold joyful display greeting (e.g., '感恩節快樂' / 'Happy Thanksgiving!', '聖誕快樂' / 'Merry Christmas!', '萬聖節快樂' / 'Happy Halloween!', '新春快樂' / 'Happy Lunar New Year!', or warm boba shop greeting).",
+      "   - `ribbonNoticeZhTW` / `ribbonNoticeEn`: Punchy high-contrast ribbon banner notice (e.g., '今日公休' / 'WE WILL BE CLOSED', '連續三天買一送一' / 'BUY 1 GET 1 FREE', '營業時間調整' / 'SPECIAL HOLIDAY HOURS'). Keep very concise (under 12 CJK chars / 5 English words).",
+      "   - `subtitleZhTW` / `subtitleEn`: Key date or date-range highlight.",
+      "   - `bodyZhTW` / `bodyEn`: 2–3 crisp, friendly lines separated by \\n (hours, reopening date, or promo details).",
+      "   - `footerZhTW` / `footerEn`: Warm shop sign-off.",
+      "2. Write a rich bilingual art-direction prompt (`bilingualBgPrompt`) for a full-bleed hand-drawn storybook / cartoon boba tea shop illustration matching the selected holiday theme and custom mascots, harmonized with GOTCHA #4E8D7C teal accents — explicitly keeping the TOP 22% sky/header area and CENTER-MIDDLE message banner area clean and uncluttered, with ZERO text and ZERO logos drawn by AI.",
       "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
       JSON.stringify(
         {
+          festiveHeadlineZhTW: "string",
+          festiveHeadlineEn: "string",
+          ribbonNoticeZhTW: "string",
+          ribbonNoticeEn: "string",
           titleZhTW: "string",
           titleEn: "string",
-          subtitleZhTW: "string (key date, hours, or promo highlight in zh-TW)",
-          subtitleEn: "string (key date, hours, or promo highlight in English)",
-          bodyZhTW: "string (2-4 concise announcement lines separated by \\n)",
-          bodyEn: "string (2-4 concise announcement lines separated by \\n)",
+          subtitleZhTW: "string",
+          subtitleEn: "string",
+          bodyZhTW: "string",
+          bodyEn: "string",
           footerZhTW: "string",
           footerEn: "string",
           bilingualBgPrompt: {
-            zhTW: "string (Traditional Chinese background & decorative frame design description)",
-            en: "string (Concrete English background & decorative frame prompt harmonized with #4E8D7C and #595757, zero text/logos)",
+            zhTW: "string (Traditional Chinese hand-drawn boba & festive illustration scene description)",
+            en: "string (Vivid English storybook cartoon beverage shop illustration prompt with clean top 22% header & uncluttered center banner, zero text/logos)",
             reasoningZhTW: "string",
             reasoningEn: "string",
           },
@@ -131,7 +159,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           contents: prompt,
           config: {
             responseMimeType: "application/json",
-            temperature: 0.65,
+            temperature: 0.72,
           },
         }),
       { operationName: "announcement-polish-copy" }
@@ -141,15 +169,38 @@ export async function POST(req: NextRequest): Promise<Response> {
       extractJson<unknown>(extractTextFromResponse(response))
     );
 
+    const resolvedHeadlineZh =
+      parsed.festiveHeadlineZhTW.trim() ||
+      parsed.titleZhTW.trim() ||
+      festiveHeadlineInput.trim() ||
+      titleInput.trim();
+    const resolvedHeadlineEn =
+      parsed.festiveHeadlineEn.trim() ||
+      parsed.titleEn.trim() ||
+      festiveHeadlineInput.trim() ||
+      titleInput.trim();
+
     const payload: AnnouncementCopyDraft = {
-      titleZhTW: parsed.titleZhTW.trim() || titleInput.trim(),
-      titleEn: parsed.titleEn.trim() || titleInput.trim(),
+      festiveHeadlineZhTW: resolvedHeadlineZh,
+      festiveHeadlineEn: resolvedHeadlineEn,
+      ribbonNoticeZhTW:
+        parsed.ribbonNoticeZhTW.trim() || ribbonNoticeInput.trim(),
+      ribbonNoticeEn:
+        parsed.ribbonNoticeEn.trim() || ribbonNoticeInput.trim(),
+      titleZhTW: resolvedHeadlineZh,
+      titleEn: resolvedHeadlineEn,
       subtitleZhTW: parsed.subtitleZhTW.trim(),
       subtitleEn: parsed.subtitleEn.trim(),
       bodyZhTW: parsed.bodyZhTW.trim() || detailsInput.trim(),
       bodyEn: parsed.bodyEn.trim() || detailsInput.trim(),
-      footerZhTW: parsed.footerZhTW.trim() || footerInput.trim() || "GOTCHA 嗑茶 · 感謝您的支持",
-      footerEn: parsed.footerEn.trim() || footerInput.trim() || "GOTCHA · THANK YOU FOR YOUR SUPPORT",
+      footerZhTW:
+        parsed.footerZhTW.trim() ||
+        footerInput.trim() ||
+        "GOTCHA 嗑茶 · 感謝您的支持",
+      footerEn:
+        parsed.footerEn.trim() ||
+        footerInput.trim() ||
+        "GOTCHA · THANK YOU FOR YOUR SUPPORT",
       bilingualBgPrompt: {
         zhTW: parsed.bilingualBgPrompt.zhTW.trim(),
         en: parsed.bilingualBgPrompt.en.trim(),

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import type { ApiErrorResponse } from "@/types/studio";
 import type {
   AnnouncementDisplayLanguage,
+  AnnouncementIllustrationTheme,
+  AnnouncementRibbonAccent,
   AnnouncementSurfaceTone,
   BrandLogoLayout,
   BrandLogoPosition,
@@ -14,11 +16,19 @@ import { compositeAnnouncementMaster4k } from "@/lib/media/announcement-composit
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
+const VALID_THEMES: readonly AnnouncementIllustrationTheme[] = [
+  "classic-boba",
+  "christmas-winter",
+  "thanksgiving-harvest",
+  "halloween-spooky",
+  "lunar-custom",
+];
+
 /**
  * POST /api/announcement/composite
  * Losslessly composites the user's exact uploaded transparent GOTCHA PNG logo
- * (from the VPS Brand Logo Vault `data/brand-logos/`) and crisp CJK/English
- * announcement typography onto the selected 4K background plate via Sharp.
+ * (from the VPS Brand Logo Vault `data/brand-logos/`) and bold festive poster
+ * typography + decorative ribbon banner onto the 4K illustrated background plate.
  */
 export async function POST(req: NextRequest): Promise<Response> {
   try {
@@ -50,6 +60,20 @@ export async function POST(req: NextRequest): Promise<Response> {
       String(formData.get("surfaceTone") ?? "light") === "teal-dark"
         ? "teal-dark"
         : "light";
+
+    const rawTheme = String(formData.get("illustrationTheme") ?? "classic-boba");
+    const illustrationTheme: AnnouncementIllustrationTheme =
+      VALID_THEMES.includes(rawTheme as AnnouncementIllustrationTheme)
+        ? (rawTheme as AnnouncementIllustrationTheme)
+        : "classic-boba";
+
+    const rawRibbonAccent = String(
+      formData.get("ribbonAccent") ?? "auto-festive"
+    );
+    const ribbonAccent: AnnouncementRibbonAccent =
+      rawRibbonAccent === "gotcha-teal" || rawRibbonAccent === "warm-crimson"
+        ? rawRibbonAccent
+        : "auto-festive";
 
     const rawTextColorMode = String(formData.get("textColorMode") ?? "auto");
     const textColorMode: "auto" | "charcoal" | "white" =
@@ -84,11 +108,21 @@ export async function POST(req: NextRequest): Promise<Response> {
       logoBuffer,
       logoLayout,
       logoPosition,
+      illustrationTheme,
+      ribbonAccent,
       surfaceTone,
       textColorMode,
       displayLanguage,
       showTextPanel,
       kickerText: String(formData.get("kickerText") ?? "").trim() || undefined,
+      festiveHeadlineZhTW:
+        String(formData.get("festiveHeadlineZhTW") ?? "").trim() || undefined,
+      festiveHeadlineEn:
+        String(formData.get("festiveHeadlineEn") ?? "").trim() || undefined,
+      ribbonNoticeZhTW:
+        String(formData.get("ribbonNoticeZhTW") ?? "").trim() || undefined,
+      ribbonNoticeEn:
+        String(formData.get("ribbonNoticeEn") ?? "").trim() || undefined,
       titleZhTW: String(formData.get("titleZhTW") ?? "").trim() || undefined,
       titleEn: String(formData.get("titleEn") ?? "").trim() || undefined,
       subtitleZhTW:
