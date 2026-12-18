@@ -167,11 +167,11 @@ const ILLUSTRATION_THEMES: Array<{
   },
   {
     id: "lunar-custom",
-    labelEn: "Lunar New Year / Custom Holiday",
-    labelZh: "農曆新年 / 自訂節日元素",
+    labelEn: "Custom Holiday / Lunar New Year",
+    labelZh: "自訂節日元素 / 農曆新年",
     accentBg: "from-rose-500/20 to-amber-400/20",
     description:
-      "Festive red/gold lanterns, blossoms & boba mascots — or type any custom holiday elements below.",
+      "Your custom scene prompt takes top visual priority — or start with festive red/gold lanterns & boba mascots.",
     sampleHeadline: "Happy Lunar New Year!",
     sampleRibbon: "春節營業時間公告 · HOLIDAY HOURS",
     sampleDetails:
@@ -273,6 +273,7 @@ export function AnnouncementStudio({
   const [logoError, setLogoError] = useState<string | null>(null);
 
   // Pipeline action states
+  const [isAutoFilling, setIsAutoFilling] = useState(false);
   const [isPolishing, setIsPolishing] = useState(false);
   const [isGeneratingBg, setIsGeneratingBg] = useState(false);
   const [isRevisingBg, setIsRevisingBg] = useState(false);
@@ -413,6 +414,73 @@ export function AnnouncementStudio({
       footerInput: themeCard.sampleFooter,
       polishedCopy: null,
     });
+  };
+
+  const handleCustomSceneChange = (nextValue: string) => {
+    updateState((prev) => ({
+      ...prev,
+      customScenePrompt: nextValue,
+      illustrationTheme: "lunar-custom",
+      // Invalidate any stale preset bilingualBgPrompt so the user's new custom scene always takes top priority
+      polishedCopy: null,
+    }));
+  };
+
+  const handleAutoFillFromCustomScene = async () => {
+    const promptText = state.customScenePrompt.trim();
+    if (!promptText) {
+      setStudioError(
+        "Please enter your custom scene and announcement description above first."
+      );
+      return;
+    }
+
+    setIsAutoFilling(true);
+    setStudioError(null);
+    try {
+      const res = await fetch("/api/announcement/auto-fill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          customScenePrompt: promptText,
+          selectedPaletteHex: state.selectedPaletteHex,
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      const data = (await res.json()) as {
+        festiveHeadlineInput: string;
+        ribbonNoticeInput: string;
+        detailsInput: string;
+        footerInput: string;
+        polishedCopy: AnnouncementCopyDraft;
+      };
+
+      updateState({
+        illustrationTheme: "lunar-custom",
+        festiveHeadlineInput: data.festiveHeadlineInput,
+        titleInput: data.festiveHeadlineInput,
+        ribbonNoticeInput: data.ribbonNoticeInput,
+        detailsInput: data.detailsInput,
+        footerInput: data.footerInput,
+        polishedCopy: data.polishedCopy,
+      });
+
+      onNotify(
+        "AI extracted your Festive Headline, Ribbon Callout, Details & Footer from your custom scene prompt!"
+      );
+    } catch (err) {
+      setStudioError(
+        err instanceof Error
+          ? err.message
+          : "Failed to auto-fill headlines and announcement copy from prompt."
+      );
+    } finally {
+      setIsAutoFilling(false);
+    }
   };
 
   const handleUploadBrandLogo = async (slot: BrandLogoSlot, file: File) => {
@@ -654,7 +722,11 @@ export function AnnouncementStudio({
       const formData = new FormData();
       formData.append("mode", mode);
       formData.append("illustrationTheme", state.illustrationTheme);
-      formData.append("customScenePrompt", state.customScenePrompt.trim());
+      const trimmedCustomScene = state.customScenePrompt.trim();
+      formData.append("customScenePrompt", trimmedCustomScene);
+      if (state.illustrationTheme === "lunar-custom" && trimmedCustomScene) {
+        formData.append("prioritizeCustomScene", "true");
+      }
       formData.append("category", state.category);
       formData.append("tone", state.tone);
       formData.append(
@@ -1323,25 +1395,58 @@ export function AnnouncementStudio({
           </div>
 
           {/* Custom Scene / Mascot Character Prompt Input */}
-          <div className="space-y-1.5 rounded-xl border border-[#4E8D7C]/30 bg-[#4E8D7C]/[0.04] p-3.5">
-            <Label htmlFor="ann-custom-scene" className="text-xs font-semibold">
-              Custom Illustrated Scene &amp; Mascot Characters (自訂插畫場景與節日角色 · 繁體中文或英文)
-            </Label>
+          <div className="space-y-2.5 rounded-xl border border-[#4E8D7C]/35 bg-[#4E8D7C]/[0.05] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label htmlFor="ann-custom-scene" className="text-xs font-semibold">
+                Custom Illustrated Scene &amp; Mascot Characters (自訂插畫場景與節日角色 · 繁體中文或英文)
+              </Label>
+              {state.illustrationTheme === "lunar-custom" &&
+                state.customScenePrompt.trim() && (
+                  <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
+                    Custom Prompt Active · 自訂場景最優先
+                  </Badge>
+                )}
+            </div>
             <Textarea
               id="ann-custom-scene"
-              rows={2}
+              rows={3}
               value={state.customScenePrompt}
-              onChange={(e) =>
-                updateState({ customScenePrompt: e.target.value })
-              }
-              placeholder="例如：可愛戴聖誕帽的珍奶杯、微笑珍珠角色、聖誕老人、雪人、薑餅人、溫暖串燈..."
+              onChange={(e) => handleCustomSceneChange(e.target.value)}
+              placeholder="例如：慈祥的歡樂的聖誕老人騎乘著馴鹿雪橇，並且有卡通珍珠角色珍珠奶茶、雪花及覆蓋白雪的松樹，公告12/24-12/26店休"
               className="bg-background text-sm"
             />
-            <p className="text-[11px] text-muted-foreground">
-              Characters &amp; boba mascots are illustrated along the bottom &amp;
-              outer borders while keeping the top 22% header and center banner
-              clean for your GOTCHA logo and typography.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
+              <Button
+                type="button"
+                size="sm"
+                disabled={
+                  isAutoFilling ||
+                  isPolishing ||
+                  isGeneratingBg ||
+                  !state.customScenePrompt.trim()
+                }
+                onClick={() => void handleAutoFillFromCustomScene()}
+                className="gap-1.5 bg-gradient-to-r from-[#4E8D7C] to-emerald-600 text-white shadow-xs hover:from-[#3f7566] hover:to-emerald-700"
+              >
+                {isAutoFilling ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    AI 正在拆解標題與公告文案…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="size-3.5" />
+                    AI Auto-Fill Headlines &amp; Details from Above (從上方描述自動填入標題與公告)
+                  </>
+                )}
+              </Button>
+              <p className="text-[11px] text-muted-foreground">
+                Editing above automatically switches to{" "}
+                <strong className="text-foreground">Custom Holiday</strong> so
+                your custom scene takes top visual priority (with clean top 22%
+                header &amp; center banner).
+              </p>
+            </div>
           </div>
 
           {/* Festive Headline + Ribbon Notice + Hours/Details */}
@@ -1357,12 +1462,23 @@ export function AnnouncementStudio({
                 <Input
                   id="ann-festive-headline"
                   value={state.festiveHeadlineInput}
-                  onChange={(e) =>
-                    updateState({
-                      festiveHeadlineInput: e.target.value,
-                      titleInput: e.target.value,
-                    })
-                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    updateState((prev) => ({
+                      ...prev,
+                      festiveHeadlineInput: val,
+                      titleInput: val,
+                      polishedCopy: prev.polishedCopy
+                        ? {
+                            ...prev.polishedCopy,
+                            festiveHeadlineZhTW: val,
+                            festiveHeadlineEn: val,
+                            titleZhTW: val,
+                            titleEn: val,
+                          }
+                        : null,
+                    }));
+                  }}
                   placeholder="例如：Happy Thanksgiving! / Merry Christmas! / 新春快樂"
                   className="font-semibold"
                 />
@@ -1378,9 +1494,20 @@ export function AnnouncementStudio({
                 <Input
                   id="ann-ribbon-notice"
                   value={state.ribbonNoticeInput}
-                  onChange={(e) =>
-                    updateState({ ribbonNoticeInput: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    updateState((prev) => ({
+                      ...prev,
+                      ribbonNoticeInput: val,
+                      polishedCopy: prev.polishedCopy
+                        ? {
+                            ...prev.polishedCopy,
+                            ribbonNoticeZhTW: val,
+                            ribbonNoticeEn: val,
+                          }
+                        : null,
+                    }));
+                  }}
                   placeholder="例如：WE WILL BE CLOSED · 今日公休 / BUY 1 GET 1 FREE"
                 />
               </div>
@@ -1392,7 +1519,20 @@ export function AnnouncementStudio({
                 <Input
                   id="ann-footer"
                   value={state.footerInput}
-                  onChange={(e) => updateState({ footerInput: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    updateState((prev) => ({
+                      ...prev,
+                      footerInput: val,
+                      polishedCopy: prev.polishedCopy
+                        ? {
+                            ...prev.polishedCopy,
+                            footerZhTW: val,
+                            footerEn: val,
+                          }
+                        : null,
+                    }));
+                  }}
                   placeholder="GOTCHA 嗑茶 · Thank You For Your Support"
                 />
               </div>
@@ -1407,7 +1547,20 @@ export function AnnouncementStudio({
                   id="ann-details"
                   rows={5}
                   value={state.detailsInput}
-                  onChange={(e) => updateState({ detailsInput: e.target.value })}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    updateState((prev) => ({
+                      ...prev,
+                      detailsInput: val,
+                      polishedCopy: prev.polishedCopy
+                        ? {
+                            ...prev.polishedCopy,
+                            bodyZhTW: val,
+                            bodyEn: val,
+                          }
+                        : null,
+                    }));
+                  }}
                   placeholder="輸入公休日期、恢復營業時間或限定優惠內容（支援換行）..."
                 />
               </div>

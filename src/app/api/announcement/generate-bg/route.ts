@@ -126,40 +126,92 @@ function parseIllustrationTheme(raw: string): AnnouncementIllustrationTheme {
     : "classic-boba";
 }
 
+function buildCustomSceneTranslationPrompt(params: {
+  customSceneRaw: string;
+  bgPromptEnInput: string;
+  revisionInstruction: string;
+}): string {
+  return [
+    "You are an expert commercial children's storybook & boba shop illustration art director.",
+    "Convert the user's input into vivid, richly detailed ENGLISH visual illustration directives for an image generation model.",
+    "CRITICAL RULES:",
+    "1. For `visualSceneEn`: Faithfully include EVERY character, mascot, boba drink, holiday prop, weather element, scenery, and joyful mood mentioned in the user's custom scene. Enrich it into vivid hand-drawn gouache/storybook visual details.",
+    "2. STRIP ALL TEXT/DATES/ANNOUNCEMENT NOTICES from `visualSceneEn` (for example, remove phrases like '公告12/24-12/26店休', 'Closed Dec 24-26', 'BUY 1 GET 1', store hours, or titles) so the image generator NEVER tries to paint words or numbers onto the artwork.",
+    "3. For `paletteMoodEn`: Suggest a cohesive, vibrant storybook color palette that naturally matches the user's custom scene (for example, snowy festive crimson/pine/gold for Santa & sleigh, warm autumn amber for Thanksgiving, twilight purple/orange for Halloween) harmonized with GOTCHA signature teal (#4E8D7C).",
+    "4. If `extraDirection` or `revisionInstruction` is provided in Chinese or English, translate it into concise, clear English visual instructions.",
+    `User Custom Scene Input: ${JSON.stringify(params.customSceneRaw)}`,
+    `Extra Art Direction Input: ${JSON.stringify(params.bgPromptEnInput)}`,
+    `Revision Instruction Input: ${JSON.stringify(params.revisionInstruction)}`,
+    "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
+    JSON.stringify(
+      {
+        visualSceneEn: "string",
+        paletteMoodEn: "string",
+        extraDirectionEn: "string",
+        translatedRevisionEn: "string",
+      },
+      null,
+      2
+    ),
+  ].join("\n\n");
+}
+
 function buildIllustrationBgPrompt(params: {
   theme: AnnouncementIllustrationTheme;
+  prioritizeCustomScene: boolean;
   variant: BgVariantSpec;
   category: string;
   tone: string;
   customSceneEn: string;
+  customPaletteMoodEn?: string;
   bgPromptEn: string;
   selectedPaletteHex: string;
   revisionInstructionEn?: string;
 }): string {
   const {
     theme,
+    prioritizeCustomScene,
     variant,
     category,
     tone,
     customSceneEn,
+    customPaletteMoodEn,
     bgPromptEn,
     selectedPaletteHex,
     revisionInstructionEn,
   } = params;
 
   const recipe = THEME_RECIPES[theme];
+  const useCustomAsPrimary =
+    Boolean(customSceneEn.trim()) &&
+    (theme === "lunar-custom" || prioritizeCustomScene);
+
+  const primarySceneBlock = useCustomAsPrimary
+    ? `PRIMARY VISUAL SCENE & CHARACTERS (STRICT USER CUSTOM DIRECTIVE — TOP PRIORITY): Illustrate these exact user-requested characters, boba mascots, holiday props, and scenery in an adorable, vibrant hand-drawn cartoon storybook style: ${customSceneEn.trim()}. Follow this user scene faithfully—do NOT substitute or inject unrelated holiday motifs (such as pumpkins, turkeys, or lanterns) unless explicitly requested above.`
+    : [
+        customSceneEn.trim()
+          ? `PRIMARY USER SCENE & MASCOT ELEMENTS (TOP PRIORITY): Faithfully illustrate these exact requested characters, holiday props, and details in an adorable hand-drawn cartoon storybook style: ${customSceneEn.trim()}.`
+          : "",
+        `SUPPORTING THEME STYLE (${recipe.labelEn}): ${recipe.charactersAndPropsEn}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+  const paletteBlock =
+    useCustomAsPrimary && customPaletteMoodEn?.trim()
+      ? customPaletteMoodEn.trim()
+      : useCustomAsPrimary
+        ? "Vibrant, joyful storybook illustration color palette naturally matching the user's requested holiday/scene, harmonized gracefully with GOTCHA brand colors."
+        : recipe.paletteMoodEn;
 
   const lines = [
     "TASK: Create a vibrant, charming, full-bleed 1:1 square HAND-DRAWN BOBA & TEA SHOP CARTOON/STORYBOOK ILLUSTRATION POSTER BACKGROUND (NO plain sterile white border frames!).",
-    `THEME & CHARACTERS (${recipe.labelEn}): ${recipe.charactersAndPropsEn}`,
-    customSceneEn
-      ? `CUSTOM USER SCENE & MASCOT ELEMENTS (HIGHEST PRIORITY): Seamlessly illustrate these exact requested characters, holiday props, and details in the same adorable hand-drawn cartoon storybook style: ${customSceneEn}.`
-      : "",
+    primarySceneBlock,
     `ILLUSTRATION STYLE & COMPOSITION VARIANT: ${variant.compositionDirectiveEn}`,
-    `COLOR HARMONY: ${recipe.paletteMoodEn} Harmonize gracefully with GOTCHA brand colors — Primary Teal ${GOTCHA_BRAND_PALETTE.primaryTeal.hex}, Charcoal ${GOTCHA_BRAND_PALETTE.charcoalGrey.hex}, and Crisp White ${GOTCHA_BRAND_PALETTE.pureWhite.hex} (accent preference: ${selectedPaletteHex}).`,
+    `COLOR HARMONY: ${paletteBlock} Harmonize gracefully with GOTCHA brand colors — Primary Teal ${GOTCHA_BRAND_PALETTE.primaryTeal.hex}, Charcoal ${GOTCHA_BRAND_PALETTE.charcoalGrey.hex}, and Crisp White ${GOTCHA_BRAND_PALETTE.pureWhite.hex} (accent preference: ${selectedPaletteHex}).`,
     `POSTER CONTEXT: Store announcement category "${category}", mood "${tone}". ${bgPromptEn ? `Additional creative direction: ${bgPromptEn}` : ""}`,
     "OPEN HEADER & MESSAGE BANNER NEGATIVE SPACE (CRITICAL LAYOUT RULE): Frame the richly illustrated cartoon characters, boba cups, mascots, and festive props along the LOWER 30% FOREGROUND, BOTTOM CORNERS, and OUTER LEFT/RIGHT EDGES. Deliberately keep (1) the TOP 22% sky/header area and (2) the CENTER-MIDDLE horizontal message area calm, softly shaded, and completely uncluttered so an overlaid brand logo and bold ribbon banner pop with high contrast.",
-    "STRICT ZERO-TEXT & ZERO-LOGO PROHIBITION (ABSOLUTE RULE): DO NOT draw, paint, write, or hallucinate ANY text, words, greeting letters, numbers, Chinese characters, brand logos, cup labels with words, signs with writing, watermarks, or seals ANYWHERE in the illustration. Every cup and sign must be 100% blank of letters—our lossless Sharp engine composites the exact official GOTCHA PNG logo and display typography separately.",
+    "STRICT ZERO-TEXT & ZERO-LOGO PROHIBITION (ABSOLUTE RULE): DO NOT draw, paint, write, or hallucinate ANY text, words, greeting letters, numbers, dates, Chinese characters, brand logos, cup labels with words, signs with writing, watermarks, or seals ANYWHERE in the illustration. Every cup and sign must be 100% blank of letters—our lossless Sharp engine composites the exact official GOTCHA PNG logo and display typography separately.",
     "PRINT & MULTI-CROP QUALITY: Rich editorial storybook gouache/watercolor texture, warm inviting lighting, crisp charming character expressions, full-bleed artwork extending smoothly to all four edges with zero white borders, zero mockups, and zero device frames.",
   ];
 
@@ -188,6 +240,9 @@ export async function POST(req: NextRequest): Promise<Response> {
     const customSceneRaw = String(
       formData.get("customScenePrompt") ?? ""
     ).trim();
+    const prioritizeCustomScene =
+      String(formData.get("prioritizeCustomScene") ?? "").trim() === "true" ||
+      (theme === "lunar-custom" && Boolean(customSceneRaw));
     const category = String(formData.get("category") ?? "holiday-hours").trim();
     const tone = String(formData.get("tone") ?? "festive-editorial").trim();
     const bgPromptEnInput = String(formData.get("bgPromptEn") ?? "").trim();
@@ -205,27 +260,68 @@ export async function POST(req: NextRequest): Promise<Response> {
 
     const ai = getGeminiClient();
 
-    // Auto-translate Traditional Chinese custom scene prompts, atmosphere, or revisions to English
+    // Translate custom scene prompt into vivid visual-only English (stripping dates/notice words)
+    // and translate any non-ASCII atmosphere/revision instructions.
     let translatedRevisionEn: string | undefined;
     let resolvedBgPromptEn = bgPromptEnInput;
     let resolvedCustomSceneEn = customSceneRaw;
+    let customPaletteMoodEn: string | undefined;
 
-    const needsTranslation =
+    const shouldTranslateCustomScene =
+      Boolean(customSceneRaw) &&
+      (containsNonAscii(customSceneRaw) || prioritizeCustomScene);
+    const needsOtherTranslation =
       (revisionInstruction && containsNonAscii(revisionInstruction)) ||
-      (bgPromptEnInput && containsNonAscii(bgPromptEnInput)) ||
-      (customSceneRaw && containsNonAscii(customSceneRaw));
+      (bgPromptEnInput && containsNonAscii(bgPromptEnInput));
 
-    if (needsTranslation) {
+    if (shouldTranslateCustomScene) {
+      const { result: sceneRes } = await withModelFallback(
+        getTextModelCandidates(),
+        (model) =>
+          ai.models.generateContent({
+            model,
+            contents: buildCustomSceneTranslationPrompt({
+              customSceneRaw,
+              bgPromptEnInput,
+              revisionInstruction,
+            }),
+            config: {
+              responseMimeType: "application/json",
+              temperature: 0.25,
+            },
+          }),
+        { operationName: "announcement-custom-scene-translate" }
+      );
+
+      const parsed = z
+        .object({
+          visualSceneEn: z.string().default(""),
+          paletteMoodEn: z.string().default(""),
+          extraDirectionEn: z.string().default(""),
+          translatedRevisionEn: z.string().default(""),
+        })
+        .parse(extractJson<unknown>(extractTextFromResponse(sceneRes)));
+
+      if (parsed.visualSceneEn.trim()) {
+        resolvedCustomSceneEn = parsed.visualSceneEn.trim();
+      }
+      if (parsed.paletteMoodEn.trim()) {
+        customPaletteMoodEn = parsed.paletteMoodEn.trim();
+      }
+      if (bgPromptEnInput && parsed.extraDirectionEn.trim()) {
+        resolvedBgPromptEn = parsed.extraDirectionEn.trim();
+      }
+      if (revisionInstruction) {
+        translatedRevisionEn =
+          parsed.translatedRevisionEn.trim() || revisionInstruction;
+      }
+    } else if (needsOtherTranslation) {
       const { result: normRes } = await withModelFallback(
         getTextModelCandidates(),
         (model) =>
           ai.models.generateContent({
             model,
             contents: buildEnglishNormalizationPrompt({
-              drinkName:
-                customSceneRaw && containsNonAscii(customSceneRaw)
-                  ? customSceneRaw
-                  : undefined,
               ingredients:
                 bgPromptEnInput && containsNonAscii(bgPromptEnInput)
                   ? bgPromptEnInput
@@ -245,15 +341,11 @@ export async function POST(req: NextRequest): Promise<Response> {
 
       const parsed = z
         .object({
-          drinkNameEn: z.string().default(""),
           ingredientsEn: z.string().default(""),
           translatedRevisionEn: z.string().default(""),
         })
         .parse(extractJson<unknown>(extractTextFromResponse(normRes)));
 
-      if (customSceneRaw && containsNonAscii(customSceneRaw)) {
-        resolvedCustomSceneEn = parsed.drinkNameEn.trim() || customSceneRaw;
-      }
       if (bgPromptEnInput && containsNonAscii(bgPromptEnInput)) {
         resolvedBgPromptEn = parsed.ingredientsEn.trim() || bgPromptEnInput;
       }
@@ -285,10 +377,12 @@ export async function POST(req: NextRequest): Promise<Response> {
       async (spec): Promise<AnnouncementBgVariantDTO> => {
         const promptEn = buildIllustrationBgPrompt({
           theme,
+          prioritizeCustomScene,
           variant: spec,
           category,
           tone,
           customSceneEn: resolvedCustomSceneEn,
+          customPaletteMoodEn,
           bgPromptEn: resolvedBgPromptEn,
           selectedPaletteHex,
           revisionInstructionEn: translatedRevisionEn,

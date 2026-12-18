@@ -90,6 +90,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     } = parsedReq.data;
 
     if (
+      !customScenePrompt.trim() &&
       !titleInput.trim() &&
       !festiveHeadlineInput.trim() &&
       !ribbonNoticeInput.trim() &&
@@ -97,18 +98,21 @@ export async function POST(req: NextRequest): Promise<Response> {
     ) {
       throw new GeminiApiError({
         message:
-          "Please enter a Festive Headline, Ribbon Notice, or Details before polishing copy.",
+          "Please enter a Custom Scene description, Festive Headline, Ribbon Notice, or Details before polishing copy.",
         status: 400,
         retryable: false,
         code: "EMPTY_INPUT",
       });
     }
 
+    const customSceneDirective = customScenePrompt.trim()
+      ? `USER CUSTOM SCENE & MASCOT ELEMENTS (HIGHEST PRIORITY — FOLLOW THIS SCENE FAITHFULLY, DO NOT OVERRIDE WITH UNRELATED HOLIDAY PRESETS): "${customScenePrompt.trim()}"`
+      : `Selected Illustration Theme: ${illustrationTheme} (use theme defaults with cute smiling boba milk tea cups & happy tapioca mascots)`;
+
     const prompt = [
       "You are the Creative Director & Illustrated Poster Copywriter for GOTCHA (嗑茶), a charming, vibrant modern Taiwanese boba & craft tea shop.",
       `Official GOTCHA Brand Palette: Primary Brand Teal/Green ${GOTCHA_BRAND_PALETTE.primaryTeal.hex}, Charcoal Grey ${GOTCHA_BRAND_PALETTE.charcoalGrey.hex}, Pure White ${GOTCHA_BRAND_PALETTE.pureWhite.hex} (preferred emphasis: ${selectedPaletteHex}).`,
-      `Selected Illustration Theme: ${illustrationTheme}`,
-      `Custom Scene / Mascot Elements: "${customScenePrompt.trim() || "(use theme defaults with cute smiling boba milk tea cups & happy tapioca mascots)"}"`,
+      customSceneDirective,
       `Announcement Category: ${category} | Visual Tone: ${tone}`,
       `User Festive Display Headline: "${festiveHeadlineInput.trim() || titleInput.trim()}"`,
       `User Core Ribbon Banner Callout: "${ribbonNoticeInput.trim()}"`,
@@ -122,7 +126,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       "   - `subtitleZhTW` / `subtitleEn`: Key date or date-range highlight.",
       "   - `bodyZhTW` / `bodyEn`: 2–3 crisp, friendly lines separated by \\n (hours, reopening date, or promo details).",
       "   - `footerZhTW` / `footerEn`: Warm shop sign-off.",
-      "2. Write a rich bilingual art-direction prompt (`bilingualBgPrompt`) for a full-bleed hand-drawn storybook / cartoon boba tea shop illustration matching the selected holiday theme and custom mascots, harmonized with GOTCHA #4E8D7C teal accents — explicitly keeping the TOP 22% sky/header area and CENTER-MIDDLE message banner area clean and uncluttered, with ZERO text and ZERO logos drawn by AI.",
+      "2. Write a rich bilingual art-direction prompt (`bilingualBgPrompt`) for a full-bleed hand-drawn storybook / cartoon boba tea shop illustration strictly matching the user's custom scene & mascots (if provided, NEVER overriding with an unrelated preset), harmonized with GOTCHA #4E8D7C teal accents — stripping all dates/text notices from the visual prompt, explicitly keeping the TOP 22% sky/header area and CENTER-MIDDLE message banner area clean and uncluttered, with ZERO text and ZERO logos drawn by AI.",
       "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
       JSON.stringify(
         {
