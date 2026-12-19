@@ -46,11 +46,18 @@ const TEMPERATURE_OPTIONS: {
   { value: "hot", label: "Hot Drink", zhLabel: "熱飲 / 溫潤蒸氣", icon: Flame },
 ];
 
-const ATMOSPHERE_PRESETS = [
+const BEVERAGE_ATMOSPHERE_PRESETS = [
   "夏日午後陽光灑落天然石材吧台、清透果香與沁涼水珠",
   "日系極簡原木茶室、溫潤散射自然光、質感手作職人氛圍",
   "摩登精品咖啡廳水磨石檯面、逆光透亮琥珀茶色與俐落陰影",
   "微醺都會夜間吧台、高級戲劇光影與冰塊晶透折射",
+];
+
+const SNACK_ATMOSPHERE_PRESETS = [
+  "Warm Artisan Bakery Morning Light · 歐式手作烘焙晨光與天然亞麻石材檯面",
+  "Authentic Dim Sum Tea House Steam & Wood · 港式茶樓溫潤原木、熱氣蒸騰與暖光側逆光",
+  "Minimalist Japanese Sushi Counter · 日系極簡檜木壽司吧台、純淨柔光與職人石板器皿",
+  "Boutique Patisserie Marble & Golden Hour · 精品法式甜點大理石桌面、酥脆焦糖金黃光澤",
 ];
 
 export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
@@ -64,6 +71,14 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
     en: string;
   } | null>(null);
 
+  const isSnackMode =
+    state.productCategory === "snack" ||
+    (state.productCategory !== "beverage" &&
+      state.detectedProductCategory === "snack");
+  const ATMOSPHERE_PRESETS = isSnackMode
+    ? SNACK_ATMOSPHERE_PRESETS
+    : BEVERAGE_ATMOSPHERE_PRESETS;
+
   const handleGenerateAtmosphere = async () => {
     setLoading(true);
     setError(null);
@@ -74,6 +89,7 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
       formData.append("ingredients", state.ingredients.trim());
       formData.append("userAtmosphere", state.atmosphereInput.trim());
       formData.append("temperature", state.temperature);
+      formData.append("productCategory", state.productCategory ?? "auto");
 
       const blobKey =
         activeItem?.cutoutStatus === "done" && activeItem.cutoutBlobKey
@@ -85,7 +101,7 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
         if (blob) {
           formData.append(
             "image",
-            new File([blob], activeItem?.fileName || "beverage.png", {
+            new File([blob], activeItem?.fileName || "product.png", {
               type: blob.type || "image/png",
             })
           );
@@ -116,6 +132,9 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
           state.temperature === "auto"
             ? data.detectedTemperature
             : state.temperature,
+        ...(data.detectedProductCategory
+          ? { detectedProductCategory: data.detectedProductCategory }
+          : {}),
         atmospherePrompt: {
           zhTW: data.bilingualPrompt.zhTW,
           en: data.bilingualPrompt.en,
@@ -162,7 +181,9 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
               STEP 03
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-              AI Smart Atmosphere &amp; Trend Styling
+              {isSnackMode
+                ? "AI Culinary & Food Styling Direction"
+                : "AI Smart Atmosphere & Trend Styling"}
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
@@ -170,8 +191,8 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Describe your desired mood in Traditional Chinese or English, choose
-            beverage temperature, and let Gemini compose a high-craft commercial
-            photography scene calibrated to current beverage design trends.
+            serving temperature, and let Gemini compose an appetizing commercial
+            photography scene calibrated to beverage &amp; culinary trends.
           </p>
         </div>
 

@@ -11,12 +11,16 @@ import {
   getTextModelCandidates,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
-import { buildSuggestNamePrompt } from "@/lib/ai/prompts";
+import {
+  buildSuggestNamePrompt,
+  parseProductCategory,
+} from "@/lib/ai/prompts";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
 const SuggestNameOutputSchema = z.object({
+  detectedProductCategory: z.enum(["beverage", "snack"]).optional(),
   suggestions: z
     .array(
       z.object({
@@ -41,12 +45,15 @@ export async function POST(req: NextRequest) {
     const imageEntry = formData.get("image");
     const drinkName = String(formData.get("drinkName") ?? "").trim();
     const ingredients = String(formData.get("ingredients") ?? "").trim();
+    const productCategory = parseProductCategory(
+      String(formData.get("productCategory") ?? "auto")
+    );
 
     const hasImage = imageEntry instanceof File && imageEntry.size > 0;
     if (!hasImage && !drinkName && !ingredients) {
       throw new GeminiApiError({
         message:
-          "Please provide at least a beverage image, drink name, or ingredients to suggest names.",
+          "Please provide at least a product image, name, or ingredients to suggest names.",
         status: 400,
         retryable: false,
         code: "EMPTY_INPUT",
@@ -66,6 +73,7 @@ export async function POST(req: NextRequest) {
       drinkName,
       ingredients,
       hasImage,
+      productCategory,
     });
     parts.push({ text: promptText });
 
@@ -88,9 +96,15 @@ export async function POST(req: NextRequest) {
     const rawText = extractTextFromResponse(response);
     const parsed = SuggestNameOutputSchema.parse(extractJson<unknown>(rawText));
 
+    const detectedProductCategory =
+      productCategory === "beverage" || productCategory === "snack"
+        ? productCategory
+        : parsed.detectedProductCategory;
+
     const payload: SuggestNameResponse = {
       suggestions: parsed.suggestions.slice(0, 4),
       bilingualPrompt: parsed.bilingualPrompt,
+      ...(detectedProductCategory ? { detectedProductCategory } : {}),
     };
 
     return NextResponse.json<SuggestNameResponse>(payload, { status: 200 });

@@ -35,7 +35,7 @@ interface Step2DrinkNameProps {
   studio: StudioController;
 }
 
-const QUICK_TOPPINGS = [
+const QUICK_BEVERAGE_TOPPINGS = [
   "新鮮紅葡萄柚果粒",
   "愛玉",
   "冰塊",
@@ -46,6 +46,19 @@ const QUICK_TOPPINGS = [
   "椰果",
   "寒天晶球",
   "新鮮草莓丁",
+];
+
+const QUICK_SNACK_INGREDIENTS = [
+  "千層酥皮",
+  "焦糖卡士達蛋液",
+  "鮮甜整隻蝦仁",
+  "水晶澄粉薄皮",
+  "現烤格紋鬆餅",
+  "炙燒鮭魚與酪梨",
+  "手工黑糖鮮奶油",
+  "宇治抹茶淋醬",
+  "新鮮草莓與糖粉",
+  "竹蒸籠現蒸熱氣",
 ];
 
 function parseIngredientTags(raw: string): string[] {
@@ -62,6 +75,15 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
   const [tagDraft, setTagDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const isSnackMode =
+    state.productCategory === "snack" ||
+    (state.productCategory !== "beverage" &&
+      state.detectedProductCategory === "snack");
+
+  const QUICK_TOPPINGS = isSnackMode
+    ? QUICK_SNACK_INGREDIENTS
+    : QUICK_BEVERAGE_TOPPINGS;
 
   const ingredientTags = useMemo(
     () => parseIngredientTags(state.ingredients),
@@ -92,6 +114,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
       const formData = new FormData();
       formData.append("drinkName", state.drinkName.trim());
       formData.append("ingredients", state.ingredients.trim());
+      formData.append("productCategory", state.productCategory ?? "auto");
 
       const blobKey =
         activeItem?.cutoutStatus === "done" && activeItem.cutoutBlobKey
@@ -103,7 +126,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
         if (blob) {
           formData.append(
             "image",
-            new File([blob], activeItem?.fileName || "beverage.png", {
+            new File([blob], activeItem?.fileName || "product.png", {
               type: blob.type || "image/png",
             })
           );
@@ -123,12 +146,15 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
       updateState({
         nameSuggestions: data.suggestions ?? [],
         namePrompt: data.bilingualPrompt ?? null,
+        ...(data.detectedProductCategory
+          ? { detectedProductCategory: data.detectedProductCategory }
+          : {}),
       });
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Failed to generate drink name suggestions."
+          : "Failed to generate product name suggestions."
       );
     } finally {
       setLoading(false);
@@ -155,16 +181,21 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
               STEP 02
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-              Multimodal Gemini Naming
+              {isSnackMode
+                ? "Multimodal Snack & Culinary Naming"
+                : "Multimodal Gemini Naming"}
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
-            Drink Name &amp; Ingredients
+            {isSnackMode
+              ? "Snack / Dish Name & Ingredients"
+              : "Product Name & Ingredients"}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Define your commercial drink name (also used in Google Drive
-            versioned filenames) and visual ingredients/toppings, or let Gemini
-            inspect the beverage cup and propose high-converting menu names.
+            Define your commercial beverage or snack name (also used in Google
+            Drive versioned subfolder &amp; filenames) and key ingredients, or
+            let Gemini inspect the photo and suggest mouthwatering menu names
+            (e.g., 葡式千層蛋塔 / 水晶鮮蝦餃 / 葡萄柚綠茶).
           </p>
         </div>
 

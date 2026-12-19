@@ -36,6 +36,8 @@ export function createInitialWorkspaceState(): StudioWorkspaceState {
     projectCreatedAt: undefined,
     projectLastSyncedAt: undefined,
     activeStep: 1,
+    productCategory: "auto",
+    detectedProductCategory: undefined,
     items: [],
     activeItemId: null,
     drinkName: "",
@@ -52,6 +54,10 @@ export function createInitialWorkspaceState(): StudioWorkspaceState {
     selectedVariantId: null,
     masterLocked: false,
     revisionInput: "",
+    stampBrandLogo: false,
+    brandLogoCorner: "top-right",
+    brandLogoVariant: "primary",
+    brandLogoLayout: "vertical",
     video: null,
     exportProgress: [],
     updatedAt: new Date().toISOString(),
@@ -95,6 +101,7 @@ function collectReferencedBlobKeys(state: StudioWorkspaceState): string[] {
   }
   for (const variant of state.variants) {
     if (variant.imageBlobKey) keys.add(variant.imageBlobKey);
+    if (variant.rawImageBlobKey) keys.add(variant.rawImageBlobKey);
   }
   if (state.video?.videoBlobKey) {
     keys.add(state.video.videoBlobKey);

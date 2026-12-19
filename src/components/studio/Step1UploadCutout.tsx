@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  CupSoda,
   Download,
   FastForward,
   ImagePlus,
@@ -18,6 +19,7 @@ import {
   Star,
   Trash2,
   UploadCloud,
+  UtensilsCrossed,
   Wand2,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -35,18 +37,55 @@ import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
-import type { RemoveBgResponse, UploadedBeverageItem } from "@/types/studio";
+import type {
+  ProductCategory,
+  RemoveBgResponse,
+  UploadedBeverageItem,
+} from "@/types/studio";
 import { parseApiError } from "./deliverables";
 
 interface Step1UploadCutoutProps {
   studio: StudioController;
 }
 
-const CUTOUT_REVISION_PRESETS = [
+const PRODUCT_CATEGORY_OPTIONS: Array<{
+  id: ProductCategory;
+  labelEn: string;
+  labelZh: string;
+  desc: string;
+}> = [
+  {
+    id: "auto",
+    labelEn: "Auto-Detect",
+    labelZh: "AI 自動辨識",
+    desc: "Smartly detects Beverage Cup vs. Snack / Dim Sum / Pastry",
+  },
+  {
+    id: "beverage",
+    labelEn: "Beverage",
+    labelZh: "手搖飲品",
+    desc: "Cup-only 4K cutout preserving logos, ice cubes, toppings & layers",
+  },
+  {
+    id: "snack",
+    labelEn: "Snack / Dim Sum / Pastry",
+    labelZh: "精緻點心與輕食",
+    desc: "Egg Tarts, Har Gow, Waffles, Sushi Rolls, Cakes — keeps flaky crust & integral steamer/liner",
+  },
+];
+
+const BEVERAGE_CUTOUT_REVISION_PRESETS = [
   "移除杯底的杯墊與陰影",
   "移除杯底的紫紅色圓影與暗邊殘留",
   "徹底清除杯底桌面、杯墊與投影，讓透明杯底邊緣俐落乾淨",
   "Remove the brown coaster and dark cast shadow under the cup base",
+] as const;
+
+const SNACK_CUTOUT_REVISION_PRESETS = [
+  "保留竹蒸籠或蛋塔紙托，徹底移除周圍桌面與底部暗影",
+  "完整保留千層酥皮與點心邊緣，清除背景餐具與陰影",
+  "Remove cluttered tabletop and dark cast shadow while keeping the pastry/steamer intact",
+  "移除壽司／鬆餅下方的暗影殘留，讓邊緣乾淨無灰邊",
 ] as const;
 
 export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
@@ -142,6 +181,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
             type: rawBlob.type || item.mimeType || "image/png",
           })
         );
+        formData.append("productCategory", state.productCategory ?? "auto");
 
         const res = await fetch("/api/ai/remove-bg", {
           method: "POST",
@@ -184,7 +224,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
         });
       }
     },
-    [getBlob, removeBlob, storeBlob, updateItem]
+    [getBlob, removeBlob, state.productCategory, storeBlob, updateItem]
   );
 
   /**
@@ -290,6 +330,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
             type: rawBlob.type || item.mimeType || "image/png",
           })
         );
+        formData.append("productCategory", state.productCategory ?? "auto");
 
         const trimmedInstruction = refineInstruction.trim();
         if (trimmedInstruction) {
@@ -348,7 +389,14 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
         setIsRefining(false);
       }
     },
-    [getBlob, refineInstruction, removeBlob, storeBlob, updateItem]
+    [
+      getBlob,
+      refineInstruction,
+      removeBlob,
+      state.productCategory,
+      storeBlob,
+      updateItem,
+    ]
   );
 
   const handleChooseCutoutVersion = useCallback(
@@ -460,6 +508,12 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
   ).length;
   const anyProcessing = state.items.some((i) => i.cutoutStatus === "processing");
 
+  const activeCategory: ProductCategory = state.productCategory ?? "auto";
+  const revisionPresets =
+    activeCategory === "snack"
+      ? SNACK_CUTOUT_REVISION_PRESETS
+      : BEVERAGE_CUTOUT_REVISION_PRESETS;
+
   const activeRawUrl = activeItem ? blobUrls[activeItem.rawBlobKey] : undefined;
   const activeCutoutUrl =
     activeItem?.cutoutBlobKey ? blobUrls[activeItem.cutoutBlobKey] : undefined;
@@ -478,17 +532,18 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
               STEP 01
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-              4K Transparent Cutout · 3840px
+              Beverage &amp; Snack 4K Cutout · 3840px
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
             Batch Upload &amp; 4K Background Removal
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Upload one or multiple beverage photos. Every photo is cached
-            immediately in local IndexedDB and isolated into a crisp 3840px
-            transparent PNG while preserving 100% of original brand logos, cup
-            geometry, liquid texture, and ice cubes.
+            Upload beverage cups or food &amp; snacks (Egg Tarts 蛋塔, Har Gow
+            蝦餃, Waffles 鬆餅, Sushi Rolls 壽司捲, Cakes &amp; Desserts). Every
+            photo is cached in IndexedDB and isolated into a crisp 3840px
+            transparent PNG while preserving 100% of brand logos, flaky pastry
+            layers, translucent dim sum skin, and integral vessels.
           </p>
         </div>
 
@@ -501,6 +556,73 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
           <ArrowRight className="size-4" />
         </Button>
       </div>
+
+      {/* Product Category Selector: Beverage vs Snack/Dim Sum/Pastry vs Auto-Detect */}
+      <Card className="border-border/80 bg-card/90 shadow-xs">
+        <CardContent className="space-y-2.5 pt-4 pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Product Category (商品類型 · 飲料與點心雙模式)
+            </Label>
+            {activeCategory === "auto" && state.detectedProductCategory && (
+              <Badge variant="secondary" className="text-[11px]">
+                AI Detected:{" "}
+                {state.detectedProductCategory === "snack"
+                  ? "Snack / Pastry (精緻點心)"
+                  : "Beverage (手搖飲品)"}
+              </Badge>
+            )}
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {PRODUCT_CATEGORY_OPTIONS.map((opt) => {
+              const isSelected = activeCategory === opt.id;
+              const Icon =
+                opt.id === "beverage"
+                  ? CupSoda
+                  : opt.id === "snack"
+                    ? UtensilsCrossed
+                    : Sparkles;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => updateState({ productCategory: opt.id })}
+                  className={cn(
+                    "flex items-start gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer",
+                    isSelected
+                      ? "border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/25"
+                      : "border-border/80 bg-background/60 hover:border-amber-500/45"
+                  )}
+                >
+                  <div
+                    className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                      isSelected
+                        ? "bg-amber-600 text-white"
+                        : "bg-muted text-muted-foreground"
+                    )}
+                  >
+                    <Icon className="size-4" />
+                  </div>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-foreground">
+                        {opt.labelEn}
+                      </span>
+                      <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                        {opt.labelZh}
+                      </span>
+                    </div>
+                    <p className="text-[11px] leading-snug text-muted-foreground">
+                      {opt.desc}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
 
       {globalError && (
         <Alert variant="destructive">
@@ -760,14 +882,18 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
                     value={refineInstruction}
                     onChange={(e) => setRefineInstruction(e.target.value)}
                     disabled={isRefining}
-                    placeholder="例如：移除杯底的杯墊與陰影 / Remove the coaster and dark cast shadow under the cup..."
+                    placeholder={
+                      activeCategory === "snack"
+                        ? "例如：保留竹蒸籠但移除周圍桌面與底部暗影 / Keep the bamboo steamer and remove tabletop shadows..."
+                        : "例如：移除杯底的杯墊與陰影 / Remove the coaster and dark cast shadow under the cup..."
+                    }
                     className="bg-background/90 text-sm"
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-muted-foreground">
                       Quick fixes:
                     </span>
-                    {CUTOUT_REVISION_PRESETS.map((preset) => (
+                    {revisionPresets.map((preset) => (
                       <button
                         key={preset}
                         type="button"

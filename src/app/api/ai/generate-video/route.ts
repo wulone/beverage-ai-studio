@@ -26,6 +26,7 @@ import {
   buildEnglishNormalizationPrompt,
   buildVideoMotionTranslationPrompt,
   buildVideoPrompt,
+  parseProductCategory,
 } from "@/lib/ai/prompts";
 import {
   getMotionPresetProfile,
@@ -665,6 +666,9 @@ export async function POST(req: NextRequest) {
     const drinkName = String(formData.get("drinkName") ?? "").trim();
     const ingredients = String(formData.get("ingredients") ?? "").trim();
     const atmosphereEn = String(formData.get("atmosphereEn") ?? "").trim();
+    const productCategory = parseProductCategory(
+      String(formData.get("productCategory") ?? "auto")
+    );
     const motionDirectionInput = String(
       formData.get("motionDirectionInput") ?? ""
     ).trim();
@@ -705,8 +709,8 @@ export async function POST(req: NextRequest) {
       apiKey = null;
     }
 
-    // Ensure strictly English drink name for Veo video prompt & kinetic ad copy when possible.
-    let drinkNameEn = drinkName || "Signature Craft Beverage";
+    // Ensure strictly English product name for Veo video prompt & kinetic ad copy when possible.
+    let drinkNameEn = drinkName || "Signature Craft Product";
     if (apiKey && drinkName && containsNonAscii(drinkName)) {
       try {
         const ai = getGeminiClient();
@@ -787,6 +791,7 @@ export async function POST(req: NextRequest) {
       aspectRatio,
       motionPreset,
       customMotionDirectionEn: resolvedMotionDirectionEn || undefined,
+      productCategory,
     });
 
     // 1. Try Google AI Studio Veo first if GEMINI_API_KEY has Veo models available.

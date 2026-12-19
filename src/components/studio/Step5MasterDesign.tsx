@@ -39,11 +39,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type {
+  BrandLogoCorner,
   GenerateMasterMode,
   GenerateMasterResponse,
   MasterVariant,
@@ -54,13 +56,24 @@ interface Step5MasterDesignProps {
   studio: StudioController;
 }
 
+const LOGO_CORNER_OPTIONS: Array<{
+  id: BrandLogoCorner;
+  labelEn: string;
+  labelZh: string;
+}> = [
+  { id: "top-left", labelEn: "Top Left", labelZh: "左上角" },
+  { id: "top-right", labelEn: "Top Right", labelZh: "右上角" },
+  { id: "bottom-left", labelEn: "Bottom Left", labelZh: "左下角" },
+  { id: "bottom-right", labelEn: "Bottom Right", labelZh: "右下角" },
+];
+
 const PHOTOGRAPHY_DIRECTIVES = [
   "Suzanne Clements",
   "Joe Pellegrini",
   "Trust",
   "WENYAstudio",
   "Backlit Rim Light",
-  "Macro Condensation",
+  "Macro Texture & Steam/Droplets",
   "Natural Stone / Wood / Terrazzo",
   "60% Safe Zone / 20% Bleed",
 ];
@@ -119,6 +132,8 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
 
   const [generatingMode, setGeneratingMode] =
     useState<GenerateMasterMode | null>(null);
+  const [isStampingLogo, setIsStampingLogo] = useState(false);
+  const [logoStampError, setLogoStampError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showGuides, setShowGuides] = useState(false);
   const [showRevisionForm, setShowRevisionForm] = useState(false);
@@ -136,10 +151,118 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
     ? activeItem?.cutoutBlobKey
     : activeItem?.rawBlobKey;
 
+  const effectiveProductCategory =
+    state.productCategory && state.productCategory !== "auto"
+      ? state.productCategory
+      : state.detectedProductCategory ?? "auto";
+
+  const applyBrandLogoStamp = async (opts: {
+    enabled: boolean;
+    corner?: BrandLogoCorner;
+    logoVariant?: "primary" | "white";
+    logoLayout?: "vertical" | "horizontal";
+    targetVariant?: MasterVariant | null;
+  }) => {
+    const target = opts.targetVariant ?? selectedVariant;
+    const corner = opts.corner ?? state.brandLogoCorner ?? "top-right";
+    const logoVariant = opts.logoVariant ?? state.brandLogoVariant ?? "primary";
+    const logoLayout = opts.logoLayout ?? state.brandLogoLayout ?? "vertical";
+
+    updateState({
+      stampBrandLogo: opts.enabled,
+      brandLogoCorner: corner,
+      brandLogoVariant: logoVariant,
+      brandLogoLayout: logoLayout,
+    });
+
+    if (!target) return;
+    setLogoStampError(null);
+
+    const rawKey = target.rawImageBlobKey || target.imageBlobKey;
+
+    if (!opts.enabled) {
+      // Restore untouched 4K master immediately (zero cost)
+      updateState({
+        variants: state.variants.map((v) =>
+          v.id === target.id
+            ? {
+                ...v,
+                imageBlobKey: rawKey,
+                rawImageBlobKey: rawKey,
+                stampedLogoCorner: null,
+              }
+            : v
+        ),
+      });
+      return;
+    }
+
+    setIsStampingLogo(true);
+    try {
+      const baseBlob = await getBlob(rawKey);
+      if (!baseBlob) {
+        throw new Error("Base 4K master graphic not found in IndexedDB.");
+      }
+
+      const formData = new FormData();
+      formData.append(
+        "image",
+        new File([baseBlob], "master_4k.png", {
+          type: baseBlob.type || "image/png",
+        })
+      );
+      formData.append("corner", corner);
+      formData.append("logoVariant", logoVariant);
+      formData.append("logoLayout", logoLayout);
+
+      const res = await fetch("/api/media/stamp-brand-logo", {
+        method: "POST",
+        body: formData,
+        cache: "no-store",
+      });
+
+      if (!res.ok) {
+        throw new Error(await parseApiError(res));
+      }
+
+      const data = (await res.json()) as {
+        imageBase64: string;
+        mimeType: string;
+        corner: BrandLogoCorner;
+      };
+
+      const stampedBlob = base64ToBlob(data.imageBase64, data.mimeType);
+      const stampedKey = `variant-stamped:${target.id}:${Date.now().toString(36)}`;
+      await storeBlob(stampedKey, stampedBlob);
+
+      updateState({
+        variants: state.variants.map((v) =>
+          v.id === target.id
+            ? {
+                ...v,
+                rawImageBlobKey: rawKey,
+                imageBlobKey: stampedKey,
+                stampedLogoCorner: data.corner,
+              }
+            : v
+        ),
+      });
+    } catch (err) {
+      setLogoStampError(
+        err instanceof Error
+          ? err.message
+          : "Failed to stamp GOTCHA brand logo."
+      );
+      updateState({ stampBrandLogo: false });
+    } finally {
+      setIsStampingLogo(false);
+    }
+  };
+
   const handleGenerate = async (mode: GenerateMasterMode) => {
     if (!sourceBlobKey) {
       setError(
-        "Please upload a beverage photo in Step 1 before generating 4K Master Variants."
+        "Please upload a product photo in Step 1 before generating 4K Master Variants."
       );
       return;
     }
@@ -153,12 +276,13 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
 
     setGeneratingMode(mode);
     setError(null);
+    setLogoStampError(null);
 
     try {
       const cutoutBlob = await getBlob(sourceBlobKey);
       if (!cutoutBlob) {
         throw new Error(
-          "Beverage cutout blob was not found in IndexedDB. Please re-run Step 1."
+          "Product cutout blob was not found in IndexedDB. Please re-run Step 1."
         );
       }
 
@@ -171,13 +295,16 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
       );
       formData.append(
         "drinkName",
-        state.drinkName.trim() || "Signature Craft Beverage"
+        state.drinkName.trim() || "Signature Craft Product"
       );
       formData.append("ingredients", state.ingredients.trim());
+      formData.append("productCategory", effectiveProductCategory);
       formData.append(
         "atmosphereEn",
         state.atmospherePrompt?.en?.trim() ||
-          "Editorial sunlit commercial beverage studio photography on natural stone tabletop with crisp backlit glow and refreshing condensation."
+          (effectiveProductCategory === "snack"
+            ? "Warm sunlit artisan bakery & culinary editorial studio photography on natural limestone and timber with appetizing rim light."
+            : "Editorial sunlit commercial beverage studio photography on natural stone tabletop with crisp backlit glow and refreshing condensation.")
       );
       formData.append(
         "includeCopy",
@@ -190,7 +317,9 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
       formData.append("mode", mode);
 
       if (mode === "revise" && selectedVariant) {
-        const baseBlob = await getBlob(selectedVariant.imageBlobKey);
+        const baseKey =
+          selectedVariant.rawImageBlobKey || selectedVariant.imageBlobKey;
+        const baseBlob = await getBlob(baseKey);
         if (baseBlob) {
           formData.append(
             "baseVariantImage",
@@ -216,7 +345,9 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         throw new Error("The AI engine returned no master graphic variants.");
       }
 
-      const oldVariantKeys = state.variants.map((v) => v.imageBlobKey);
+      const oldVariantKeys = state.variants.flatMap((v) =>
+        [v.imageBlobKey, v.rawImageBlobKey].filter((k): k is string => Boolean(k))
+      );
       const batchTs = Date.now().toString(36);
       const createdVariants: MasterVariant[] = [];
 
@@ -232,6 +363,8 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           styleLabel: v.styleLabel,
           styleLabelZhTW: v.styleLabelZhTW,
           imageBlobKey,
+          rawImageBlobKey: imageBlobKey,
+          stampedLogoCorner: null,
           promptEn: v.promptEn,
           revisionNote:
             mode === "revise"
@@ -249,11 +382,12 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         variants: createdVariants,
         selectedVariantId: createdVariants[0]?.id ?? null,
         masterLocked: false,
+        stampBrandLogo: false,
       };
       updateState(nextPatch);
 
       // Clean up replaced variant blobs from IndexedDB
-      for (const oldKey of oldVariantKeys) {
+      for (const oldKey of new Set(oldVariantKeys)) {
         void removeBlob(oldKey);
       }
 
@@ -640,6 +774,184 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                 IndexedDB.
               </p>
             </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Optional GOTCHA Brand Logo Corner Stamp (Sharp Aspect-Locked Safe-Zone Overlay) */}
+      {selectedVariant && (
+        <Card className="border-[#4E8D7C]/35 bg-[#4E8D7C]/[0.04] shadow-xs">
+          <CardContent className="space-y-3.5 pt-4 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#4E8D7C] text-white">
+                  <ShieldCheck className="size-4.5" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Label
+                      htmlFor="step5-stamp-logo-switch"
+                      className="text-sm font-semibold cursor-pointer"
+                    >
+                      Optional GOTCHA Brand Logo Corner Stamp (選配：加上 GOTCHA 品牌 Logo)
+                    </Label>
+                    {selectedVariant.stampedLogoCorner && (
+                      <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
+                        Stamped · {selectedVariant.stampedLogoCorner}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Losslessly stamps your saved transparent GOTCHA PNG logo
+                    from the VPS Logo Vault inside a safe-zone corner (strictly
+                    aspect-locked, zero AI distortion) so it exports cleanly
+                    across all 11 sizes &amp; 5s video.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                {isStampingLogo && (
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[#4E8D7C]">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    Stamping…
+                  </span>
+                )}
+                <Switch
+                  id="step5-stamp-logo-switch"
+                  disabled={isStampingLogo || state.masterLocked}
+                  checked={Boolean(
+                    selectedVariant.stampedLogoCorner || state.stampBrandLogo
+                  )}
+                  onCheckedChange={(checked) =>
+                    void applyBrandLogoStamp({ enabled: checked })
+                  }
+                />
+              </div>
+            </div>
+
+            {logoStampError && (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4" />
+                <AlertDescription>{logoStampError}</AlertDescription>
+              </Alert>
+            )}
+
+            {(selectedVariant.stampedLogoCorner || state.stampBrandLogo) && (
+              <div className="grid gap-3 border-t border-border/70 pt-3 md:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-muted-foreground">
+                    Corner Position (安全區角落位置)
+                  </Label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {LOGO_CORNER_OPTIONS.map((opt) => {
+                      const active =
+                        (state.brandLogoCorner ?? "top-right") === opt.id;
+                      return (
+                        <Button
+                          key={opt.id}
+                          type="button"
+                          size="sm"
+                          variant={active ? "default" : "outline"}
+                          disabled={isStampingLogo || state.masterLocked}
+                          onClick={() =>
+                            void applyBrandLogoStamp({
+                              enabled: true,
+                              corner: opt.id,
+                            })
+                          }
+                          className={cn(
+                            "h-7 text-[11px]",
+                            active &&
+                              "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
+                          )}
+                        >
+                          {opt.labelZh}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-muted-foreground">
+                    Logo Color (Logo 色彩)
+                  </Label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: "primary", label: "Green 綠灰主色" },
+                        { id: "white", label: "White 純白反白" },
+                      ] as const
+                    ).map((opt) => {
+                      const active =
+                        (state.brandLogoVariant ?? "primary") === opt.id;
+                      return (
+                        <Button
+                          key={opt.id}
+                          type="button"
+                          size="sm"
+                          variant={active ? "default" : "outline"}
+                          disabled={isStampingLogo || state.masterLocked}
+                          onClick={() =>
+                            void applyBrandLogoStamp({
+                              enabled: true,
+                              logoVariant: opt.id,
+                            })
+                          }
+                          className={cn(
+                            "h-7 text-[11px]",
+                            active &&
+                              "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
+                          )}
+                        >
+                          {opt.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-[11px] font-semibold text-muted-foreground">
+                    Logo Layout (Logo 版型)
+                  </Label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: "vertical", label: "直式 Stacked" },
+                        { id: "horizontal", label: "橫式 Banner" },
+                      ] as const
+                    ).map((opt) => {
+                      const active =
+                        (state.brandLogoLayout ?? "vertical") === opt.id;
+                      return (
+                        <Button
+                          key={opt.id}
+                          type="button"
+                          size="sm"
+                          variant={active ? "default" : "outline"}
+                          disabled={isStampingLogo || state.masterLocked}
+                          onClick={() =>
+                            void applyBrandLogoStamp({
+                              enabled: true,
+                              logoLayout: opt.id,
+                            })
+                          }
+                          className={cn(
+                            "h-7 text-[11px]",
+                            active &&
+                              "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
+                          )}
+                        >
+                          {opt.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

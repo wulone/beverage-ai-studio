@@ -197,6 +197,11 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
   const videoUrl =
     state.video?.videoBlobKey ? blobUrls[state.video.videoBlobKey] : undefined;
 
+  const effectiveProductCategory =
+    state.productCategory && state.productCategory !== "auto"
+      ? state.productCategory
+      : state.detectedProductCategory ?? "auto";
+
   const handleAutoDirectMotion = async () => {
     setIsDirecting(true);
     setDirectorError(null);
@@ -206,14 +211,17 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
         body: JSON.stringify({
-          drinkName: state.drinkName.trim() || "Signature Craft Beverage",
+          drinkName: state.drinkName.trim() || "Signature Craft Product",
           ingredients: state.ingredients.trim(),
           atmosphereEn:
             state.atmospherePrompt?.en?.trim() ||
-            "Editorial sunlit commercial beverage scene with crisp condensation and backlit liquid glow.",
+            (effectiveProductCategory === "snack"
+              ? "Editorial sunlit commercial food photography scene with appetizing warm light and crisp texture."
+              : "Editorial sunlit commercial beverage scene with crisp condensation and backlit liquid glow."),
           userMotionInput: motionInput.trim(),
           motionPreset,
           aspectRatio,
+          productCategory: effectiveProductCategory,
         }),
       });
 
@@ -279,13 +287,16 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
       formData.append("motionPreset", motionPreset);
       formData.append(
         "drinkName",
-        state.drinkName.trim() || "Signature Craft Beverage"
+        state.drinkName.trim() || "Signature Craft Product"
       );
       formData.append("ingredients", state.ingredients.trim());
+      formData.append("productCategory", effectiveProductCategory);
       formData.append(
         "atmosphereEn",
         state.atmospherePrompt?.en?.trim() ||
-          "Editorial sunlit commercial beverage scene with crisp condensation and backlit liquid glow."
+          (effectiveProductCategory === "snack"
+            ? "Editorial sunlit commercial food photography scene with appetizing warm light and crisp texture."
+            : "Editorial sunlit commercial beverage scene with crisp condensation and backlit liquid glow.")
       );
       formData.append("seed", String(freshSeed));
       formData.append("includeAdCopyOverlay", includeAdCopy ? "true" : "false");

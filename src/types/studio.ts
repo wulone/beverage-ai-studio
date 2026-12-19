@@ -38,6 +38,13 @@ export interface DrinkSuggestion {
   rationaleEn: string;
 }
 
+export type ProductCategory = "auto" | "beverage" | "snack";
+export type BrandLogoCorner =
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right";
+
 export type MasterVariantIndex = 1 | 2 | 3;
 
 export interface MasterVariant {
@@ -46,6 +53,9 @@ export interface MasterVariant {
   styleLabel: string;
   styleLabelZhTW: string;
   imageBlobKey: string;
+  /** Untouched 4K master before optional GOTCHA corner logo stamping so user can toggle ON/OFF freely */
+  rawImageBlobKey?: string;
+  stampedLogoCorner?: BrandLogoCorner | null;
   promptEn: string;
   revisionNote?: string;
   createdAt: string;
@@ -159,6 +169,8 @@ export interface StudioWorkspaceState {
   projectCreatedAt?: string;
   projectLastSyncedAt?: string;
   activeStep: StudioStep;
+  productCategory?: ProductCategory;
+  detectedProductCategory?: "beverage" | "snack";
   items: UploadedBeverageItem[];
   activeItemId: string | null;
   drinkName: string;
@@ -175,6 +187,10 @@ export interface StudioWorkspaceState {
   selectedVariantId: string | null;
   masterLocked: boolean;
   revisionInput: string;
+  stampBrandLogo?: boolean;
+  brandLogoCorner?: BrandLogoCorner;
+  brandLogoVariant?: "primary" | "white";
+  brandLogoLayout?: "vertical" | "horizontal";
   videoMotionInput?: string;
   videoDirectionPrompt?: BilingualText | null;
   includeVideoAdCopy?: boolean;
@@ -197,6 +213,7 @@ export interface ApiErrorResponse {
  * POST /api/ai/remove-bg
  * Request: multipart/form-data {
  *   image: File,
+ *   productCategory?: ProductCategory,
  *   previousCutout?: File,
  *   revisionInstruction?: string
  * }
@@ -212,11 +229,12 @@ export interface RemoveBgResponse {
 
 /**
  * POST /api/ai/suggest-name
- * Request: multipart/form-data { image?: File, drinkName: string, ingredients: string }
+ * Request: multipart/form-data { image?: File, drinkName: string, ingredients: string, productCategory?: ProductCategory }
  */
 export interface SuggestNameResponse {
   suggestions: DrinkSuggestion[];
   bilingualPrompt: BilingualText;
+  detectedProductCategory?: "beverage" | "snack";
 }
 
 /**
@@ -226,12 +244,14 @@ export interface SuggestNameResponse {
  *   drinkName: string,
  *   ingredients: string,
  *   userAtmosphere: string,
- *   temperature: StudioTemperature
+ *   temperature: StudioTemperature,
+ *   productCategory?: ProductCategory
  * }
  */
 export interface AtmosphereResponse {
   bilingualPrompt: BilingualText;
   detectedTemperature: "cold" | "hot";
+  detectedProductCategory?: "beverage" | "snack";
   trendNotesZhTW: string;
   trendNotesEn: string;
 }
@@ -246,6 +266,7 @@ export interface CopywritingRequest {
   ingredients: string;
   atmosphereEn: string;
   copyInputZhTW?: string;
+  productCategory?: ProductCategory;
 }
 
 export interface CopywritingResponse {

@@ -52,11 +52,15 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
     try {
       const payload: CopywritingRequest = {
         mode,
-        drinkName: state.drinkName.trim() || "Signature Craft Beverage",
+        drinkName: state.drinkName.trim() || "Signature Craft Product",
         ingredients: state.ingredients.trim(),
         atmosphereEn: state.atmospherePrompt?.en?.trim() || "",
         copyInputZhTW:
           mode === "translate" ? state.copyInputZhTW.trim() : undefined,
+        productCategory:
+          state.productCategory && state.productCategory !== "auto"
+            ? state.productCategory
+            : state.detectedProductCategory ?? "auto",
       };
 
       const res = await fetch("/api/ai/copywriting", {

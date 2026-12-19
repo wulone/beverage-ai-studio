@@ -18,6 +18,7 @@ import { removeChromaBackgroundTo4kPng } from "@/lib/ai/image-utils";
 import {
   buildCutoutPrompt,
   buildCutoutRevisionTranslationPrompt,
+  parseProductCategory,
 } from "@/lib/ai/prompts";
 
 export const runtime = "nodejs";
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
     const imageEntry = formData.get("image");
+    const productCategory = parseProductCategory(
+      String(formData.get("productCategory") ?? "auto")
+    );
     const revisionInstruction = String(
       formData.get("revisionInstruction") ?? ""
     ).trim();
@@ -84,6 +88,7 @@ export async function POST(req: NextRequest) {
     const isRevisionRun = Boolean(translatedRevisionEn || revisionNonce);
 
     const promptUsedEn = buildCutoutPrompt({
+      productCategory,
       revisionInstructionEn: translatedRevisionEn,
       hasPreviousCutout: false,
       revisionNonce:

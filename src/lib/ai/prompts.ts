@@ -1,16 +1,84 @@
 import type {
   CopywritingRequest,
   MasterVariantIndex,
+  ProductCategory,
   StudioTemperature,
   VideoAspectRatio,
   VideoMotionPreset,
 } from "@/types/studio";
 
+export function parseProductCategory(raw?: string | null): ProductCategory {
+  const normalized = (raw ?? "auto").trim().toLowerCase();
+  if (normalized === "beverage" || normalized === "snack") {
+    return normalized;
+  }
+  return "auto";
+}
+
+function inferSnackFromText(text: string): boolean {
+  const lower = text.toLowerCase();
+  const snackHints = [
+    "egg tart",
+    "tart",
+    "蛋塔",
+    "蛋撻",
+    "har gow",
+    "shrimp dumpling",
+    "dumpling",
+    "dim sum",
+    "蝦餃",
+    "燒賣",
+    "港點",
+    "點心",
+    "waffle",
+    "鬆餅",
+    "sushi",
+    "壽司",
+    "roll",
+    "cake",
+    "蛋糕",
+    "pastry",
+    "croissant",
+    "可頌",
+    "dessert",
+    "甜點",
+    "布丁",
+    "pudding",
+    "mochi",
+    "麻糬",
+    "bun",
+    "包",
+    "steamer",
+    "蒸籠",
+    "toast",
+    "吐司",
+    "cookie",
+    "餅乾",
+    "macaron",
+    "tiramisu",
+    "scone",
+    "muffin",
+    "brownie",
+  ];
+  return snackHints.some((k) => lower.includes(k));
+}
+
+export function resolveEffectiveCategory(
+  category?: ProductCategory,
+  contextText?: string
+): "beverage" | "snack" {
+  if (category === "snack") return "snack";
+  if (category === "beverage") return "beverage";
+  if (contextText && inferSnackFromText(contextText)) return "snack";
+  return "beverage";
+}
+
 /* ========================================================================== */
-/* Step 1: Commercial Beverage Cutout Prompt (English ONLY)                   */
+/* Step 1: Commercial Beverage & Food/Snack Cutout Prompt (English ONLY)      */
 /* ========================================================================== */
 
 export interface CutoutPromptOptions {
+  productCategory?: ProductCategory;
   revisionInstructionEn?: string;
   hasPreviousCutout?: boolean;
   revisionNonce?: string;
@@ -18,33 +86,60 @@ export interface CutoutPromptOptions {
 
 /**
  * Strict English-only background removal prompt for Nano Banana.
- * Places the isolated beverage cup on a 100% flat, solid pure white (#FFFFFF)
- * background with ZERO cast shadow, ZERO reflection, and ZERO purple/magenta
- * disc beneath the cup base so Sharp's pure-white alpha matting and bottom-halo
- * cleanup yield crisp 4K RGBA transparency with zero purple shadow artifacts.
+ * - Beverage mode: cup-only isolation with zero coaster/shadow on pure #FFFFFF.
+ * - Snack / Dim Sum / Pastry mode: isolates the hero food item (and its immediate
+ *   integral presentation vessel such as a bamboo steamer basket or delicate pastry
+ *   liner if directly cradling the food) on pure #FFFFFF while preserving flaky
+ *   pastry layers, translucent dim sum skin, waffle grids, and sushi textures.
+ * - Auto mode: smartly handles either a beverage cup or a food/snack item cleanly.
  */
 export function buildCutoutPrompt(options: CutoutPromptOptions = {}): string {
+  const category = parseProductCategory(options.productCategory);
   const revision = options.revisionInstructionEn?.trim();
   const nonce = options.revisionNonce?.trim();
 
-  const lines = [
-    "TASK: Precision commercial beverage product cutout and background removal.",
-    "STRICT CUP-ONLY EXTRACTION (CRITICAL): Extract ONLY the clear plastic beverage cup itself (from the top dome/flat lid down to the bottom plastic rim of the cup). COMPLETELY REMOVE and discard any coaster, saucer, napkin, table surface, reflection, or dark cast shadow underneath the cup base. The bottom of the cup must float cleanly in mid-air against a 100% flat solid pure white (#FFFFFF) background with crisp, clean plastic bottom edges.",
-    "SUBJECT ISOLATION: Keep ONLY the beverage cup in the foreground — including its lid, straw (if present), printed cup body, brand logo, liquid layers, foam, toppings, pearls, fruit pieces, and ice cubes. Completely remove every background element, wooden or brown coaster, stone/cork mat, saucer, napkin, tabletop, hand, prop, wall, reflection, and ambient drop shadow.",
-    "PURE WHITE ZERO-SHADOW BACKGROUND REQUIREMENT (CRITICAL): Place the isolated beverage cup on a 100% flat, solid pure white (#FFFFFF, RGB 255, 255, 255) background with ZERO cast shadow, ZERO drop shadow, ZERO coaster or saucer under the base, ZERO reflection, ZERO gradient, ZERO vignette, and ZERO dark brown, gray, purple, or magenta halo under the cup base.",
-    "ZERO-DISTORTION FIDELITY RULE: Preserve 100% of the original beverage cup's exact geometry, proportions, perspective, rim thickness, liquid color gradient, texture, bubbles, toppings, and ice cubes. Preserve every brand logo, emblem, wordmark, and printed character on the cup EXACTLY as shown in the source image — ZERO warping, ZERO redrawing, ZERO smoothing over letters, ZERO altering logo shapes, and ZERO hallucinated or extra text.",
-    "FRAMING & EDGE QUALITY: Keep the entire cup (from the very top of the straw/lid down to the crisp plastic bottom base rim) centered cleanly inside the frame with comfortable solid pure white (#FFFFFF) breathing margin on all four sides and razor-sharp, clean outer edges.",
-  ];
+  let lines: string[];
+
+  if (category === "snack") {
+    lines = [
+      "TASK: Precision commercial food, pastry, dim sum, and dessert product cutout and background removal.",
+      "FOOD & INTEGRAL VESSEL EXTRACTION (CRITICAL): Extract the hero food/snack item cleanly — such as egg tarts, shrimp dumplings (har gow), waffles, sushi rolls, cakes, or artisan pastries — keeping its immediate integral presentation vessel ONLY if directly cradling or baking the food (such as a bamboo steamer basket holding dim sum, a delicate fluted paper/foil pastry tart liner, or a minimalist ceramic dish directly beneath sushi). COMPLETELY REMOVE and discard cluttered restaurant backgrounds, extra side dishes, chopsticks, menus, wooden/marble tabletops, hands, napkins, reflections, and dark cast shadows.",
+      "PURE WHITE ZERO-SHADOW BACKGROUND REQUIREMENT (CRITICAL): Place the isolated food/snack hero cleanly on a 100% flat, solid pure white (#FFFFFF, RGB 255, 255, 255) background with ZERO cast shadow, ZERO drop shadow, ZERO tablecloth or tabletop surface, ZERO reflection, ZERO gradient, ZERO vignette, and ZERO dark brown, gray, purple, or magenta halo under the food or vessel base.",
+      "MICRO-TEXTURE FIDELITY RULE (CRITICAL): Preserve 100% of the original food's exact geometry, caramelized flaky puff-pastry layers, delicate pleated translucent dim sum skin, crisp golden waffle grids, individual glossy sushi rice grains and fillings, powdered sugar, sauces, and natural appetizing colors — ZERO warping, ZERO smoothing, ZERO edge erosion, and ZERO hallucinated food pieces or extra text.",
+      "FRAMING & EDGE QUALITY: Center the entire hero snack/dish cleanly inside the frame with comfortable solid pure white (#FFFFFF) breathing margin on all four sides and razor-sharp, clean outer edges.",
+    ];
+  } else if (category === "auto") {
+    lines = [
+      "TASK: Precision commercial beverage OR food/pastry/dim sum product cutout and background removal.",
+      "SMART SUBJECT ISOLATION (CRITICAL): Inspect the photo carefully:",
+      "- IF IT IS A BEVERAGE CUP: Extract ONLY the beverage cup itself (from top lid/straw down to the bottom plastic/paper rim). COMPLETELY REMOVE any coaster, saucer, napkin, tabletop, reflection, or dark cast shadow underneath the cup base, while preserving 100% of cup geometry, liquid layers, ice cubes, toppings, and exact brand logos/text.",
+      "- IF IT IS A FOOD, PASTRY, DIM SUM, OR SNACK (such as egg tarts, har gow shrimp dumplings, waffles, sushi rolls, cakes, or desserts): Extract the hero food item cleanly along with its immediate integral vessel ONLY if directly cradling the food (such as a bamboo steamer basket or delicate pastry liner). COMPLETELY REMOVE cluttered restaurant backgrounds, extra plates, chopsticks, tabletops, reflections, and dark cast shadows, preserving flaky pastry layers, translucent dim sum skin, waffle grids, and sushi textures with zero erosion.",
+      "PURE WHITE ZERO-SHADOW BACKGROUND REQUIREMENT (CRITICAL): Place the isolated hero subject on a 100% flat, solid pure white (#FFFFFF, RGB 255, 255, 255) background with ZERO cast shadow, ZERO drop shadow, ZERO tabletop surface, ZERO gradient, and ZERO dark brown, gray, purple, or magenta halo around or beneath the base.",
+      "ZERO-DISTORTION FIDELITY RULE: Preserve 100% of original proportions, fine food/liquid textures, and any printed brand logo/wordmark with pixel-faithful accuracy — ZERO warping, ZERO redrawing, and ZERO hallucinated text.",
+      "FRAMING & EDGE QUALITY: Center the entire hero product cleanly inside the frame with comfortable solid pure white (#FFFFFF) breathing margin on all four sides and crisp outer edges.",
+    ];
+  } else {
+    lines = [
+      "TASK: Precision commercial beverage product cutout and background removal.",
+      "STRICT CUP-ONLY EXTRACTION (CRITICAL): Extract ONLY the clear plastic beverage cup itself (from the top dome/flat lid down to the bottom plastic rim of the cup). COMPLETELY REMOVE and discard any coaster, saucer, napkin, table surface, reflection, or dark cast shadow underneath the cup base. The bottom of the cup must float cleanly in mid-air against a 100% flat solid pure white (#FFFFFF) background with crisp, clean plastic bottom edges.",
+      "SUBJECT ISOLATION: Keep ONLY the beverage cup in the foreground — including its lid, straw (if present), printed cup body, brand logo, liquid layers, foam, toppings, pearls, fruit pieces, and ice cubes. Completely remove every background element, wooden or brown coaster, stone/cork mat, saucer, napkin, tabletop, hand, prop, wall, reflection, and ambient drop shadow.",
+      "PURE WHITE ZERO-SHADOW BACKGROUND REQUIREMENT (CRITICAL): Place the isolated beverage cup on a 100% flat, solid pure white (#FFFFFF, RGB 255, 255, 255) background with ZERO cast shadow, ZERO drop shadow, ZERO coaster or saucer under the base, ZERO reflection, ZERO gradient, ZERO vignette, and ZERO dark brown, gray, purple, or magenta halo under the cup base.",
+      "ZERO-DISTORTION FIDELITY RULE: Preserve 100% of the original beverage cup's exact geometry, proportions, perspective, rim thickness, liquid color gradient, texture, bubbles, toppings, and ice cubes. Preserve every brand logo, emblem, wordmark, and printed character on the cup EXACTLY as shown in the source image — ZERO warping, ZERO redrawing, ZERO smoothing over letters, ZERO altering logo shapes, and ZERO hallucinated or extra text.",
+      "FRAMING & EDGE QUALITY: Keep the entire cup (from the very top of the straw/lid down to the crisp plastic bottom base rim) centered cleanly inside the frame with comfortable solid pure white (#FFFFFF) breathing margin on all four sides and razor-sharp, clean outer edges.",
+    ];
+  }
 
   if (revision) {
     lines.push(
-      `USER CUTOUT REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revision}. Apply this exact cleanup while extracting ONLY the clear plastic beverage cup itself (top lid down to bottom plastic rim), COMPLETELY REMOVING any coaster, saucer, napkin, table surface, reflection, or dark/purple cast shadow underneath the cup base against a 100% flat solid pure white (#FFFFFF) background, preserving 100% of the original cup geometry, liquid, ice cubes, and brand logo.`
+      category === "snack"
+        ? `USER CUTOUT REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revision}. Apply this exact cleanup while isolating the hero food/pastry/dim sum item cleanly against a 100% flat solid pure white (#FFFFFF) background with ZERO cast shadow or cluttered tabletop residue, preserving 100% of flaky layers, dim sum skin, waffle grids, or sushi textures.`
+        : `USER CUTOUT REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revision}. Apply this exact cleanup while isolating the hero product cleanly against a 100% flat solid pure white (#FFFFFF) background with ZERO coaster, tabletop, or dark/purple cast shadow underneath the base, preserving 100% of original geometry, textures, and any brand logo.`
     );
   }
 
   if (nonce) {
     lines.push(
-      `REFINEMENT PASS TOKEN: ${nonce} (generate a freshly rendered, cleaner cutout directly from the original beverage photo adhering strictly to the cup-only pure #FFFFFF zero-shadow rule above).`
+      `REFINEMENT PASS TOKEN: ${nonce} (generate a freshly rendered, cleaner cutout directly from the original product photo adhering strictly to the pure #FFFFFF zero-shadow rule above).`
     );
   }
 
@@ -57,9 +152,9 @@ export function buildCutoutPrompt(options: CutoutPromptOptions = {}): string {
  */
 export function buildCutoutRevisionTranslationPrompt(instruction: string): string {
   return [
-    "You are a commercial product retouching & background-removal prompt translator.",
-    "Translate the user's beverage cutout revision instruction into clear, concrete, unambiguous English suitable for direct injection into an English-only commercial product background-removal image model.",
-    "Focus strictly on what coaster, saucer, napkin, cast shadow, dark base residue, halo, edge artifact, or cup detail to remove or preserve.",
+    "You are a commercial product & food retouching / background-removal prompt translator.",
+    "Translate the user's product cutout revision instruction into clear, concrete, unambiguous English suitable for direct injection into an English-only commercial product background-removal image model.",
+    "Focus strictly on what coaster, saucer, plate, bamboo steamer edge, napkin, tabletop, cast shadow, dark base residue, halo, edge artifact, or food/cup detail to remove or preserve.",
     `User Revision Instruction: "${instruction}"`,
     "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
     JSON.stringify({
@@ -70,35 +165,59 @@ export function buildCutoutRevisionTranslationPrompt(instruction: string): strin
 }
 
 /* ========================================================================== */
-/* Step 2: Multimodal Commercial Drink Naming Prompt                          */
+/* Step 2: Multimodal Commercial Beverage & Snack Naming Prompt               */
 /* ========================================================================== */
 
 export interface SuggestNamePromptParams {
   drinkName: string;
   ingredients: string;
   hasImage: boolean;
+  productCategory?: ProductCategory;
 }
 
 export function buildSuggestNamePrompt(params: SuggestNamePromptParams): string {
   const { drinkName, ingredients, hasImage } = params;
+  const category = parseProductCategory(params.productCategory);
+
+  const roleDirective =
+    category === "snack"
+      ? "You are an elite commercial culinary brand strategist and menu copywriter specializing in artisan bakeries, Cantonese dim sum tea houses, Japanese sushi & waffle cafés, and modern Taiwanese dessert shops."
+      : category === "auto"
+        ? "You are an elite commercial F&B brand strategist and menu copywriter specializing in BOTH Taiwanese craft bubble tea/specialty drinks AND artisan pastries, Cantonese dim sum, Japanese sushi, waffles, and boutique desserts."
+        : "You are an elite commercial beverage brand strategist and menu copywriter specializing in Taiwanese craft bubble tea, specialty cafés, and international modern beverage chains.";
+
+  const visualGuidance =
+    category === "snack"
+      ? hasImage
+        ? "Carefully examine the attached food/snack photo (identify the exact dish — e.g., Portuguese Egg Tart 葡式千層蛋塔, Crystal Shrimp Dumplings/Har Gow 水晶鮮蝦餃, Belgian Waffle 比利時格子鬆餅, Salmon Sushi Roll 炙燒鮭魚壽司捲, cake, or pastry — along with crust flakiness, fillings, bamboo steamer, glazes, and toppings) together with the user inputs below."
+        : "Use the food/snack details below to craft mouthwatering, high-converting commercial menu names."
+      : category === "auto"
+        ? hasImage
+          ? "Carefully examine the attached product photo FIRST to determine whether it is a `beverage` (bubble tea, coffee, fruit tea, smoothie) or a `snack` (egg tart, dim sum/har gow, waffle, sushi roll, cake, pastry, dessert), then inspect all visual textures, layers, toppings, and ingredients together with the user inputs below."
+          : "Determine from the inputs whether this is a `beverage` or `snack` and craft high-converting commercial menu names."
+        : hasImage
+          ? "Carefully examine the attached beverage cup photo (visual layering, liquid color, translucency, toppings, foam, fruit pieces, cup aesthetic) together with the user inputs below."
+          : "Use the beverage details below to craft high-converting commercial menu names.";
+
   return [
-    "You are an elite commercial beverage brand strategist and menu copywriter specializing in Taiwanese craft bubble tea, specialty cafés, and international modern beverage chains.",
-    hasImage
-      ? "Carefully examine the attached beverage cup photo (visual layering, liquid color, translucency, toppings, foam, fruit pieces, cup aesthetic) together with the user inputs below."
-      : "Use the beverage details below to craft high-converting commercial menu names.",
-    `User Current Drink Name Input: "${drinkName || "(not provided)"}"`,
+    roleDirective,
+    visualGuidance,
+    `Selected Product Category Mode: "${category}"`,
+    `User Current Product Name Input: "${drinkName || "(not provided)"}"`,
     `User Ingredients / Key Components: "${ingredients || "(not provided)"}"`,
     "TASK:",
-    "1. Propose EXACTLY 4 distinct, memorable, commercially viable drink names suitable for menus, POS, Uber Eats/DoorDash, and social campaigns. Cover varied commercial angles (e.g., indulgent signature, artisanal tea-house elegance, vibrant refreshing hero, modern minimalist flagship).",
-    "2. Each suggestion must provide a compelling Traditional Chinese name (zh-TW, idiomatic Taiwanese beverage naming style) and a crisp, natural English commercial menu name, plus concise rationales in both zh-TW and English.",
-    "3. Provide a bilingual creative brief summary (`bilingualPrompt`) explaining the visual + ingredient cues and naming strategy in both Traditional Chinese (`zhTW`) and English (`en`), with `reasoningZhTW` and `reasoningEn`.",
+    "1. Detect and output `detectedProductCategory`: either \"beverage\" or \"snack\" (honor explicit \"beverage\" or \"snack\" mode if set; in \"auto\" mode infer accurately from the image and text).",
+    "2. Propose EXACTLY 4 distinct, memorable, commercially viable menu names suitable for menus, Clover POS, Uber Eats/DoorDash, and social campaigns. Cover varied commercial angles (e.g., indulgent signature, artisanal craft heritage, vibrant hero, modern boutique flagship). For snacks, accurately name the dish (e.g., 葡式千層蛋塔 / Portuguese Egg Tart, 水晶鮮蝦餃 / Crystal Shrimp Dumplings, 焦糖比利時鬆餅 / Caramel Belgian Waffle).",
+    "3. Each suggestion must provide an idiomatic Traditional Chinese name (`nameZhTW`) and a crisp, appetizing English commercial menu name (`nameEn`), plus concise rationales in both zh-TW and English.",
+    "4. Provide a bilingual creative brief summary (`bilingualPrompt`) explaining the visual + ingredient cues and naming strategy in both Traditional Chinese (`zhTW`) and English (`en`), with `reasoningZhTW` and `reasoningEn`.",
     "OUTPUT FORMAT: Respond ONLY with valid JSON matching this exact schema (no markdown fences, no extra commentary):",
     JSON.stringify(
       {
+        detectedProductCategory: "beverage | snack",
         suggestions: [
           {
-            nameZhTW: "string (Traditional Chinese drink name)",
-            nameEn: "string (Commercial English drink name)",
+            nameZhTW: "string (Traditional Chinese product name)",
+            nameEn: "string (Commercial English product name)",
             rationaleZhTW: "string (Why this name converts well in zh-TW)",
             rationaleEn: "string (Why this name converts well in English)",
           },
@@ -117,7 +236,7 @@ export function buildSuggestNamePrompt(params: SuggestNamePromptParams): string 
 }
 
 /* ========================================================================== */
-/* Step 3: Smart Atmosphere & Trend Art-Direction Prompt                      */
+/* Step 3: Smart Atmosphere & Culinary Trend Art-Direction Prompt             */
 /* ========================================================================== */
 
 export interface AtmospherePromptParams {
@@ -126,27 +245,46 @@ export interface AtmospherePromptParams {
   userAtmosphere: string;
   temperature: StudioTemperature;
   hasImage: boolean;
+  productCategory?: ProductCategory;
 }
 
 export function buildAtmospherePrompt(params: AtmospherePromptParams): string {
   const { drinkName, ingredients, userAtmosphere, temperature, hasImage } = params;
+  const category = parseProductCategory(params.productCategory);
+
+  const roleLine =
+    category === "snack"
+      ? "You are a senior Michelin-grade commercial food stylist and editorial culinary art director specializing in artisan bakeries, Cantonese dim sum tea houses, Japanese sushi counters, boutique patisseries, and café snack campaigns."
+      : category === "auto"
+        ? "You are a senior commercial beverage & culinary art director and food stylist with deep expertise in BOTH contemporary specialty beverage campaigns (Suzanne Clements, Joe Pellegrini, Trust, WENYAstudio) AND high-end bakery, dim sum, sushi, waffle, and dessert editorial food photography."
+        : "You are a senior commercial beverage art director and food stylist with deep expertise in contemporary bubble tea, specialty coffee, and artisan fruit-tea editorial campaigns (inspired by high-end studio photography from Suzanne Clements, Joe Pellegrini, Trust commercial beverage photography, and WENYAstudio).";
+
+  const criteriaLine =
+    category === "snack"
+      ? "- Blend the user's desired mood with the dish's culinary heritage, golden pastry/steamed dim sum/waffle/sushi visual textures, and high-end food styling trends (e.g., Warm Artisan Bakery Morning Light on linen & limestone, Authentic Dim Sum Tea House gentle steam & warm cedar wood, Minimalist Japanese Hinoki Sushi Counter, or Boutique Patisserie marble & soft daylight)."
+      : category === "auto"
+        ? "- First determine whether the subject is a `beverage` or `snack` (`detectedProductCategory`). For beverages, emphasize liquid luminescence, backlit ice/tea glow, and modern specialty drink styling; for snacks/dim sum/pastries/sushi, emphasize mouthwatering culinary atmosphere (artisan bakery morning sunlight, authentic dim sum tea house steam & timber, minimalist Japanese sushi counter, or tactile patisserie stone/linen)."
+        : "- Blend the user's desired mood with the drink's visual color palette, ingredient textures, and current specialty bubble tea & artisan beverage marketing trends (clean tactile surfaces, sunlight caustics, crisp backlighting, ingredient storytelling, sculptural minimalism).";
+
   return [
-    "You are a senior commercial beverage art director and food stylist with deep expertise in contemporary bubble tea, specialty coffee, and artisan fruit-tea editorial campaigns (inspired by high-end studio photography from Suzanne Clements, Joe Pellegrini, Trust commercial beverage photography, and WENYAstudio).",
+    roleLine,
     hasImage
-      ? "Inspect the attached beverage cutout image carefully (cup finish, translucent liquid tones, ice cubes or hot cup silhouette, toppings, color harmony, brand vibe) alongside the inputs below."
-      : "Synthesize the beverage profile and inputs below into an art-directed commercial photography scene.",
-    `Drink Name: "${drinkName || "(unnamed beverage)"}"`,
-    `Ingredients: "${ingredients || "(not specified)"}"`,
+      ? "Inspect the attached product cutout image carefully (surface texture, crust/liquid tones, plating/steamer/cup silhouette, garnishes, color harmony, brand vibe) alongside the inputs below."
+      : "Synthesize the product profile and inputs below into an art-directed commercial photography scene.",
+    `Selected Product Category Mode: "${category}"`,
+    `Product Name: "${drinkName || "(unnamed product)"}"`,
+    `Ingredients / Key Details: "${ingredients || "(not specified)"}"`,
     `User Atmosphere / Mood Request: "${userAtmosphere || "(auto-propose the highest-converting commercial atmosphere)"}"`,
-    `Temperature Preference: "${temperature}" (if "cold" or "hot", strictly honor it; if "auto", infer "cold" or "hot" from the image cues such as ice/clear cup/condensation and ingredient profile).`,
+    `Temperature Preference: "${temperature}" (if "cold" or "hot", strictly honor it; if "auto", infer "cold" or "hot" from the image cues — e.g., freshly baked egg tarts, steamed har gow dim sum, and warm waffles are "hot", while sushi rolls, chilled desserts, and iced boba drinks are "cold").`,
     "EVALUATION CRITERIA:",
-    "- Blend the user's desired mood with the drink's visual color palette, ingredient textures, and current specialty bubble tea & artisan beverage marketing trends (clean tactile surfaces, sunlight caustics, crisp backlighting, ingredient storytelling, sculptural minimalism).",
-    "- The `bilingualPrompt.en` field will be injected DIRECTLY into a 4K commercial image generator, so write it in rich, vivid, concrete English art-direction prose covering: lighting character, color palette harmony, surface textures, subtle natural ingredient styling accents, and spatial mood — WITHOUT describing text overlays or altering the cup/logo.",
+    criteriaLine,
+    "- The `bilingualPrompt.en` field will be injected DIRECTLY into a 4K commercial image generator, so write it in rich, vivid, concrete English art-direction prose covering: lighting character, color palette harmony, surface textures, subtle natural ingredient styling accents, and spatial mood — WITHOUT describing text overlays or altering the hero product.",
     "- Keep `bilingualPrompt.zhTW` an accurate, natural Traditional Chinese mirror so the user has full prompt transparency before generating 4K imagery.",
-    "- Provide concise, insightful `trendNotesZhTW` and `trendNotesEn` citing relevant contemporary beverage marketing & visual merchandising trends.",
+    "- Provide concise, insightful `trendNotesZhTW` and `trendNotesEn` citing relevant contemporary beverage or culinary visual merchandising trends.",
     "OUTPUT FORMAT: Respond ONLY with valid JSON matching this exact schema (no markdown fences, no extra text):",
     JSON.stringify(
       {
+        detectedProductCategory: "beverage | snack",
         bilingualPrompt: {
           zhTW: "string (Full Traditional Chinese atmosphere & visual styling prompt)",
           en: "string (Full English commercial art-direction prompt for image generation)",
@@ -154,8 +292,8 @@ export function buildAtmospherePrompt(params: AtmospherePromptParams): string {
           reasoningEn: "string (Art direction reasoning in English)",
         },
         detectedTemperature: "cold | hot",
-        trendNotesZhTW: "string (Current beverage market & visual trend notes in zh-TW)",
-        trendNotesEn: "string (Current beverage market & visual trend notes in English)",
+        trendNotesZhTW: "string (Current market & visual trend notes in zh-TW)",
+        trendNotesEn: "string (Current market & visual trend notes in English)",
       },
       null,
       2
@@ -164,30 +302,41 @@ export function buildAtmospherePrompt(params: AtmospherePromptParams): string {
 }
 
 /* ========================================================================== */
-/* Step 4: Commercial Beverage Copywriting Prompt                             */
+/* Step 4: Commercial Beverage & Food/Snack Copywriting Prompt                */
 /* ========================================================================== */
 
 export function buildCopywritingPrompt(req: CopywritingRequest): string {
+  const effectiveCat = resolveEffectiveCategory(
+    req.productCategory,
+    `${req.drinkName} ${req.ingredients} ${req.atmosphereEn}`
+  );
+  const domainNoun =
+    effectiveCat === "snack"
+      ? "artisan food, pastry, dim sum, or dessert"
+      : "specialty beverage";
+
   const modeInstructions =
     req.mode === "translate"
       ? [
           "MODE: TRANSLATE & COMMERCIAL TRANSCREATION.",
           `User Traditional Chinese Copy: "${req.copyInputZhTW ?? ""}"`,
-          "Transcreate the user's Traditional Chinese copy into punchy, native-sounding, high-craft commercial English beverage marketing copy suitable for a luxury café or modern bubble tea hero poster (concise: ideally 2–8 words headline, optional short 3–6 word subline).",
+          `Transcreate the user's Traditional Chinese copy into punchy, mouthwatering, native-sounding commercial English ${domainNoun} marketing copy suitable for a luxury café, artisan bakery, dim sum tea house, or modern boba brand hero poster (concise: ideally 2–8 words headline, optional short 3–6 word subline).`,
           "Keep `bilingualCopy.zhTW` faithful to the user's Chinese copy (cleanly formatted), and put the polished commercial English transcreation in `bilingualCopy.en`.",
         ].join("\n")
       : [
-          "MODE: AUTO-GENERATE COMMERCIAL BEVERAGE COPY.",
-          "Create a punchy, appetizing, high-craft commercial marketing tagline in BOTH Traditional Chinese (`zhTW`, idiomatic Taiwanese specialty drink tone) and English (`en`, crisp global beverage brand tone).",
-          "Keep the English copy compact and typographically balanced (ideally 2–8 words, max 2 short lines) so it renders cleanly inside a poster's central 60% Safe Zone without crowding the cup.",
+          `MODE: AUTO-GENERATE COMMERCIAL ${effectiveCat === "snack" ? "CULINARY / SNACK" : "BEVERAGE"} COPY.`,
+          effectiveCat === "snack"
+            ? "Create a mouthwatering, appetizing, high-craft commercial culinary tagline highlighting texture and aroma (e.g., flaky caramelized crust, tender juicy filling, crispy golden grids, fresh handcrafted flavor) in BOTH Traditional Chinese (`zhTW`) and crisp commercial English (`en`)."
+            : "Create a punchy, appetizing, high-craft commercial marketing tagline in BOTH Traditional Chinese (`zhTW`, idiomatic Taiwanese specialty drink tone) and English (`en`, crisp global beverage brand tone).",
+          "Keep the English copy compact and typographically balanced (ideally 2–8 words, max 2 short lines) so it renders cleanly inside a poster's central 60% Safe Zone without crowding the hero product.",
         ].join("\n");
 
   return [
-    "You are an award-winning bilingual (Traditional Chinese & English) beverage campaign copywriter.",
+    `You are an award-winning bilingual (Traditional Chinese & English) commercial ${domainNoun} campaign copywriter.`,
     modeInstructions,
-    `Drink Name: "${req.drinkName || "(specialty beverage)"}"`,
-    `Ingredients: "${req.ingredients || "(artisan ingredients)"}"`,
-    `Visual Atmosphere (EN): "${req.atmosphereEn || "(editorial commercial beverage studio)"}"`,
+    `Product Name: "${req.drinkName || (effectiveCat === "snack" ? "Signature Artisan Treat" : "Signature Craft Beverage")}"`,
+    `Ingredients / Highlights: "${req.ingredients || "(artisan ingredients)"}"`,
+    `Visual Atmosphere (EN): "${req.atmosphereEn || "(editorial commercial studio)"}"`,
     "OUTPUT FORMAT: Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
     JSON.stringify(
       {
@@ -239,6 +388,39 @@ export const MASTER_VARIANT_STYLES: readonly MasterVariantStyleSpec[] = [
   },
 ] as const;
 
+export const SNACK_MASTER_VARIANT_STYLES: readonly MasterVariantStyleSpec[] = [
+  {
+    variantIndex: 1,
+    styleLabel: "Warm Artisan Bakery Morning Light",
+    styleLabelZhTW: "暖陽烘焙石材晨光風",
+    artDirectionEn:
+      "Warm sunlit artisan bakery & café editorial studio setting on honed pale limestone and soft natural linen accents. Golden morning window light rakes delicately across flaky pastry layers, crisp textures, and glazes, casting soft warm shadows with subtle natural garnish accents placed strictly near the hero dish inside the central safe zone.",
+  },
+  {
+    variantIndex: 2,
+    styleLabel: "Tea House Timber & Dramatic Rim Light",
+    styleLabelZhTW: "職人茶樓原木戲劇光影",
+    artDirectionEn:
+      "Rich atmospheric culinary studio setting on warm weathered walnut/cedar wood against a softly blurred artisanal tea-house backdrop. Sculpted directional side-and-back rim lighting accentuates translucent dim sum skins, caramelized golden edges, and glistening fillings with Michelin-guide editorial depth.",
+  },
+  {
+    variantIndex: 3,
+    styleLabel: "Minimalist Japanese Counter & Slate",
+    styleLabelZhTW: "日系極簡石板輕食美學",
+    artDirectionEn:
+      "Refined minimalist Japanese counter and matte artisanal ceramic/slate surface bathed in crisp diffused directional daylight. Clean architectural composition with tactile mineral contrast, delicate natural culinary accents strictly within the central safe zone, and ultra-appetizing macro color accuracy.",
+  },
+] as const;
+
+export function getMasterVariantStyles(
+  productCategory?: ProductCategory,
+  contextText?: string
+): readonly MasterVariantStyleSpec[] {
+  return resolveEffectiveCategory(productCategory, contextText) === "snack"
+    ? SNACK_MASTER_VARIANT_STYLES
+    : MASTER_VARIANT_STYLES;
+}
+
 export interface MasterGraphicPromptParams {
   variant: MasterVariantStyleSpec;
   drinkNameEn: string;
@@ -247,6 +429,7 @@ export interface MasterGraphicPromptParams {
   includeCopy: boolean;
   copyEn: string;
   isHotDrink?: boolean;
+  productCategory?: ProductCategory;
 }
 
 const SHARED_PHOTOGRAPHY_DIRECTION = [
@@ -255,11 +438,17 @@ const SHARED_PHOTOGRAPHY_DIRECTION = [
   "SURFACE CONTRAST: Authentic physical grounding with realistic contact shadows and rich tactile contrast between the glistening beverage cup and rough natural stone, raw artisan timber, or matte terrazzo tabletop surfaces.",
 ].join("\n");
 
+const SHARED_FOOD_PHOTOGRAPHY_DIRECTION = [
+  "PHOTOGRAPHY & LIGHTING BENCHMARK: Michelin-grade editorial commercial food & patisserie photography shot on medium-format studio optics (90mm macro lens feel, natural shallow depth of field with razor-sharp edge-to-edge focus across the entire hero dish).",
+  "CULINARY TEXTURE & RIM LIGHTING: Sculpted directional side-and-back rim lighting that brings out flaky golden pastry layers, delicate translucent dim sum skin, crisp caramelized waffle pockets, glossy fresh sushi sheen, and rich natural food color fidelity.",
+  "SURFACE CONTRAST: Authentic physical grounding with natural soft contact shadows and rich tactile contrast against honed limestone, warm raw walnut/hinoki timber, or matte ceramic/slate surfaces.",
+].join("\n");
+
 const SAFE_MARGIN_COMPOSITION_RULE = [
   "CRITICAL 60% CENTRAL SAFE-ZONE & 20% BLEED COMPOSITION RULE (MANDATORY):",
-  "- Place ALL focal elements — the entire beverage cup (from top of straw/lid to cup base), brand logo, hero toppings, decorative ingredient props, and any optional marketing typography — STRICTLY inside the CENTRAL 60% SAFE ZONE of the 1:1 square canvas (inset at least 20% from the top, bottom, left, and right edges).",
+  "- Place ALL focal elements — the entire hero product (cup, food item, or integral steamer/pastry liner), any brand logo, hero toppings, decorative ingredient props, and any optional marketing typography — STRICTLY inside the CENTRAL 60% SAFE ZONE of the 1:1 square canvas (inset at least 20% from the top, bottom, left, and right edges).",
   "- Leave a clean, continuous, natural, extendable 20% BACKGROUND BLEED (outpainting safe margin) along ALL FOUR EDGES (top 20%, bottom 20%, left 20%, right 20%).",
-  "- ZERO parts of the cup, straw, lid, garnish, props, or text may cross into or get clipped by the outer 20% margin. The outer 20% must consist purely of seamless tabletop extension, natural lighting falloff, and atmospheric backdrop so the master image can be cleanly center-cropped into 16:9 widescreen, 9:16 vertical, 4:5 Instagram, Letter portrait/landscape, and delivery menu banners without cutting off any subject or text.",
+  "- ZERO parts of the hero product, vessel, garnish, props, or text may cross into or get clipped by the outer 20% margin. The outer 20% must consist purely of seamless tabletop extension, natural lighting falloff, and atmospheric backdrop so the master image can be cleanly center-cropped into 16:9 widescreen, 9:16 vertical, 4:5 Instagram, Letter portrait/landscape, and delivery menu banners without cutting off any subject or text.",
 ].join("\n");
 
 const CUP_AND_LOGO_PRESERVATION_RULE = [
@@ -269,10 +458,18 @@ const CUP_AND_LOGO_PRESERVATION_RULE = [
   "- Seamlessly integrate realistic studio lighting, reflections, and natural contact shadow beneath the cup base without altering the cup's identity.",
 ].join("\n");
 
+const FOOD_PRESERVATION_RULE = [
+  "CRITICAL HERO FOOD & TEXTURE PRESERVATION RULE (MANDATORY):",
+  "- Use the provided transparent food/snack cutout as the EXACT hero product. Preserve 100% of its exact silhouette, piece count, flaky pastry layers, dim sum pleats, waffle grid pattern, sushi fillings, and integral vessel (such as bamboo steamer or tart liner).",
+  "- Do NOT alter, melt, replace, or invent extra food pieces, and do NOT hallucinate brand logos or text.",
+  "- Seamlessly integrate realistic culinary studio lighting, appetizing specular sheen, and natural contact shadow beneath the dish/vessel without altering the food's identity.",
+].join("\n");
+
 function inferIsHotFromEnglishContext(
   atmosphereEn: string,
   drinkNameEn: string,
-  ingredientsEn: string
+  ingredientsEn: string,
+  isSnack = false
 ): boolean {
   const combined = `${atmosphereEn} ${drinkNameEn} ${ingredientsEn}`.toLowerCase();
   const hotHints = [
@@ -285,6 +482,17 @@ function inferIsHotFromEnglishContext(
     "warm mug",
     "served hot",
     "piping hot",
+    "egg tart",
+    "tart",
+    "dumpling",
+    "har gow",
+    "dim sum",
+    "steamer",
+    "waffle",
+    "baked",
+    "oven",
+    "croissant",
+    "warm pastry",
   ];
   const coldHints = [
     "iced",
@@ -296,15 +504,22 @@ function inferIsHotFromEnglishContext(
     "smoothie",
     "slush",
     "cold brew",
+    "sushi",
+    "sashimi",
+    "ice cream",
+    "gelato",
+    "cold dessert",
   ];
   const hasHot = hotHints.some((k) => combined.includes(k));
   const hasCold = coldHints.some((k) => combined.includes(k));
-  return hasHot && !hasCold;
+  if (hasHot && !hasCold) return true;
+  if (hasCold && !hasHot) return false;
+  return isSnack && !hasCold;
 }
 
 /**
  * Builds a strictly English commercial prompt for generating one of the 3
- * 4K 1:1 Safe-Margin Master Graphic variants.
+ * 4K 1:1 Safe-Margin Master Graphic variants (supports both Beverages & Snacks).
  */
 export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): string {
   const {
@@ -314,15 +529,26 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
     atmosphereEn,
     includeCopy,
     copyEn,
+    productCategory,
   } = params;
+
+  const isSnack =
+    resolveEffectiveCategory(
+      productCategory,
+      `${drinkNameEn} ${ingredientsEn} ${atmosphereEn}`
+    ) === "snack";
 
   const isHot =
     params.isHotDrink ??
-    inferIsHotFromEnglishContext(atmosphereEn, drinkNameEn, ingredientsEn);
+    inferIsHotFromEnglishContext(atmosphereEn, drinkNameEn, ingredientsEn, isSnack);
 
-  const temperatureDetail = isHot
-    ? "THERMAL MICRO-DETAILS (HOT BEVERAGE): Delicate, wispy, sunlit rising steam ribbons curling gently above the cup rim inside the central 60% safe zone, conveying comforting freshly brewed warmth without obscuring the cup or logo."
-    : "THERMAL MICRO-DETAILS (COLD BEVERAGE): Macro Condensation & Droplets — fine frosty chill mist and crisp, realistic heavy water droplets glistening and slowly beading along the exterior of the cold cup, refracting rim light while keeping the brand logo 100% legible and unobstructed.";
+  const temperatureDetail = isSnack
+    ? isHot
+      ? "CULINARY MICRO-DETAILS (WARM FRESHLY PREPARED DISH): Subtle, delicate backlit wisps of warm steam rising gently above the freshly baked pastry, steamed dim sum, or warm waffle inside the central 60% safe zone, highlighting freshly cooked warmth and crisp/tender textures without obscuring the dish."
+      : "CULINARY MICRO-DETAILS (FRESH CHILLED DISH): Crisp appetizing freshness — luminous glossy glaze/seafood sheen, pristine chilled culinary highlights, and ultra-sharp natural ingredient texture clarity (NO artificial water condensation droplets on dry pastries)."
+    : isHot
+      ? "THERMAL MICRO-DETAILS (HOT BEVERAGE): Delicate, wispy, sunlit rising steam ribbons curling gently above the cup rim inside the central 60% safe zone, conveying comforting freshly brewed warmth without obscuring the cup or logo."
+      : "THERMAL MICRO-DETAILS (COLD BEVERAGE): Macro Condensation & Droplets — fine frosty chill mist and crisp, realistic heavy water droplets glistening and slowly beading along the exterior of the cold cup, refracting rim light while keeping the brand logo 100% legible and unobstructed.";
 
   const cleanCopyEn = copyEn.trim();
   const typographyBlock =
@@ -331,22 +557,26 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
           "MARKETING TYPOGRAPHY INTEGRATION (ENABLED):",
           `- Integrate ONLY the exact English marketing copy: "${cleanCopyEn}"`,
           "- Render it in refined, razor-sharp modern editorial commercial typography with high legibility and balanced contrast against the scene.",
-          "- Position the typography STRICTLY inside the central 60% Safe Zone (never entering the outer 20% margin on any edge, and never overlapping or obscuring the cup's brand logo).",
+          "- Position the typography STRICTLY inside the central 60% Safe Zone (never entering the outer 20% margin on any edge, and never overlapping or obscuring the hero product or brand logo).",
           "- Do NOT add any extra words, subtext, prices, badges, or watermarks beyond this exact English phrase.",
         ].join("\n")
-      : "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, badges, or watermarks anywhere in the image. The ONLY text visible must be the untouched original brand logo already printed on the beverage cup.";
+      : isSnack
+        ? "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, logos, badges, or watermarks anywhere in the image. Keep the scene 100% pure editorial food photography."
+        : "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, badges, or watermarks anywhere in the image. The ONLY text visible must be the untouched original brand logo already printed on the beverage cup.";
 
   return [
     `COMMERCIAL 4K MASTER CAMPAIGN GRAPHIC — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
-    `HERO PRODUCT: ${drinkNameEn || "Artisan specialty beverage"}${ingredientsEn ? ` featuring ${ingredientsEn}` : ""}.`,
+    `HERO PRODUCT: ${drinkNameEn || (isSnack ? "Artisan specialty pastry / snack" : "Artisan specialty beverage")}${ingredientsEn ? ` featuring ${ingredientsEn}` : ""}.`,
     `VARIANT VISUAL STYLE: ${variant.artDirectionEn}`,
     atmosphereEn
       ? `CUSTOM ATMOSPHERE & MOOD DIRECTION: ${atmosphereEn}`
-      : "CUSTOM ATMOSPHERE & MOOD DIRECTION: Fresh, luminous, appetizing modern specialty beverage campaign mood.",
-    SHARED_PHOTOGRAPHY_DIRECTION,
+      : isSnack
+        ? "CUSTOM ATMOSPHERE & MOOD DIRECTION: Warm, appetizing, ultra-crisp artisan bakery / culinary editorial campaign mood."
+        : "CUSTOM ATMOSPHERE & MOOD DIRECTION: Fresh, luminous, appetizing modern specialty beverage campaign mood.",
+    isSnack ? SHARED_FOOD_PHOTOGRAPHY_DIRECTION : SHARED_PHOTOGRAPHY_DIRECTION,
     temperatureDetail,
     SAFE_MARGIN_COMPOSITION_RULE,
-    CUP_AND_LOGO_PRESERVATION_RULE,
+    isSnack ? FOOD_PRESERVATION_RULE : CUP_AND_LOGO_PRESERVATION_RULE,
     typographyBlock,
     "ASPECT RATIO & FINISH: 1:1 square ultra-crisp commercial advertising master photograph, clean photorealistic color grading, zero AI artifacts, zero borders or frames.",
   ].join("\n\n");
@@ -361,17 +591,18 @@ export interface MasterRevisionPromptParams {
   includeCopy: boolean;
   copyEn: string;
   hasBaseVariantImage: boolean;
+  productCategory?: ProductCategory;
 }
 
 const REVISION_NUANCES: Record<MasterVariantIndex, string> = {
   1: "Interpretation A (Faithful Polish): Apply the requested revision cleanly and faithfully with balanced sunlit stone editorial clarity and subtle lighting refinement.",
-  2: "Interpretation B (Elevated Drama): Apply the requested revision with richer rim-lit backlighting contrast, deeper moody terrazzo/studio texture, and crisp specular liquid glow.",
-  3: "Interpretation C (Organic Warmth): Apply the requested revision with tactile natural raw-wood/botanical warmth, soft golden light falloff, and artisanal styling depth.",
+  2: "Interpretation B (Elevated Drama): Apply the requested revision with richer rim-lit backlighting contrast, deeper moody studio texture, and crisp specular highlights.",
+  3: "Interpretation C (Organic Warmth): Apply the requested revision with tactile natural raw-wood/minimalist warmth, soft golden light falloff, and artisanal styling depth.",
 };
 
 /**
  * Builds a strictly English prompt for revising a selected master variant
- * while keeping the exact cutout cup/logo and 60% central safe zone locked.
+ * while keeping the exact cutout product and 60% central safe zone locked.
  */
 export function buildMasterRevisionPrompt(
   params: MasterRevisionPromptParams
@@ -385,39 +616,57 @@ export function buildMasterRevisionPrompt(
     includeCopy,
     copyEn,
     hasBaseVariantImage,
+    productCategory,
   } = params;
+
+  const isSnack =
+    resolveEffectiveCategory(
+      productCategory,
+      `${drinkNameEn} ${ingredientsEn} ${atmosphereEn}`
+    ) === "snack";
 
   const isHot = inferIsHotFromEnglishContext(
     `${atmosphereEn} ${translatedRevisionEn}`,
     drinkNameEn,
-    ingredientsEn
+    ingredientsEn,
+    isSnack
   );
 
-  const temperatureDetail = isHot
-    ? "THERMAL MICRO-DETAILS: Preserve delicate warm rising steam wisps above the cup rim without obscuring the logo."
-    : "THERMAL MICRO-DETAILS: Preserve crisp macro condensation mist and glistening sliding water droplets on the cold cup while keeping the brand logo 100% legible.";
+  const temperatureDetail = isSnack
+    ? isHot
+      ? "CULINARY MICRO-DETAILS: Preserve delicate warm rising steam wisps and crisp/tender culinary texture clarity."
+      : "CULINARY MICRO-DETAILS: Preserve fresh glossy sheen and sharp natural food textures cleanly."
+    : isHot
+      ? "THERMAL MICRO-DETAILS: Preserve delicate warm rising steam wisps above the cup rim without obscuring the logo."
+      : "THERMAL MICRO-DETAILS: Preserve crisp macro condensation mist and glistening sliding water droplets on the cold cup while keeping the brand logo 100% legible.";
 
   const cleanCopyEn = copyEn.trim();
   const typographyBlock =
     includeCopy && cleanCopyEn.length > 0
       ? `TYPOGRAPHY LOCK: Keep the exact English marketing copy "${cleanCopyEn}" crisp, legible, and strictly inside the central 60% Safe Zone unless the revision instruction explicitly modifies typography styling.`
-      : "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, or watermarks (unless explicitly requested by the revision). Only the original cup logo may appear.";
+      : isSnack
+        ? "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, logos, or watermarks (unless explicitly requested by the revision)."
+        : "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, or watermarks (unless explicitly requested by the revision). Only the original cup logo may appear.";
+
+  const subjectLabel = isSnack
+    ? "original food/snack dish (exact shape, pastry layers/pleats, fillings, and integral vessel)"
+    : "original beverage cup (exact cup shape, liquid, toppings, and brand logo)";
 
   const referenceExplanation = hasBaseVariantImage
-    ? "REFERENCE IMAGES PROVIDED: Image 1 is the ground-truth transparent cutout of the original beverage cup (authoritative reference for exact cup shape, liquid, toppings, and brand logo). Image 2 is the previously generated master scene to be edited according to the revision instructions below."
-    : "REFERENCE IMAGE PROVIDED: The attached transparent cutout is the authoritative ground-truth beverage cup (exact cup shape, liquid, toppings, and brand logo).";
+    ? `REFERENCE IMAGES PROVIDED: Image 1 is the ground-truth transparent cutout of the ${subjectLabel}. Image 2 is the previously generated master scene to be edited according to the revision instructions below.`
+    : `REFERENCE IMAGE PROVIDED: The attached transparent cutout is the authoritative ground-truth ${subjectLabel}.`;
 
   return [
     `COMMERCIAL 4K MASTER GRAPHIC REVISION — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
     referenceExplanation,
     `USER REVISION INSTRUCTION (PRIORITY EDIT): ${translatedRevisionEn}`,
     `VARIANT REFINEMENT DIRECTION: ${REVISION_NUANCES[variant.variantIndex]}`,
-    `PRODUCT CONTEXT: ${drinkNameEn || "Artisan specialty beverage"}${ingredientsEn ? ` with ${ingredientsEn}` : ""}.`,
+    `PRODUCT CONTEXT: ${drinkNameEn || (isSnack ? "Artisan specialty dish" : "Artisan specialty beverage")}${ingredientsEn ? ` with ${ingredientsEn}` : ""}.`,
     atmosphereEn ? `BASE ATMOSPHERE CONTEXT: ${atmosphereEn}` : "",
-    SHARED_PHOTOGRAPHY_DIRECTION,
+    isSnack ? SHARED_FOOD_PHOTOGRAPHY_DIRECTION : SHARED_PHOTOGRAPHY_DIRECTION,
     temperatureDetail,
     SAFE_MARGIN_COMPOSITION_RULE,
-    CUP_AND_LOGO_PRESERVATION_RULE,
+    isSnack ? FOOD_PRESERVATION_RULE : CUP_AND_LOGO_PRESERVATION_RULE,
     typographyBlock,
     "ASPECT RATIO & FINISH: 1:1 square photorealistic commercial advertising master image, zero artifacts, zero frames.",
   ]
@@ -427,7 +676,7 @@ export function buildMasterRevisionPrompt(
 
 /**
  * Gemini text prompt to translate user revision instructions (and optionally
- * non-ASCII drink name / ingredients) into clean, unambiguous English before
+ * non-ASCII product name / ingredients) into clean, unambiguous English before
  * invoking the image/video generation models.
  */
 export function buildEnglishNormalizationPrompt(params: {
@@ -436,8 +685,8 @@ export function buildEnglishNormalizationPrompt(params: {
   revisionInstruction?: string;
 }): string {
   return [
-    "You are a commercial photography art-direction translator.",
-    "Translate and normalize the provided beverage studio fields into crisp, idiomatic, unambiguous English suitable for direct injection into an English-only commercial image/video generation model.",
+    "You are a commercial culinary & beverage photography art-direction translator.",
+    "Translate and normalize the provided studio fields (beverage or food/snack/dim sum/pastry) into crisp, idiomatic, unambiguous English suitable for direct injection into an English-only commercial image/video generation model.",
     "Preserve exact meaning and intent. Do NOT add markdown formatting.",
     JSON.stringify({
       drinkName: params.drinkName || "",
@@ -446,7 +695,7 @@ export function buildEnglishNormalizationPrompt(params: {
     }),
     "Respond ONLY with valid JSON matching this exact schema:",
     JSON.stringify({
-      drinkNameEn: "string (clean English beverage name)",
+      drinkNameEn: "string (clean English product or dish name)",
       ingredientsEn: "string (clean English ingredients list)",
       translatedRevisionEn:
         "string (clean English art-direction revision instruction, empty string if none provided)",
@@ -465,12 +714,13 @@ export interface VideoDirectionPromptParams {
   userMotionInput?: string;
   motionPreset?: VideoMotionPreset;
   aspectRatio: VideoAspectRatio;
+  productCategory?: ProductCategory;
 }
 
 /**
  * Gemini AI Auto-Director prompt that crafts a tailored bilingual
  * (Traditional Chinese + English) 5-second commercial motion & VFX script
- * based on the drink name, ingredients, atmosphere, and optional user idea.
+ * for either Beverages or Snacks/Pastries/Dim Sum.
  */
 export function buildVideoDirectionPrompt(
   params: VideoDirectionPromptParams
@@ -482,13 +732,20 @@ export function buildVideoDirectionPrompt(
     userMotionInput,
     motionPreset,
     aspectRatio,
+    productCategory,
   } = params;
 
+  const isSnack =
+    resolveEffectiveCategory(
+      productCategory,
+      `${drinkName} ${ingredients} ${atmosphereEn}`
+    ) === "snack";
+
   return [
-    "You are an elite commercial beverage TV-spot director and motion VFX supervisor.",
-    "Design a rich, vivid, ad-ready 5-second 1080p commercial motion & VFX script for the beverage below while keeping the cup geometry, brand logo/trademark, and typography 100% undistorted.",
-    `Drink Name: "${drinkName || "Signature Craft Beverage"}"`,
-    `Ingredients / Toppings: "${ingredients || "(not specified)"}"`,
+    `You are an elite commercial ${isSnack ? "culinary & patisserie" : "beverage"} TV-spot director and motion VFX supervisor.`,
+    `Design a rich, vivid, ad-ready 5-second 1080p commercial motion & VFX script for the ${isSnack ? "food/snack dish" : "beverage"} below while keeping the hero product geometry, any brand logo/trademark, and typography 100% undistorted.`,
+    `Product Name: "${drinkName || (isSnack ? "Signature Artisan Treat" : "Signature Craft Beverage")}"`,
+    `Ingredients / Highlights: "${ingredients || "(not specified)"}"`,
     `Visual Atmosphere: "${atmosphereEn || "Editorial sunlit commercial studio lighting"}"`,
     `Selected Base Motion Style: "${motionPreset || "golden-sunbeam-fizz"}"`,
     `Target Aspect Ratio: ${aspectRatio}`,
@@ -496,7 +753,9 @@ export function buildVideoDirectionPrompt(
       ? `User Custom Motion / VFX Idea (incorporate & elevate this): "${userMotionInput.trim()}"`
       : "User Custom Motion / VFX Idea: (none provided — invent the most appetizing, luxurious commercial motion & VFX choreography for these exact ingredients).",
     "REQUIREMENTS:",
-    "1. Specify camera choreography (e.g., bottom-to-top hero reveal, sweeping diagonal arc dolly-in, gentle rhythmic push-in), dynamic volumetric light rays / liquid shimmer, and ingredient-matched floating depth-of-field particles (e.g., rose petals, citrus zest droplets, emerald tea leaves, faceted ice crystals, water droplets, golden bokeh, or star sparkles).",
+    isSnack
+      ? "1. Specify camera choreography (e.g., slow appetizing hero push-in, diagonal warm light glide), golden sunlit rays / warm gentle culinary steam or glistening sheen shimmer, and subtle floating depth-of-field golden bokeh or sparkles appropriate for artisan food."
+      : "1. Specify camera choreography (e.g., bottom-to-top hero reveal, sweeping diagonal arc dolly-in, gentle rhythmic push-in), dynamic volumetric light rays / liquid shimmer, and ingredient-matched floating depth-of-field particles (e.g., rose petals, citrus zest droplets, emerald tea leaves, faceted ice crystals, water droplets, golden bokeh, or star sparkles).",
     "2. Provide BOTH idiomatic Traditional Chinese (`zhTW`) for user inspection AND vivid, concrete commercial English (`en`) for the rendering engine, plus brief director rationale in both languages (`reasoningZhTW`, `reasoningEn`).",
     "3. Choose `suggestedCameraStyle` from: bottom-up-reveal | diagonal-arc-drift | hero-push-pulse | top-down-glide | sweeping-slider.",
     "4. Choose 1 to 3 `suggestedSpriteThemes` from: rose-petals | citrus-zest | tea-leaves | ice-crystals | water-droplets | golden-bokeh | sparkle-stars | berry-mist.",
@@ -507,13 +766,15 @@ export function buildVideoDirectionPrompt(
           zhTW: "string (Traditional Chinese 5-second commercial motion, camera, lighting & particle VFX script)",
           en: "string (Concrete English 5-second commercial motion, camera, lighting & particle VFX script)",
           reasoningZhTW:
-            "string (Why this camera movement & particle VFX matches the drink in zh-TW)",
+            "string (Why this camera movement & particle VFX matches the product in zh-TW)",
           reasoningEn:
-            "string (Why this camera movement & particle VFX matches the drink in English)",
+            "string (Why this camera movement & particle VFX matches the product in English)",
         },
         suggestedCameraStyle:
           "bottom-up-reveal | diagonal-arc-drift | hero-push-pulse | top-down-glide | sweeping-slider",
-        suggestedSpriteThemes: ["golden-bokeh", "water-droplets"],
+        suggestedSpriteThemes: isSnack
+          ? ["golden-bokeh", "sparkle-stars"]
+          : ["golden-bokeh", "water-droplets"],
       },
       null,
       2
@@ -527,8 +788,8 @@ export function buildVideoDirectionPrompt(
  */
 export function buildVideoMotionTranslationPrompt(instruction: string): string {
   return [
-    "You are a commercial beverage video director & motion VFX translator.",
-    "Translate the user's custom 5-second beverage video motion & VFX instruction into crisp, concrete commercial English describing camera choreography, lighting sweeps, and floating particle elements (such as rose petals, ice crystals, droplets, tea leaves, or golden bokeh).",
+    "You are a commercial culinary & beverage video director & motion VFX translator.",
+    "Translate the user's custom 5-second commercial video motion & VFX instruction into crisp, concrete commercial English describing camera choreography, lighting sweeps, warm steam, or floating particle elements.",
     `User Motion Instruction: "${instruction}"`,
     "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
     JSON.stringify({
@@ -544,11 +805,12 @@ export interface VideoPromptParams {
   aspectRatio: VideoAspectRatio;
   motionPreset?: VideoMotionPreset;
   customMotionDirectionEn?: string;
+  productCategory?: ProductCategory;
 }
 
 /**
  * Strict English-only first-frame animation prompt for Google Veo / Commercial Motion Engine.
- * Drives rich commercial motion while keeping the cup silhouette,
+ * Drives rich commercial motion while keeping the hero product silhouette,
  * brand logo/trademark, and any marketing typography 100% static and crisp.
  */
 export function buildVideoPrompt(params: VideoPromptParams): string {
@@ -558,19 +820,39 @@ export function buildVideoPrompt(params: VideoPromptParams): string {
     aspectRatio,
     motionPreset,
     customMotionDirectionEn,
+    productCategory,
   } = params;
-  const isHot = inferIsHotFromEnglishContext(atmosphereEn, drinkNameEn, "");
+
+  const isSnack =
+    resolveEffectiveCategory(
+      productCategory,
+      `${drinkNameEn} ${atmosphereEn}`
+    ) === "snack";
+  const isHot = inferIsHotFromEnglishContext(
+    atmosphereEn,
+    drinkNameEn,
+    "",
+    isSnack
+  );
 
   const presetCue =
     motionPreset === "dynamic-hero-sparkle"
-      ? "Dramatic slow commercial hero push-in with subtle arc drift, crisp studio champagne key-light sweep, and delicate optical starlight glints catching the ice and cup rim."
+      ? "Dramatic slow commercial hero push-in with subtle arc drift, crisp studio champagne key-light sweep, and delicate optical starlight glints."
       : motionPreset === "crisp-mist-glow"
-        ? "Silky floating camera push-in with refreshing chilled vapor mist drifting softly upward, icy translucent rim glow, and crisp glistening droplets."
-        : "Smooth cinematic arc push-in with a diagonal warm golden sunbeam sweeping across the cup and ice cubes, accompanied by delicate rising fizz bubbles and soft golden bokeh particles.";
+        ? isSnack
+          ? "Silky floating camera push-in with soft luminous rim glow and gentle culinary warmth shimmer."
+          : "Silky floating camera push-in with refreshing chilled vapor mist drifting softly upward, icy translucent rim glow, and crisp glistening droplets."
+        : isSnack
+          ? "Smooth cinematic arc push-in with a diagonal warm golden morning sunbeam sweeping across the hero dish and delicate warm golden bokeh particles."
+          : "Smooth cinematic arc push-in with a diagonal warm golden sunbeam sweeping across the cup and ice cubes, accompanied by delicate rising fizz bubbles and soft golden bokeh particles.";
 
-  const motionDetail = isHot
-    ? "Delicate, gossamer wisps of warm steam curl softly upward from the cup rim while gentle golden backlit rim light shimmers subtly across the studio surface."
-    : "Glistening macro condensation droplets slowly and naturally slide down the chilled exterior of the cold beverage cup, while shimmering backlit rim light dances delicately through the translucent liquid, ice cubes, and subtle tabletop light caustics.";
+  const motionDetail = isSnack
+    ? isHot
+      ? "Delicate, gossamer wisps of warm culinary steam curl gently upward from the freshly prepared dish while warm golden backlit rim light shimmers subtly across flaky crusts and studio textures."
+      : "Soft golden studio key light sweeps subtly across the fresh glossy culinary textures while delicate floating bokeh lights drift gently in the background depth of field."
+    : isHot
+      ? "Delicate, gossamer wisps of warm steam curl softly upward from the cup rim while gentle golden backlit rim light shimmers subtly across the studio surface."
+      : "Glistening macro condensation droplets slowly and naturally slide down the chilled exterior of the cold beverage cup, while shimmering backlit rim light dances delicately through the translucent liquid, ice cubes, and subtle tabletop light caustics.";
 
   const framingNote =
     aspectRatio === "9:16"
@@ -578,7 +860,7 @@ export function buildVideoPrompt(params: VideoPromptParams): string {
       : "Widescreen 16:9 luxury commercial cinema framing";
 
   return [
-    `${framingNote} animating strictly from the provided reference first frame of ${drinkNameEn || "this commercial specialty beverage"}.`,
+    `${framingNote} animating strictly from the provided reference first frame of ${drinkNameEn || (isSnack ? "this commercial culinary dish" : "this commercial specialty beverage")}.`,
     customMotionDirectionEn?.trim()
       ? `CUSTOM MOTION & VFX DIRECTION (HIGHEST PRIORITY): ${customMotionDirectionEn.trim()}.`
       : "",
@@ -587,7 +869,7 @@ export function buildVideoPrompt(params: VideoPromptParams): string {
     atmosphereEn
       ? `LIGHTING & MOOD CONTINUITY: Maintain the exact scene lighting, palette, and editorial atmosphere: ${atmosphereEn}.`
       : "LIGHTING & MOOD CONTINUITY: Maintain the exact editorial studio lighting, rich surface contrast, and color grading from the reference first frame.",
-    "STRICT PRODUCT & TEXT STABILITY LOCK: Keep the beverage cup geometry, silhouette, lid, straw, brand logo/trademark, and any marketing typography in the frame 100% static, razor-sharp, legible, and completely undistorted for the entire 5-second shot. ZERO morphing, ZERO flickering letters, ZERO extra hands or objects entering the frame, ZERO scene cuts.",
+    `STRICT PRODUCT & TEXT STABILITY LOCK: Keep the ${isSnack ? "hero food/dish geometry, silhouette, vessel" : "beverage cup geometry, silhouette, lid, straw"}, any brand logo/trademark, and any marketing typography in the frame 100% static, razor-sharp, legible, and completely undistorted for the entire 5-second shot. ZERO morphing, ZERO flickering letters, ZERO extra hands or objects entering the frame, ZERO scene cuts.`,
   ]
     .filter(Boolean)
     .join(" ");

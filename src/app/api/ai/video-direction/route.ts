@@ -29,6 +29,7 @@ const VideoDirectionRequestSchema = z.object({
     .optional()
     .default("golden-sunbeam-fizz"),
   aspectRatio: z.enum(["16:9", "9:16"]).optional().default("16:9"),
+  productCategory: z.enum(["auto", "beverage", "snack"]).optional(),
 });
 
 const VALID_CAMERAS: readonly VideoCameraChoreography[] = [

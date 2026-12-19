@@ -41,7 +41,7 @@ const STUDIO_STEPS: StepConfig[] = [
   },
   {
     step: 2,
-    title: "Drink Name & Ingredients",
+    title: "Product Name & Ingredients",
     subtitleZh: "品名與配料設定",
     icon: Tag,
   },

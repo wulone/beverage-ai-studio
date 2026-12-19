@@ -132,8 +132,8 @@ export function StudioHeader({
               )}
             >
               <CupSoda className="size-3.5 text-amber-500" />
-              <span className="hidden sm:inline">Beverage Promo</span>
-              <span className="text-[11px] opacity-85">飲料行銷</span>
+              <span className="hidden sm:inline">Beverage &amp; Snack</span>
+              <span className="text-[11px] opacity-85">飲料與點心行銷</span>
             </button>
             <button
               type="button"

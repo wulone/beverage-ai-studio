@@ -22,6 +22,7 @@ const CopywritingRequestSchema = z
     ingredients: z.string().default(""),
     atmosphereEn: z.string().default(""),
     copyInputZhTW: z.string().optional(),
+    productCategory: z.enum(["auto", "beverage", "snack"]).optional(),
   })
   .superRefine((data, ctx) => {
     if (

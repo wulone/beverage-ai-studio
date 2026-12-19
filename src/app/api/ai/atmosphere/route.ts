@@ -10,7 +10,10 @@ import {
   getTextModelCandidates,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
-import { buildAtmospherePrompt } from "@/lib/ai/prompts";
+import {
+  buildAtmospherePrompt,
+  parseProductCategory,
+} from "@/lib/ai/prompts";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -18,6 +21,7 @@ export const maxDuration = 300;
 const TemperatureSchema = z.enum(["cold", "hot", "auto"]);
 
 const AtmosphereOutputSchema = z.object({
+  detectedProductCategory: z.enum(["beverage", "snack"]).optional(),
   bilingualPrompt: z.object({
     zhTW: z.string().min(1),
     en: z.string().min(1),
@@ -36,6 +40,9 @@ export async function POST(req: NextRequest) {
     const drinkName = String(formData.get("drinkName") ?? "").trim();
     const ingredients = String(formData.get("ingredients") ?? "").trim();
     const userAtmosphere = String(formData.get("userAtmosphere") ?? "").trim();
+    const productCategory = parseProductCategory(
+      String(formData.get("productCategory") ?? "auto")
+    );
     const rawTemp = String(formData.get("temperature") ?? "auto")
       .trim()
       .toLowerCase();
@@ -61,6 +68,7 @@ export async function POST(req: NextRequest) {
       userAtmosphere,
       temperature,
       hasImage,
+      productCategory,
     });
     parts.push({ text: promptText });
 
@@ -89,9 +97,15 @@ export async function POST(req: NextRequest) {
         ? temperature
         : parsed.detectedTemperature;
 
+    const detectedProductCategory =
+      productCategory === "beverage" || productCategory === "snack"
+        ? productCategory
+        : parsed.detectedProductCategory;
+
     const payload: AtmosphereResponse = {
       bilingualPrompt: parsed.bilingualPrompt,
       detectedTemperature,
+      ...(detectedProductCategory ? { detectedProductCategory } : {}),
       trendNotesZhTW: parsed.trendNotesZhTW,
       trendNotesEn: parsed.trendNotesEn,
     };

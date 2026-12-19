@@ -20,10 +20,11 @@ import {
 } from "@/lib/ai/gemini-client";
 import { resizeTo4kSquareMasterPng } from "@/lib/ai/image-utils";
 import {
-  MASTER_VARIANT_STYLES,
   buildEnglishNormalizationPrompt,
   buildMasterGraphicPrompt,
   buildMasterRevisionPrompt,
+  getMasterVariantStyles,
+  parseProductCategory,
 } from "@/lib/ai/prompts";
 
 export const runtime = "nodejs";
@@ -65,6 +66,9 @@ export async function POST(req: NextRequest) {
     const drinkName = String(formData.get("drinkName") ?? "").trim();
     const ingredients = String(formData.get("ingredients") ?? "").trim();
     const atmosphereEn = String(formData.get("atmosphereEn") ?? "").trim();
+    const productCategory = parseProductCategory(
+      String(formData.get("productCategory") ?? "auto")
+    );
     const includeCopy =
       String(formData.get("includeCopy") ?? "false").toLowerCase() === "true";
     const copyEn = String(formData.get("copyEn") ?? "").trim();
@@ -152,10 +156,14 @@ export async function POST(req: NextRequest) {
         : null;
 
     const imageModelCandidates = getImageModelCandidates();
+    const variantStyles = getMasterVariantStyles(
+      productCategory,
+      `${drinkNameEn} ${ingredientsEn} ${atmosphereEn}`
+    );
 
     // Generate all 3 commercial visual variants in parallel with retry & model fallback protection.
     const variants: GeneratedMasterVariantDTO[] = await Promise.all(
-      MASTER_VARIANT_STYLES.map(async (variant) => {
+      variantStyles.map(async (variant) => {
         const promptEn =
           mode === "revise"
             ? buildMasterRevisionPrompt({
@@ -168,6 +176,7 @@ export async function POST(req: NextRequest) {
                 includeCopy,
                 copyEn,
                 hasBaseVariantImage: Boolean(baseVariantData),
+                productCategory,
               })
             : buildMasterGraphicPrompt({
                 variant,
@@ -176,6 +185,7 @@ export async function POST(req: NextRequest) {
                 atmosphereEn,
                 includeCopy,
                 copyEn,
+                productCategory,
               });
 
         const parts: Array<
