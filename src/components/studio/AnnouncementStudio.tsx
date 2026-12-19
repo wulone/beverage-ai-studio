@@ -43,6 +43,7 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  EXTRA_DEFAULT_SCENE_PROMPTS,
   detectUpcomingHoliday,
   type HolidayCalendarRecommendation,
   type QuickHolidaySuggestion,
@@ -226,22 +227,24 @@ const LOGO_SLOT_CARDS: Array<{
 ];
 
 function createInitialAnnouncementState(
-  themeId?: AnnouncementIllustrationTheme
+  holidayRec?: HolidayCalendarRecommendation | null
 ): AnnouncementWorkspaceState {
+  const themeId = holidayRec?.themeId;
   const defaultTheme =
     (themeId
       ? ILLUSTRATION_THEMES.find((t) => t.id === themeId)
       : undefined) ?? ILLUSTRATION_THEMES[0];
+  const ov = holidayRec?.presetOverride;
   return {
     illustrationTheme: defaultTheme.id,
-    customScenePrompt: defaultTheme.sampleCustomScene,
+    customScenePrompt: ov?.customScene ?? defaultTheme.sampleCustomScene,
     category: "holiday-hours",
     tone: "festive-editorial",
-    festiveHeadlineInput: defaultTheme.sampleHeadline,
-    ribbonNoticeInput: defaultTheme.sampleRibbon,
-    titleInput: defaultTheme.sampleHeadline,
-    detailsInput: defaultTheme.sampleDetails,
-    footerInput: defaultTheme.sampleFooter,
+    festiveHeadlineInput: ov?.headline ?? defaultTheme.sampleHeadline,
+    ribbonNoticeInput: ov?.ribbon ?? defaultTheme.sampleRibbon,
+    titleInput: ov?.headline ?? defaultTheme.sampleHeadline,
+    detailsInput: ov?.details ?? defaultTheme.sampleDetails,
+    footerInput: ov?.footer ?? defaultTheme.sampleFooter,
     atmosphereInput: "",
     selectedPaletteHex: GOTCHA_BRAND_PALETTE.primaryTeal.hex,
     ribbonAccent: "auto-festive",
@@ -384,16 +387,19 @@ export function AnnouncementStudio({
               !savedPrompt ||
               ILLUSTRATION_THEMES.some(
                 (t) => t.sampleCustomScene.trim() === savedPrompt
+              ) ||
+              EXTRA_DEFAULT_SCENE_PROMPTS.some(
+                (p) => p.trim() === savedPrompt
               );
             const hasUserWork =
               (saved.bgVariants?.length ?? 0) > 0 || !isDefaultPresetPrompt;
 
             if (!hasUserWork) {
               // No custom prompt or generated posters yet -> auto-select nearest upcoming holiday
-              setState(createInitialAnnouncementState(holidayRec.themeId));
+              setState(createInitialAnnouncementState(holidayRec));
             } else {
               const merged = {
-                ...createInitialAnnouncementState(holidayRec.themeId),
+                ...createInitialAnnouncementState(holidayRec),
                 ...saved,
               };
               const activeThemePreset = ILLUSTRATION_THEMES.find(
@@ -412,11 +418,11 @@ export function AnnouncementStudio({
           }
         } else if (!cancelled) {
           // Fresh workspace -> auto-select the nearest upcoming holiday theme
-          setState(createInitialAnnouncementState(holidayRec.themeId));
+          setState(createInitialAnnouncementState(holidayRec));
         }
       } catch {
         if (!cancelled) {
-          setState(createInitialAnnouncementState(holidayRec.themeId));
+          setState(createInitialAnnouncementState(holidayRec));
         }
       } finally {
         if (!cancelled) setIsHydrated(true);
@@ -1630,6 +1636,20 @@ export function AnnouncementStudio({
                   <button
                     type="button"
                     onClick={() => {
+                      if (calendarRec.presetOverride) {
+                        const ov = calendarRec.presetOverride;
+                        updateState({
+                          illustrationTheme: calendarRec.themeId,
+                          customScenePrompt: ov.customScene,
+                          festiveHeadlineInput: ov.headline,
+                          titleInput: ov.headline,
+                          ribbonNoticeInput: ov.ribbon,
+                          detailsInput: ov.details,
+                          footerInput: ov.footer,
+                          polishedCopy: null,
+                        });
+                        return;
+                      }
                       const recCard = ILLUSTRATION_THEMES.find(
                         (t) => t.id === calendarRec.themeId
                       );

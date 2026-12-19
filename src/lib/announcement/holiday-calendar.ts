@@ -1,16 +1,19 @@
 import type { AnnouncementIllustrationTheme } from "@/types/announcement";
 
-export interface QuickHolidaySuggestion {
-  id: "valentines" | "mothers-day" | "july-4" | "mid-autumn";
-  labelZh: string;
-  labelEn: string;
-  dateLabel: string;
-  themeId: AnnouncementIllustrationTheme;
+export interface HolidayTemplateOverride {
   headline: string;
   ribbon: string;
   details: string;
   footer: string;
   customScene: string;
+}
+
+export interface QuickHolidaySuggestion extends HolidayTemplateOverride {
+  id: "valentines" | "mothers-day" | "july-4" | "mid-autumn";
+  labelZh: string;
+  labelEn: string;
+  dateLabel: string;
+  themeId: AnnouncementIllustrationTheme;
 }
 
 export interface HolidayCalendarRecommendation {
@@ -19,6 +22,8 @@ export interface HolidayCalendarRecommendation {
   holidayNameEn: string;
   badgeText: string;
   currentDateStr: string;
+  /** Optional scene & copy preset override for special custom holidays like New Year or July 4th */
+  presetOverride?: HolidayTemplateOverride | null;
   quickHolidayChip: QuickHolidaySuggestion | null;
 }
 
@@ -36,6 +41,31 @@ const MID_AUTUMN_DATES: Record<number, [number, number]> = {
   2034: [9, 27],
   2035: [9, 16],
 };
+
+const NEW_YEAR_TEMPLATE: HolidayTemplateOverride = {
+  headline: "Happy New Year!",
+  ribbon: "NEW YEAR HOURS · 跨年元旦營業時間",
+  details:
+    "12/31 (跨年夜) 營業至 18:00\n1/1 (元旦) 12:00 – 21:00 歡慶新年\n感謝一年來的支持，祝您新年快樂！",
+  footer: "GOTCHA 嗑茶 · Cheers To A Sweet New Year",
+  customScene:
+    "午夜燦爛煙火在天空角落綻放、飄落金色拉炮彩帶、戴著派對帽微笑舉杯的可愛珍奶杯與珍珠角色、精緻倒數時鐘與溫暖派對金光",
+};
+
+const JULY_4_TEMPLATE: HolidayTemplateOverride = {
+  headline: "Happy 4th of July!",
+  ribbon: "INDEPENDENCE DAY · 國慶日營業時間",
+  details:
+    "7/4 (Independence Day) Special Hours: 11:00 AM – 6:00 PM\nCelebrate summer with refreshing iced fruit tea & craft boba!",
+  footer: "GOTCHA 嗑茶 · Wishing You A Sparkling 4th",
+  customScene:
+    "夏夜燦爛紅白藍與金色煙火在左右上角天空綻放、清爽微笑的冰水果茶與珍奶杯、開心珍珠角色在溫暖星光微粒與夏日微風下慶祝",
+};
+
+export const EXTRA_DEFAULT_SCENE_PROMPTS: readonly string[] = [
+  NEW_YEAR_TEMPLATE.customScene,
+  JULY_4_TEMPLATE.customScene,
+];
 
 function getMothersDayDate(year: number): Date {
   // 2nd Sunday of May (month index 4)
@@ -99,25 +129,6 @@ function findWithin14DaysQuickHoliday(now: Date): QuickHolidaySuggestion | null 
     };
   }
 
-  const july4 = new Date(year, 6, 4); // July 4
-  const dJuly4 = daysBetweenLocalDates(now, july4);
-  if (dJuly4 >= 0 && dJuly4 <= 14) {
-    return {
-      id: "july-4",
-      labelZh: "美國國慶日",
-      labelEn: "Independence Day",
-      dateLabel: "7/4",
-      themeId: "lunar-custom",
-      headline: "Happy 4th of July!",
-      ribbon: "HOLIDAY HOURS · 國慶日營業時間公告",
-      details:
-        "7/4 (Independence Day) Special Hours: 11:00 AM - 6:00 PM\nCelebrate summer with refreshing iced fruit tea & boba!",
-      footer: "GOTCHA 嗑茶 · Wishing You A Sparkling 4th",
-      customScene:
-        "夏夜燦爛煙火在左右上角天空綻放、清爽微笑的冰水果茶與珍奶杯、開心珍珠角色在星空與星光微粒下慶祝",
-    };
-  }
-
   const midAutumnTuple = MID_AUTUMN_DATES[year] ?? [9, 25];
   const midAutumn = new Date(year, midAutumnTuple[0] - 1, midAutumnTuple[1]);
   const dMid = daysBetweenLocalDates(now, midAutumn);
@@ -143,13 +154,13 @@ function findWithin14DaysQuickHoliday(now: Date): QuickHolidaySuggestion | null 
 
 /**
  * Smart US & Taiwan / Lunar holiday calendar detector for Business Announcement Studio:
- * - Dec 1 – Dec 26: Christmas & Winter Holiday (`christmas-winter`)
- * - Dec 27 – Feb 20: Custom Holiday / Lunar New Year (`lunar-custom`)
- * - Nov 1 – Nov 30: Thanksgiving Harvest (`thanksgiving-harvest`)
+ * - Dec 1 – Dec 25: Christmas & Winter Holiday (`christmas-winter`)
+ * - Dec 26 – Jan 3: Custom Holiday / New Year's Eve & New Year's Day (`lunar-custom` + New Year party preset)
+ * - Jan 4 – Feb 20: Custom Holiday / Lunar New Year (`lunar-custom` + quick Valentine's Day chip around Feb 1–14)
+ * - Jun 20 – Jul 5: 4th of July Independence Day (`lunar-custom` + July 4th fireworks & summer iced tea preset)
  * - Oct 1 – Oct 31: Halloween Spooky-Cute (`halloween-spooky`)
- * - All other dates: Classic Boba Mascot Everyday (`classic-boba`), plus a quick
- *   one-click chip whenever within 14 days of Valentine's Day, Mother's Day,
- *   Independence Day (July 4), or Mid-Autumn Festival.
+ * - Nov 1 – Nov 30: Thanksgiving Harvest (`thanksgiving-harvest`)
+ * - All other dates: Classic Boba Mascot Everyday (`classic-boba`), plus quick 14-day chips for Mother's Day & Mid-Autumn Festival.
  */
 export function detectUpcomingHoliday(
   now: Date = new Date()
@@ -159,62 +170,94 @@ export function detectUpcomingHoliday(
   const currentDateStr = formatYYYYMMDD(now);
   const quickHolidayChip = findWithin14DaysQuickHoliday(now);
 
-  if (month === 12 && day >= 1 && day <= 26) {
+  // Dec 1 – Dec 25: Christmas & Winter Holiday
+  if (month === 12 && day >= 1 && day <= 25) {
     return {
       themeId: "christmas-winter",
       holidayNameZh: "聖誕節",
       holidayNameEn: "Christmas",
-      badgeText: "📅 近期節日推薦：聖誕節 (Christmas)",
+      badgeText: "📅 近期節日偵測：聖誕節 Christmas",
       currentDateStr,
+      presetOverride: null,
       quickHolidayChip: null,
     };
   }
 
-  if (
-    (month === 12 && day >= 27) ||
-    month === 1 ||
-    (month === 2 && day <= 20)
-  ) {
+  // Dec 26 – Jan 3: New Year's Eve / New Year's Day Party Theme
+  if ((month === 12 && day >= 26) || (month === 1 && day <= 3)) {
     return {
       themeId: "lunar-custom",
-      holidayNameZh: "農曆新年 / 新年假期",
-      holidayNameEn: "Lunar New Year",
-      badgeText: "📅 近期節日推薦：農曆新年 (Lunar New Year)",
+      holidayNameZh: "跨年元旦",
+      holidayNameEn: "Happy New Year",
+      badgeText: "📅 近期節日偵測：跨年元旦 Happy New Year",
       currentDateStr,
+      presetOverride: NEW_YEAR_TEMPLATE,
+      quickHolidayChip: null,
+    };
+  }
+
+  // Jan 4 – Feb 20: Lunar New Year (plus Valentine's Day quick chip around Feb 1–14)
+  if ((month === 1 && day >= 4) || (month === 2 && day <= 20)) {
+    return {
+      themeId: "lunar-custom",
+      holidayNameZh: "農曆新年",
+      holidayNameEn: "Lunar New Year",
+      badgeText: "📅 近期節日偵測：農曆新年 Lunar New Year",
+      currentDateStr,
+      presetOverride: null,
       quickHolidayChip,
     };
   }
 
-  if (month === 11) {
+  // Jun 20 – Jul 5: 4th of July Independence Day Fireworks & Summer Iced Tea
+  if ((month === 6 && day >= 20) || (month === 7 && day <= 5)) {
     return {
-      themeId: "thanksgiving-harvest",
-      holidayNameZh: "感恩節",
-      holidayNameEn: "Thanksgiving",
-      badgeText: "📅 近期節日推薦：感恩節 (Thanksgiving)",
+      themeId: "lunar-custom",
+      holidayNameZh: "美國國慶日",
+      holidayNameEn: "4th of July",
+      badgeText: "📅 近期節日偵測：美國國慶 4th of July",
       currentDateStr,
+      presetOverride: JULY_4_TEMPLATE,
       quickHolidayChip: null,
     };
   }
 
+  // Oct 1 – Oct 31: Halloween Spooky-Cute
   if (month === 10) {
     return {
       themeId: "halloween-spooky",
       holidayNameZh: "萬聖節",
       holidayNameEn: "Halloween",
-      badgeText: "📅 近期節日推薦：萬聖節 (Halloween)",
+      badgeText: "📅 近期節日偵測：萬聖節 Halloween",
       currentDateStr,
+      presetOverride: null,
       quickHolidayChip: null,
     };
   }
 
+  // Nov 1 – Nov 30: Thanksgiving Harvest
+  if (month === 11) {
+    return {
+      themeId: "thanksgiving-harvest",
+      holidayNameZh: "感恩節",
+      holidayNameEn: "Thanksgiving",
+      badgeText: "📅 近期節日偵測：感恩節 Thanksgiving",
+      currentDateStr,
+      presetOverride: null,
+      quickHolidayChip: null,
+    };
+  }
+
+  // All Other Dates: Classic Boba Mascot Everyday
   return {
     themeId: "classic-boba",
     holidayNameZh: "日常手搖主題",
     holidayNameEn: "Classic Boba",
     badgeText: quickHolidayChip
-      ? `📅 近期節日提醒：${quickHolidayChip.labelZh} (${quickHolidayChip.labelEn} · ${quickHolidayChip.dateLabel})`
-      : "📅 日常推薦：經典手搖插畫 (Classic Boba)",
+      ? `📅 近期節日偵測：${quickHolidayChip.labelZh} ${quickHolidayChip.labelEn} (${quickHolidayChip.dateLabel})`
+      : "📅 日常主題偵測：經典手搖插畫 Classic Boba",
     currentDateStr,
+    presetOverride: null,
     quickHolidayChip,
   };
 }
