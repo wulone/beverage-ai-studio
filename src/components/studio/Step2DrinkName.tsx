@@ -161,8 +161,23 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
     }
   };
 
-  const handleSelectSuggestion = (suggestion: DrinkSuggestion) => {
-    updateState({ drinkName: suggestion.nameZhTW });
+  const handleSelectSuggestion = (
+    suggestion: DrinkSuggestion,
+    preferLang: "en" | "es" | "zhTW" = "en"
+  ) => {
+    const primary =
+      preferLang === "es"
+        ? suggestion.nameEs || suggestion.nameEn
+        : preferLang === "zhTW"
+          ? suggestion.nameZhTW
+          : suggestion.nameEn || suggestion.nameZhTW;
+
+    updateState({
+      drinkName: primary,
+      drinkNameEn: suggestion.nameEn,
+      drinkNameEs: suggestion.nameEs || "",
+      drinkNameZhTW: suggestion.nameZhTW,
+    });
   };
 
   const previewKey =
@@ -182,8 +197,8 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
               {isSnackMode
-                ? "Multimodal Snack & Culinary Naming"
-                : "Multimodal Gemini Naming"}
+                ? "Trilingual Snack & Culinary Naming (EN · ES · 繁中)"
+                : "Trilingual Gemini Naming (EN · ES · 繁中)"}
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
@@ -192,10 +207,15 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
               : "Product Name & Ingredients"}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Define your commercial beverage or snack name (also used in Google
-            Drive versioned subfolder &amp; filenames) and key ingredients, or
-            let Gemini inspect the photo and suggest mouthwatering menu names
-            (e.g., 葡式千層蛋塔 / 水晶鮮蝦餃 / 葡萄柚綠茶).
+            Define your commercial beverage or snack name (used in Step 7 Google
+            Drive subfolders with language tags like{" "}
+            <code className="font-mono text-xs">[EN]</code> /{" "}
+            <code className="font-mono text-xs">[ES]</code>) and key
+            ingredients, or let Gemini suggest appetizing names in{" "}
+            <strong className="text-foreground">
+              English, Español &amp; 繁體中文
+            </strong>
+            .
           </p>
         </div>
 
@@ -209,7 +229,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
           ) : (
             <Sparkles className="size-4" />
           )}
-          AI Auto-Suggest
+          AI Auto-Suggest (EN / ES / 繁中)
         </Button>
       </div>
 
@@ -238,26 +258,83 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Tag className="size-4 text-amber-500" />
-              Beverage Identity &amp; Toppings
+              {isSnackMode
+                ? "Snack / Dish Identity & Key Ingredients"
+                : "Product Identity & Toppings"}
             </CardTitle>
             <CardDescription>
-              Used for commercial styling, flavor cues, copywriting, and final
-              Google Drive file naming (`YYYY-MM-DD - [Drink Name] - ...`).
+              Used for commercial styling, trilingual marketing copy, and Google
+              Drive subfolder naming (`YYYY-MM-DD - [Product Name] [EN/ES] - V0`).
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* Drink Name Input */}
+            {/* Product Name Input */}
             <div className="space-y-2">
               <Label htmlFor="drink-name-input" className="text-sm font-medium">
-                Drink Name（飲品名稱）
+                {isSnackMode
+                  ? "Product / Dish Name（餐點名稱 · English Primary）"
+                  : "Product Name（商品名稱 · English Primary）"}
               </Label>
               <Input
                 id="drink-name-input"
                 value={state.drinkName}
                 onChange={(e) => updateState({ drinkName: e.target.value })}
-                placeholder="例如：葡萄柚綠茶、黑糖珍珠鮮奶、芝士宇治抹茶"
+                placeholder={
+                  isSnackMode
+                    ? "e.g., Portuguese Egg Tart, Crystal Shrimp Dumplings, Belgian Waffle"
+                    : "e.g., Ruby Grapefruit Green Tea, Brown Sugar Boba Milk, Matcha Cheese Foam"
+                }
                 className="h-11 text-base"
               />
+              {(state.drinkNameEn || state.drinkNameEs || state.drinkNameZhTW) && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                  <span className="text-muted-foreground">Quick Switch:</span>
+                  {state.drinkNameEn && (
+                    <button
+                      type="button"
+                      onClick={() => updateState({ drinkName: state.drinkNameEn })}
+                      className={cn(
+                        "rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer",
+                        state.drinkName === state.drinkNameEn
+                          ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      EN: {state.drinkNameEn}
+                    </button>
+                  )}
+                  {state.drinkNameEs && (
+                    <button
+                      type="button"
+                      onClick={() => updateState({ drinkName: state.drinkNameEs })}
+                      className={cn(
+                        "rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer",
+                        state.drinkName === state.drinkNameEs
+                          ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      ES: {state.drinkNameEs}
+                    </button>
+                  )}
+                  {state.drinkNameZhTW && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateState({ drinkName: state.drinkNameZhTW })
+                      }
+                      className={cn(
+                        "rounded-md border px-2 py-0.5 font-medium transition-colors cursor-pointer",
+                        state.drinkName === state.drinkNameZhTW
+                          ? "border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          : "border-border bg-muted/40 text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      繁中: {state.drinkNameZhTW}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Interactive Ingredients Tag Input */}
@@ -402,25 +479,29 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
         </Card>
       </div>
 
-      {/* AI Drink Name Suggestion Cards */}
+      {/* AI Product Name Suggestion Cards (Trilingual EN / ES / ZH-TW) */}
       {state.nameSuggestions.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
-              AI Commercial Drink Name Suggestions (Click to Apply)
+              AI Trilingual Product Name Suggestions (Click to Apply · English Primary)
             </h3>
             <Badge variant="outline" className="text-xs">
-              {state.nameSuggestions.length} Concepts
+              {state.nameSuggestions.length} Concepts · EN / ES / 繁中
             </Badge>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {state.nameSuggestions.map((s, idx) => {
-              const isChosen = state.drinkName.trim() === s.nameZhTW.trim();
+              const trimmed = state.drinkName.trim();
+              const isChosen =
+                trimmed === s.nameEn.trim() ||
+                trimmed === (s.nameEs ?? "").trim() ||
+                trimmed === s.nameZhTW.trim();
               return (
                 <button
-                  key={`${s.nameZhTW}-${idx}`}
+                  key={`${s.nameEn}-${idx}`}
                   type="button"
-                  onClick={() => handleSelectSuggestion(s)}
+                  onClick={() => handleSelectSuggestion(s, "en")}
                   className={cn(
                     "group flex flex-col gap-2 rounded-xl border p-4 text-left transition-all cursor-pointer",
                     isChosen
@@ -429,12 +510,17 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="space-y-0.5">
                       <p className="text-base font-semibold text-foreground">
-                        {s.nameZhTW}
-                      </p>
-                      <p className="font-mono text-xs text-amber-700 dark:text-amber-300">
                         {s.nameEn}
+                      </p>
+                      {s.nameEs && (
+                        <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                          ES · {s.nameEs}
+                        </p>
+                      )}
+                      <p className="text-xs text-amber-700 dark:text-amber-300">
+                        繁中 · {s.nameZhTW}
                       </p>
                     </div>
                     <span
@@ -449,10 +535,15 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                     </span>
                   </div>
                   <p className="text-xs leading-relaxed text-foreground/85">
-                    {s.rationaleZhTW}
-                  </p>
-                  <p className="text-[11px] leading-relaxed text-muted-foreground">
                     {s.rationaleEn}
+                  </p>
+                  {s.rationaleEs && (
+                    <p className="text-[11px] leading-relaxed text-emerald-800/90 dark:text-emerald-300/90">
+                      <span className="font-semibold">ES:</span> {s.rationaleEs}
+                    </p>
+                  )}
+                  <p className="text-[11px] leading-relaxed text-muted-foreground">
+                    {s.rationaleZhTW}
                   </p>
                 </button>
               );

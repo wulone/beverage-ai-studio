@@ -1,6 +1,7 @@
 import type {
   CopywritingRequest,
   MasterVariantIndex,
+  PosterCopyLanguage,
   ProductCategory,
   StudioTemperature,
   VideoAspectRatio,
@@ -207,26 +208,30 @@ export function buildSuggestNamePrompt(params: SuggestNamePromptParams): string 
     `User Ingredients / Key Components: "${ingredients || "(not provided)"}"`,
     "TASK:",
     "1. Detect and output `detectedProductCategory`: either \"beverage\" or \"snack\" (honor explicit \"beverage\" or \"snack\" mode if set; in \"auto\" mode infer accurately from the image and text).",
-    "2. Propose EXACTLY 4 distinct, memorable, commercially viable menu names suitable for menus, Clover POS, Uber Eats/DoorDash, and social campaigns. Cover varied commercial angles (e.g., indulgent signature, artisanal craft heritage, vibrant hero, modern boutique flagship). For snacks, accurately name the dish (e.g., 葡式千層蛋塔 / Portuguese Egg Tart, 水晶鮮蝦餃 / Crystal Shrimp Dumplings, 焦糖比利時鬆餅 / Caramel Belgian Waffle).",
-    "3. Each suggestion must provide an idiomatic Traditional Chinese name (`nameZhTW`) and a crisp, appetizing English commercial menu name (`nameEn`), plus concise rationales in both zh-TW and English.",
-    "4. Provide a bilingual creative brief summary (`bilingualPrompt`) explaining the visual + ingredient cues and naming strategy in both Traditional Chinese (`zhTW`) and English (`en`), with `reasoningZhTW` and `reasoningEn`.",
+    "2. Propose EXACTLY 4 distinct, memorable, commercially viable menu names suitable for US & bilingual store menus, Clover POS, Uber Eats/DoorDash, and social campaigns. Cover varied commercial angles (e.g., indulgent signature, artisanal craft heritage, vibrant hero, modern boutique flagship). For snacks, accurately name the dish (e.g., Portuguese Egg Tart / Tarta de Huevo Portuguesa / 葡式千層蛋塔, Crystal Shrimp Dumplings / Empanadillas de Camarón Cristal / 水晶鮮蝦餃, Caramel Belgian Waffle / Waffle Belga de Caramelo / 焦糖比利時鬆餅).",
+    "3. Each suggestion MUST provide ALL THREE languages: a crisp, appetizing primary English commercial menu name (`nameEn`), a natural, appetizing US-Spanish hospitality menu name (`nameEs`), and an idiomatic Traditional Chinese name (`nameZhTW`), plus concise rationales in all three languages (`rationaleEn`, `rationaleEs`, `rationaleZhTW`).",
+    "4. Provide a trilingual creative brief summary (`bilingualPrompt`) explaining the visual + ingredient cues and naming strategy in English (`en`), US-Spanish (`es`), and Traditional Chinese (`zhTW`), with `reasoningEn`, `reasoningEs`, and `reasoningZhTW`.",
     "OUTPUT FORMAT: Respond ONLY with valid JSON matching this exact schema (no markdown fences, no extra commentary):",
     JSON.stringify(
       {
         detectedProductCategory: "beverage | snack",
         suggestions: [
           {
+            nameEn: "string (Primary US commercial English product name)",
+            nameEs: "string (Natural, appetizing US-Spanish commercial product name)",
             nameZhTW: "string (Traditional Chinese product name)",
-            nameEn: "string (Commercial English product name)",
-            rationaleZhTW: "string (Why this name converts well in zh-TW)",
             rationaleEn: "string (Why this name converts well in English)",
+            rationaleEs: "string (Why this name appeals in US-Spanish hospitality)",
+            rationaleZhTW: "string (Why this name converts well in zh-TW)",
           },
         ],
         bilingualPrompt: {
-          zhTW: "string (Traditional Chinese summary of naming direction & sensory profile)",
           en: "string (English summary of naming direction & sensory profile)",
-          reasoningZhTW: "string (Visual & ingredient rationale in zh-TW)",
+          es: "string (Natural US-Spanish summary of naming direction & sensory profile)",
+          zhTW: "string (Traditional Chinese summary of naming direction & sensory profile)",
           reasoningEn: "string (Visual & ingredient rationale in English)",
+          reasoningEs: "string (Visual & ingredient rationale in Spanish)",
+          reasoningZhTW: "string (Visual & ingredient rationale in zh-TW)",
         },
       },
       null,
@@ -318,21 +323,25 @@ export function buildCopywritingPrompt(req: CopywritingRequest): string {
   const modeInstructions =
     req.mode === "translate"
       ? [
-          "MODE: TRANSLATE & COMMERCIAL TRANSCREATION.",
-          `User Traditional Chinese Copy: "${req.copyInputZhTW ?? ""}"`,
-          `Transcreate the user's Traditional Chinese copy into punchy, mouthwatering, native-sounding commercial English ${domainNoun} marketing copy suitable for a luxury café, artisan bakery, dim sum tea house, or modern boba brand hero poster (concise: ideally 2–8 words headline, optional short 3–6 word subline).`,
-          "Keep `bilingualCopy.zhTW` faithful to the user's Chinese copy (cleanly formatted), and put the polished commercial English transcreation in `bilingualCopy.en`.",
+          "MODE: TRILINGUAL COMMERCIAL TRANSCREATION (EN + ES + ZH-TW).",
+          `User Source Copy (may be in Traditional Chinese, English, or Spanish): "${req.copyInputZhTW ?? ""}"`,
+          `Transcreate the user's copy into punchy, mouthwatering, native-sounding commercial ${domainNoun} marketing copy across ALL THREE languages:`,
+          "1. `en` (US Primary Default): Crisp, modern commercial English billboard/poster tagline (ideally 2–8 words).",
+          "2. `es` (US-Spanish Hospitality): Natural, warm, appetizing US-Spanish hospitality copy with proper Spanish punctuation & accents (e.g., \"¡Crujiente por fuera, suave por dentro!\" or \"¡Refrescante sabor frutal en cada sorbo!\"). NEVER sound robotic or overly literal.",
+          "3. `zhTW` (Traditional Chinese): Idiomatic, appetizing Traditional Chinese copy.",
+          "4. Also craft ready-to-paste social media captions (`socialCaptionEn`, `socialCaptionEs`, `socialCaptionZhTW`) — 1–2 engaging sentences inviting customers to visit GOTCHA or order on Uber Eats / DoorDash (e.g., Spanish: \"¡Crujiente por fuera, suave por dentro! Prueba nuestra Tarta de Huevo Portuguesa recién horneada.\").",
         ].join("\n")
       : [
-          `MODE: AUTO-GENERATE COMMERCIAL ${effectiveCat === "snack" ? "CULINARY / SNACK" : "BEVERAGE"} COPY.`,
+          `MODE: AUTO-GENERATE TRILINGUAL COMMERCIAL ${effectiveCat === "snack" ? "CULINARY / SNACK" : "BEVERAGE"} COPY (EN + ES + ZH-TW).`,
           effectiveCat === "snack"
-            ? "Create a mouthwatering, appetizing, high-craft commercial culinary tagline highlighting texture and aroma (e.g., flaky caramelized crust, tender juicy filling, crispy golden grids, fresh handcrafted flavor) in BOTH Traditional Chinese (`zhTW`) and crisp commercial English (`en`)."
-            : "Create a punchy, appetizing, high-craft commercial marketing tagline in BOTH Traditional Chinese (`zhTW`, idiomatic Taiwanese specialty drink tone) and English (`en`, crisp global beverage brand tone).",
-          "Keep the English copy compact and typographically balanced (ideally 2–8 words, max 2 short lines) so it renders cleanly inside a poster's central 60% Safe Zone without crowding the hero product.",
+            ? "Create mouthwatering, appetizing, high-craft commercial culinary taglines highlighting texture and aroma (flaky caramelized crust, tender juicy filling, crispy golden grids, fresh handcrafted flavor) across ALL THREE languages: English (`en` — primary), natural appetizing US-Spanish hospitality (`es`), and Traditional Chinese (`zhTW`)."
+            : "Create punchy, appetizing, high-craft commercial beverage taglines highlighting freshness, flavor layers, and craft quality across ALL THREE languages: English (`en` — primary), natural appetizing US-Spanish hospitality (`es`), and Traditional Chinese (`zhTW`).",
+          "Keep each poster headline (`en`, `es`, `zhTW`) compact and typographically balanced (ideally 2–8 words, max 2 short lines) so it renders cleanly inside a poster's central 60% Safe Zone without crowding the hero product.",
+          "Also craft warm, ready-to-paste social media captions (`socialCaptionEn`, `socialCaptionEs`, `socialCaptionZhTW`, 1–2 sentences each) — e.g., for Spanish: \"¡Crujiente por fuera, suave por dentro! Prueba nuestra Tarta de Huevo Portuguesa.\"",
         ].join("\n");
 
   return [
-    `You are an award-winning bilingual (Traditional Chinese & English) commercial ${domainNoun} campaign copywriter.`,
+    `You are an award-winning trilingual (US English, US Spanish, and Traditional Chinese) commercial ${domainNoun} campaign copywriter for a modern US boba tea & artisan snack brand (GOTCHA).`,
     modeInstructions,
     `Product Name: "${req.drinkName || (effectiveCat === "snack" ? "Signature Artisan Treat" : "Signature Craft Beverage")}"`,
     `Ingredients / Highlights: "${req.ingredients || "(artisan ingredients)"}"`,
@@ -341,10 +350,18 @@ export function buildCopywritingPrompt(req: CopywritingRequest): string {
     JSON.stringify(
       {
         bilingualCopy: {
-          zhTW: "string (Concise Traditional Chinese marketing copy)",
-          en: "string (Concise punchy commercial English marketing copy)",
-          reasoningZhTW: "string (Copywriting strategy in zh-TW)",
+          en: "string (Concise punchy US commercial English poster copy, 2-8 words)",
+          es: "string (Concise, appetizing US-Spanish hospitality poster copy with proper accents/punctuation)",
+          zhTW: "string (Concise Traditional Chinese poster copy)",
+          socialCaptionEn:
+            "string (1-2 sentence appetizing US English Instagram/Facebook/Uber Eats caption)",
+          socialCaptionEs:
+            "string (1-2 sentence natural, appetizing US-Spanish hospitality social caption)",
+          socialCaptionZhTW:
+            "string (1-2 sentence appetizing Traditional Chinese social caption)",
           reasoningEn: "string (Copywriting strategy in English)",
+          reasoningEs: "string (Copywriting strategy in Spanish)",
+          reasoningZhTW: "string (Copywriting strategy in zh-TW)",
         },
       },
       null,
@@ -428,8 +445,23 @@ export interface MasterGraphicPromptParams {
   atmosphereEn: string;
   includeCopy: boolean;
   copyEn: string;
+  copyLanguage?: PosterCopyLanguage;
   isHotDrink?: boolean;
   productCategory?: ProductCategory;
+}
+
+function describeCopyLanguageDirective(lang?: PosterCopyLanguage): string {
+  switch (lang) {
+    case "es":
+      return "Spanish (Español) — preserve every Spanish accent mark and inverted punctuation mark (¡, ¿, á, é, í, ó, ú, ñ) with 100% spelling precision";
+    case "en-es":
+      return "Bilingual English + Spanish (render English as the bold primary headline line and Spanish directly beneath as a clean secondary line, preserving every Spanish accent mark)";
+    case "en-zh":
+      return "Bilingual English + Traditional Chinese (render English as the bold primary headline line and crisp, cleanly formed Traditional Chinese characters directly beneath as a secondary line)";
+    case "en":
+    default:
+      return "English";
+  }
 }
 
 const SHARED_PHOTOGRAPHY_DIRECTION = [
@@ -518,8 +550,8 @@ function inferIsHotFromEnglishContext(
 }
 
 /**
- * Builds a strictly English commercial prompt for generating one of the 3
- * 4K 1:1 Safe-Margin Master Graphic variants (supports both Beverages & Snacks).
+ * Builds a strictly English-directed commercial prompt for generating one of the 3
+ * 4K 1:1 Safe-Margin Master Graphic variants (supports Beverages & Snacks + EN/ES/Bilingual copy).
  */
 export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): string {
   const {
@@ -529,6 +561,7 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
     atmosphereEn,
     includeCopy,
     copyEn,
+    copyLanguage,
     productCategory,
   } = params;
 
@@ -550,15 +583,17 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
       ? "THERMAL MICRO-DETAILS (HOT BEVERAGE): Delicate, wispy, sunlit rising steam ribbons curling gently above the cup rim inside the central 60% safe zone, conveying comforting freshly brewed warmth without obscuring the cup or logo."
       : "THERMAL MICRO-DETAILS (COLD BEVERAGE): Macro Condensation & Droplets — fine frosty chill mist and crisp, realistic heavy water droplets glistening and slowly beading along the exterior of the cold cup, refracting rim light while keeping the brand logo 100% legible and unobstructed.";
 
-  const cleanCopyEn = copyEn.trim();
+  const cleanCopy = copyEn.trim();
+  const langDirective = describeCopyLanguageDirective(copyLanguage);
   const typographyBlock =
-    includeCopy && cleanCopyEn.length > 0
+    includeCopy && cleanCopy.length > 0
       ? [
           "MARKETING TYPOGRAPHY INTEGRATION (ENABLED):",
-          `- Integrate ONLY the exact English marketing copy: "${cleanCopyEn}"`,
+          `- Target Poster Copy Language: ${langDirective}.`,
+          `- Integrate ONLY the exact marketing copy verbatim: "${cleanCopy}"`,
           "- Render it in refined, razor-sharp modern editorial commercial typography with high legibility and balanced contrast against the scene.",
           "- Position the typography STRICTLY inside the central 60% Safe Zone (never entering the outer 20% margin on any edge, and never overlapping or obscuring the hero product or brand logo).",
-          "- Do NOT add any extra words, subtext, prices, badges, or watermarks beyond this exact English phrase.",
+          "- Do NOT translate, alter, or add any extra words, subtext, prices, badges, or watermarks beyond this exact provided copy.",
         ].join("\n")
       : isSnack
         ? "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, logos, badges, or watermarks anywhere in the image. Keep the scene 100% pure editorial food photography."
@@ -590,6 +625,7 @@ export interface MasterRevisionPromptParams {
   atmosphereEn: string;
   includeCopy: boolean;
   copyEn: string;
+  copyLanguage?: PosterCopyLanguage;
   hasBaseVariantImage: boolean;
   productCategory?: ProductCategory;
 }
@@ -601,7 +637,7 @@ const REVISION_NUANCES: Record<MasterVariantIndex, string> = {
 };
 
 /**
- * Builds a strictly English prompt for revising a selected master variant
+ * Builds a strictly English-directed prompt for revising a selected master variant
  * while keeping the exact cutout product and 60% central safe zone locked.
  */
 export function buildMasterRevisionPrompt(
@@ -615,6 +651,7 @@ export function buildMasterRevisionPrompt(
     atmosphereEn,
     includeCopy,
     copyEn,
+    copyLanguage,
     hasBaseVariantImage,
     productCategory,
   } = params;
@@ -640,10 +677,11 @@ export function buildMasterRevisionPrompt(
       ? "THERMAL MICRO-DETAILS: Preserve delicate warm rising steam wisps above the cup rim without obscuring the logo."
       : "THERMAL MICRO-DETAILS: Preserve crisp macro condensation mist and glistening sliding water droplets on the cold cup while keeping the brand logo 100% legible.";
 
-  const cleanCopyEn = copyEn.trim();
+  const cleanCopy = copyEn.trim();
+  const langDirective = describeCopyLanguageDirective(copyLanguage);
   const typographyBlock =
-    includeCopy && cleanCopyEn.length > 0
-      ? `TYPOGRAPHY LOCK: Keep the exact English marketing copy "${cleanCopyEn}" crisp, legible, and strictly inside the central 60% Safe Zone unless the revision instruction explicitly modifies typography styling.`
+    includeCopy && cleanCopy.length > 0
+      ? `TYPOGRAPHY LOCK (${langDirective}): Keep the exact marketing copy "${cleanCopy}" verbatim, crisp, legible, and strictly inside the central 60% Safe Zone unless the revision instruction explicitly modifies typography styling.`
       : isSnack
         ? "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, logos, or watermarks (unless explicitly requested by the revision)."
         : "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, or watermarks (unless explicitly requested by the revision). Only the original cup logo may appear.";

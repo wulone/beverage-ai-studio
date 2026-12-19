@@ -1,8 +1,15 @@
+export type PosterCopyLanguage = "en" | "es" | "en-es" | "en-zh";
+
 export interface BilingualText {
   zhTW: string;
   en: string;
+  es?: string;
   reasoningZhTW?: string;
   reasoningEn?: string;
+  reasoningEs?: string;
+  socialCaptionEn?: string;
+  socialCaptionEs?: string;
+  socialCaptionZhTW?: string;
 }
 
 export type CutoutStatus = "idle" | "processing" | "done" | "error";
@@ -34,8 +41,10 @@ export interface UploadedBeverageItem {
 export interface DrinkSuggestion {
   nameZhTW: string;
   nameEn: string;
+  nameEs?: string;
   rationaleZhTW: string;
   rationaleEn: string;
+  rationaleEs?: string;
 }
 
 export type ProductCategory = "auto" | "beverage" | "snack";
@@ -174,6 +183,9 @@ export interface StudioWorkspaceState {
   items: UploadedBeverageItem[];
   activeItemId: string | null;
   drinkName: string;
+  drinkNameEn?: string;
+  drinkNameEs?: string;
+  drinkNameZhTW?: string;
   ingredients: string;
   nameSuggestions: DrinkSuggestion[];
   namePrompt: BilingualText | null;
@@ -181,6 +193,7 @@ export interface StudioWorkspaceState {
   temperature: StudioTemperature;
   atmospherePrompt: BilingualText | null;
   includeMarketingCopy: boolean;
+  posterLanguage?: PosterCopyLanguage;
   copyInputZhTW: string;
   copyPrompt: BilingualText | null;
   variants: MasterVariant[];

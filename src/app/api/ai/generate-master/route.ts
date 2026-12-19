@@ -71,7 +71,14 @@ export async function POST(req: NextRequest) {
     );
     const includeCopy =
       String(formData.get("includeCopy") ?? "false").toLowerCase() === "true";
-    const copyEn = String(formData.get("copyEn") ?? "").trim();
+    const copyEn = String(
+      formData.get("copyText") ?? formData.get("copyEn") ?? ""
+    ).trim();
+    const rawCopyLang = String(formData.get("copyLanguage") ?? "en").trim();
+    const copyLanguage =
+      rawCopyLang === "es" || rawCopyLang === "en-es" || rawCopyLang === "en-zh"
+        ? rawCopyLang
+        : "en";
 
     const rawMode = String(formData.get("mode") ?? "initial")
       .trim()
@@ -175,6 +182,7 @@ export async function POST(req: NextRequest) {
                 atmosphereEn,
                 includeCopy,
                 copyEn,
+                copyLanguage,
                 hasBaseVariantImage: Boolean(baseVariantData),
                 productCategory,
               })
@@ -185,6 +193,7 @@ export async function POST(req: NextRequest) {
                 atmosphereEn,
                 includeCopy,
                 copyEn,
+                copyLanguage,
                 productCategory,
               });
 

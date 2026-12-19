@@ -5,8 +5,10 @@ import {
   AlertCircle,
   Archive,
   ArrowLeft,
+  Check,
   CheckCircle2,
   CloudUpload,
+  Copy,
   Download,
   ExternalLink,
   FolderOpen,
@@ -35,6 +37,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { formatBytes } from "@/lib/storage/workspace-db";
+import {
+  PROMO_LANGUAGE_OPTIONS,
+  getPromoLanguageTag,
+  normalizePromoLanguage,
+  resolveActiveSocialCaption,
+  resolveExportProductTitle,
+} from "@/lib/studio/language-utils";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type {
@@ -50,7 +59,6 @@ import {
   getTodayDateYYYYMMDD,
   parseApiError,
   previewDeliverableFileName,
-  sanitizeDrinkNameClient,
 } from "./deliverables";
 
 interface DriveAuthStatusDTO {
@@ -111,6 +119,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
     null
   );
   const [driveAuth, setDriveAuth] = useState<DriveAuthStatusDTO | null>(null);
+  const [copiedCaption, setCopiedCaption] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,9 +144,21 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
   }, []);
 
   const todayStr = useMemo(() => getTodayDateYYYYMMDD(), []);
+  const posterLanguage = useMemo(
+    () => normalizePromoLanguage(state.posterLanguage),
+    [state.posterLanguage]
+  );
+  const activeLanguageTag = useMemo(
+    () => getPromoLanguageTag(posterLanguage),
+    [posterLanguage]
+  );
   const sanitizedName = useMemo(
-    () => sanitizeDrinkNameClient(state.drinkName),
-    [state.drinkName]
+    () => resolveExportProductTitle(state),
+    [state]
+  );
+  const activeSocialCaption = useMemo(
+    () => resolveActiveSocialCaption(state.copyPrompt, posterLanguage),
+    [posterLanguage, state.copyPrompt]
   );
 
   const progressMap = useMemo(() => {
@@ -821,26 +842,54 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
 
         <Card className="border-border/80 bg-card/90 shadow-xs">
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Sparkles className="size-4 text-amber-500" />
-                Auto-Versioned Subfolder &amp; File Naming
+                Auto-Versioned Subfolder &amp; Language Tagging
               </CardTitle>
-              <Badge
-                variant="secondary"
-                className="text-[10px] text-emerald-700 dark:text-emerald-300"
-              >
-                V0 → V1 → V2 · Non-Destructive
-              </Badge>
+              <div className="flex items-center gap-1.5">
+                <Badge className="bg-amber-600 font-mono text-[10px] text-white hover:bg-amber-600">
+                  {activeLanguageTag}
+                </Badge>
+                <Badge
+                  variant="secondary"
+                  className="text-[10px] text-emerald-700 dark:text-emerald-300"
+                >
+                  V0 → V1 → V2
+                </Badge>
+              </div>
             </div>
             <CardDescription className="text-xs">
               Subfolder:{" "}
               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                YYYY-MM-DD - [Drink Name] - V[N]/
+                YYYY-MM-DD - [Product Name] {activeLanguageTag} - V[N]/
               </code>
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2.5">
+            {/* Quick Export Language Tag Switcher */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] text-muted-foreground">
+                Export Tag:
+              </span>
+              {PROMO_LANGUAGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={isExporting || isZipping}
+                  onClick={() => updateState({ posterLanguage: opt.id })}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors cursor-pointer",
+                    posterLanguage === opt.id
+                      ? "border-amber-600 bg-amber-600 text-white"
+                      : "border-border/80 bg-background text-muted-foreground hover:border-amber-500/50 hover:text-foreground"
+                  )}
+                >
+                  {opt.exportTag} {opt.shortLabel}
+                </button>
+              ))}
+            </div>
+
             <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.05] px-3.5 py-2.5">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -868,6 +917,47 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                   )}
                 </p>
               </div>
+              {activeSocialCaption && (
+                <div className="border-t border-amber-500/20 pt-2 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Matching Social Caption ({activeLanguageTag})
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            activeSocialCaption
+                          );
+                          setCopiedCaption(true);
+                          setTimeout(() => setCopiedCaption(false), 1800);
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="h-5 gap-1 px-1.5 text-[10px]"
+                    >
+                      {copiedCaption ? (
+                        <>
+                          <Check className="size-3 text-emerald-500" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="size-3" />
+                          Copy Caption
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  <p className="whitespace-pre-line text-[11px] leading-relaxed text-foreground/90">
+                    {activeSocialCaption}
+                  </p>
+                </div>
+              )}
             </div>
             <p className="text-[11px] text-muted-foreground">
               Before uploading, the server inspects the parent Drive folder for

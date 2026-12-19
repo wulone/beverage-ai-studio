@@ -26,16 +26,20 @@ const SuggestNameOutputSchema = z.object({
       z.object({
         nameZhTW: z.string().min(1),
         nameEn: z.string().min(1),
+        nameEs: z.string().optional(),
         rationaleZhTW: z.string().min(1),
         rationaleEn: z.string().min(1),
+        rationaleEs: z.string().optional(),
       })
     )
     .min(1),
   bilingualPrompt: z.object({
     zhTW: z.string().min(1),
     en: z.string().min(1),
+    es: z.string().optional(),
     reasoningZhTW: z.string().optional(),
     reasoningEn: z.string().optional(),
+    reasoningEs: z.string().optional(),
   }),
 });
 

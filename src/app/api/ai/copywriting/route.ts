@@ -39,10 +39,15 @@ const CopywritingRequestSchema = z
 
 const CopywritingOutputSchema = z.object({
   bilingualCopy: z.object({
-    zhTW: z.string().min(1),
     en: z.string().min(1),
-    reasoningZhTW: z.string().optional(),
+    es: z.string().min(1),
+    zhTW: z.string().min(1),
     reasoningEn: z.string().optional(),
+    reasoningEs: z.string().optional(),
+    reasoningZhTW: z.string().optional(),
+    socialCaptionEn: z.string().optional(),
+    socialCaptionEs: z.string().optional(),
+    socialCaptionZhTW: z.string().optional(),
   }),
 });
 

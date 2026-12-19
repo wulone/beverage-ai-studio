@@ -42,6 +42,12 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
+import {
+  PROMO_LANGUAGE_OPTIONS,
+  getPromoLanguageTag,
+  normalizePromoLanguage,
+  resolveActiveMarketingCopy,
+} from "@/lib/studio/language-utils";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type {
@@ -155,6 +161,13 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
     state.productCategory && state.productCategory !== "auto"
       ? state.productCategory
       : state.detectedProductCategory ?? "auto";
+
+  const posterLanguage = normalizePromoLanguage(state.posterLanguage);
+  const activeLanguageTag = getPromoLanguageTag(posterLanguage);
+  const activeMarketingCopy = resolveActiveMarketingCopy(
+    state.copyPrompt,
+    posterLanguage
+  );
 
   const applyBrandLogoStamp = async (opts: {
     enabled: boolean;
@@ -310,9 +323,14 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         "includeCopy",
         state.includeMarketingCopy ? "true" : "false"
       );
+      formData.append("copyLanguage", posterLanguage);
+      formData.append(
+        "copyText",
+        state.includeMarketingCopy ? activeMarketingCopy : ""
+      );
       formData.append(
         "copyEn",
-        state.includeMarketingCopy ? state.copyPrompt?.en?.trim() || "" : ""
+        state.includeMarketingCopy ? activeMarketingCopy : ""
       );
       formData.append("mode", mode);
 
@@ -509,21 +527,68 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         </Alert>
       )}
 
-      {/* Active English Prompt Summary & Embedded Photography Directives */}
+      {/* Active Prompt Payload & Poster Language Mode Selector */}
       <Card className="border-border/80 bg-card/90 shadow-xs">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-sm">
               <ShieldCheck className="size-4 text-emerald-500" />
-              Active English Prompt Payload &amp; Auto-Embedded Photography
-              Directives
+              Active Prompt Payload &amp; Poster Copy Language Mode
             </CardTitle>
-            <Badge className="border border-amber-500/40 bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-              English Only → Nano Banana
-            </Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge className="border border-amber-500/40 bg-amber-500/15 font-mono text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
+                Poster Copy: {activeLanguageTag}
+              </Badge>
+              <Badge variant="outline" className="text-[11px]">
+                English Art Direction → Nano Banana
+              </Badge>
+            </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          {/* Quick 4-Option Poster Copy Language Selector */}
+          <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.04] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                Poster Copy Language Mode（切換語言即可分別生成英文 / 西文 / 雙語 4K 主圖）
+              </span>
+              <span className="font-mono text-[10px] text-muted-foreground">
+                Step 7 Folder Tag: {activeLanguageTag}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {PROMO_LANGUAGE_OPTIONS.map((opt) => {
+                const isActive = posterLanguage === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() => updateState({ posterLanguage: opt.id })}
+                    className={cn(
+                      "flex items-center justify-between gap-1 rounded-md border px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer",
+                      isActive
+                        ? "border-amber-600 bg-amber-600 text-white"
+                        : "border-border/80 bg-background text-foreground hover:border-amber-500/50 hover:bg-amber-500/5"
+                    )}
+                  >
+                    <span className="truncate">{opt.labelEn}</span>
+                    <span
+                      className={cn(
+                        "rounded px-1 py-0.5 font-mono text-[9px] font-semibold",
+                        isActive
+                          ? "bg-white/20 text-white"
+                          : "bg-muted text-muted-foreground"
+                      )}
+                    >
+                      {opt.exportTag}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-lg border border-border/70 bg-muted/35 p-3">
               <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -531,17 +596,17 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
               </p>
               <p className="line-clamp-3 font-mono text-xs leading-relaxed text-foreground/90">
                 {state.atmospherePrompt?.en?.trim() ||
-                  "(Default commercial beverage lighting & studio composition will be applied)"}
+                  "(Default commercial studio lighting & composition will be applied)"}
               </p>
             </div>
             <div className="rounded-lg border border-border/70 bg-muted/35 p-3">
               <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Marketing Copy (EN)
+                Marketing Copy ({activeLanguageTag})
               </p>
-              <p className="line-clamp-3 font-mono text-xs leading-relaxed text-foreground/90">
+              <p className="line-clamp-3 whitespace-pre-line font-mono text-xs leading-relaxed text-foreground/90">
                 {state.includeMarketingCopy
-                  ? state.copyPrompt?.en?.trim() ||
-                    "(Marketing copy enabled — set English copy in Step 4)"
+                  ? activeMarketingCopy ||
+                    "(Marketing copy enabled — generate EN/ES/繁中 copy in Step 4)"
                   : "Disabled — Pure photographic composition (no text overlay)"}
               </p>
             </div>

@@ -36,6 +36,11 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
+import {
+  getPromoLanguageTag,
+  normalizePromoLanguage,
+  resolveActiveMarketingCopy,
+} from "@/lib/studio/language-utils";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type {
@@ -155,7 +160,12 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
   const motionInput = state.videoMotionInput ?? "";
   const directionPrompt = state.videoDirectionPrompt ?? null;
   const includeAdCopy = Boolean(state.includeVideoAdCopy);
-  const step4CopyEn = state.copyPrompt?.en?.trim() || "";
+  const posterLanguage = normalizePromoLanguage(state.posterLanguage);
+  const activeLanguageTag = getPromoLanguageTag(posterLanguage);
+  const step4CopyEn = resolveActiveMarketingCopy(
+    state.copyPrompt,
+    posterLanguage
+  );
 
   useEffect(() => {
     if (!isGenerating) {
@@ -724,18 +734,22 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
               <div className="space-y-1">
                 <Label
                   htmlFor="kinetic-ad-copy-toggle"
-                  className="flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                  className="flex flex-wrap items-center gap-1.5 text-xs font-semibold cursor-pointer"
                 >
                   <Type className="size-3.5 text-amber-500" />
                   Include Animated Ad Copy Overlay (加入動態廣告文字進場)
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {activeLanguageTag}
+                  </Badge>
                 </Label>
                 <p className="text-[11px] leading-relaxed text-muted-foreground">
-                  Smoothly slides &amp; fades your Step 4 English marketing copy
-                  with luxury cinema framing over the lower third.
+                  Smoothly slides &amp; fades your Step 4 {activeLanguageTag}{" "}
+                  marketing copy with luxury cinema framing over the lower
+                  third.
                 </p>
                 {includeAdCopy && (
-                  <p className="rounded-md bg-background/80 px-2 py-1 font-mono text-[11px] text-foreground">
-                    Copy:{" "}
+                  <p className="whitespace-pre-line rounded-md bg-background/80 px-2 py-1 font-mono text-[11px] text-foreground">
+                    Copy ({activeLanguageTag}):{" "}
                     {step4CopyEn ||
                       state.drinkName.trim() ||
                       "Crafted For Pure Refreshment"}
