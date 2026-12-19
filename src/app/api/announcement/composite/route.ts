@@ -81,9 +81,16 @@ export async function POST(req: NextRequest): Promise<Response> {
         ? rawTextColorMode
         : "auto";
 
-    const rawLang = String(formData.get("displayLanguage") ?? "bilingual");
+    const rawLang = String(formData.get("displayLanguage") ?? "en").trim();
     const displayLanguage: AnnouncementDisplayLanguage =
-      rawLang === "zh-TW" || rawLang === "en" ? rawLang : "bilingual";
+      rawLang === "en" ||
+      rawLang === "es" ||
+      rawLang === "en-es" ||
+      rawLang === "en-zh" ||
+      rawLang === "zh-TW" ||
+      rawLang === "bilingual"
+        ? rawLang
+        : "en";
 
     const showTextPanel =
       String(formData.get("showTextPanel") ?? "true") !== "false";
@@ -126,19 +133,27 @@ export async function POST(req: NextRequest): Promise<Response> {
         String(formData.get("festiveHeadlineZhTW") ?? "").trim() || undefined,
       festiveHeadlineEn:
         String(formData.get("festiveHeadlineEn") ?? "").trim() || undefined,
+      festiveHeadlineEs:
+        String(formData.get("festiveHeadlineEs") ?? "").trim() || undefined,
       ribbonNoticeZhTW:
         String(formData.get("ribbonNoticeZhTW") ?? "").trim() || undefined,
       ribbonNoticeEn:
         String(formData.get("ribbonNoticeEn") ?? "").trim() || undefined,
+      ribbonNoticeEs:
+        String(formData.get("ribbonNoticeEs") ?? "").trim() || undefined,
       titleZhTW: String(formData.get("titleZhTW") ?? "").trim() || undefined,
       titleEn: String(formData.get("titleEn") ?? "").trim() || undefined,
+      titleEs: String(formData.get("titleEs") ?? "").trim() || undefined,
       subtitleZhTW:
         String(formData.get("subtitleZhTW") ?? "").trim() || undefined,
       subtitleEn: String(formData.get("subtitleEn") ?? "").trim() || undefined,
+      subtitleEs: String(formData.get("subtitleEs") ?? "").trim() || undefined,
       bodyZhTW: String(formData.get("bodyZhTW") ?? "").trim() || undefined,
       bodyEn: String(formData.get("bodyEn") ?? "").trim() || undefined,
+      bodyEs: String(formData.get("bodyEs") ?? "").trim() || undefined,
       footerZhTW: String(formData.get("footerZhTW") ?? "").trim() || undefined,
       footerEn: String(formData.get("footerEn") ?? "").trim() || undefined,
+      footerEs: String(formData.get("footerEs") ?? "").trim() || undefined,
     });
 
     const payload: CompositeAnnouncementResponse = {

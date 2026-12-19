@@ -1,10 +1,7 @@
 import type { AnnouncementIllustrationTheme } from "@/types/announcement";
+import type { TrilingualPosterFields } from "./language-utils";
 
-export interface HolidayTemplateOverride {
-  headline: string;
-  ribbon: string;
-  details: string;
-  footer: string;
+export interface HolidayTemplateOverride extends TrilingualPosterFields {
   customScene: string;
 }
 
@@ -22,7 +19,7 @@ export interface HolidayCalendarRecommendation {
   holidayNameEn: string;
   badgeText: string;
   currentDateStr: string;
-  /** Optional scene & copy preset override for special custom holidays like New Year or July 4th */
+  /** Optional scene & trilingual copy preset override for special custom holidays like New Year or July 4th */
   presetOverride?: HolidayTemplateOverride | null;
   quickHolidayChip: QuickHolidaySuggestion | null;
 }
@@ -43,21 +40,41 @@ const MID_AUTUMN_DATES: Record<number, [number, number]> = {
 };
 
 const NEW_YEAR_TEMPLATE: HolidayTemplateOverride = {
-  headline: "Happy New Year!",
-  ribbon: "NEW YEAR HOURS · 跨年元旦營業時間",
-  details:
+  headlineEn: "Happy New Year!",
+  headlineEs: "¡Feliz Año Nuevo!",
+  headlineZhTW: "跨年元旦快樂！",
+  ribbonEn: "NEW YEAR HOURS",
+  ribbonEs: "HORARIO DE AÑO NUEVO",
+  ribbonZhTW: "跨年元旦營業時間",
+  detailsEn:
+    "Dec 31 (New Year's Eve): Open until 6:00 PM\nJan 1 (New Year's Day): 12:00 PM – 9:00 PM\nThank you for an amazing year!",
+  detailsEs:
+    "31 de dic (Víspera de Año Nuevo): Abierto hasta las 6:00 PM\n1 de ene (Año Nuevo): 12:00 PM – 9:00 PM\n¡Gracias por un año increíble!",
+  detailsZhTW:
     "12/31 (跨年夜) 營業至 18:00\n1/1 (元旦) 12:00 – 21:00 歡慶新年\n感謝一年來的支持，祝您新年快樂！",
-  footer: "GOTCHA 嗑茶 · Cheers To A Sweet New Year",
+  footerEn: "GOTCHA Drinks & Dessert · Cheers To A Sweet New Year",
+  footerEs: "GOTCHA Drinks & Dessert · ¡Brindemos por un Dulce Año Nuevo!",
+  footerZhTW: "GOTCHA 嗑茶 · 敬祝新年快樂",
   customScene:
     "午夜燦爛煙火在天空角落綻放、飄落金色拉炮彩帶、戴著派對帽微笑舉杯的可愛珍奶杯與珍珠角色、精緻倒數時鐘與溫暖派對金光",
 };
 
 const JULY_4_TEMPLATE: HolidayTemplateOverride = {
-  headline: "Happy 4th of July!",
-  ribbon: "INDEPENDENCE DAY · 國慶日營業時間",
-  details:
-    "7/4 (Independence Day) Special Hours: 11:00 AM – 6:00 PM\nCelebrate summer with refreshing iced fruit tea & craft boba!",
-  footer: "GOTCHA 嗑茶 · Wishing You A Sparkling 4th",
+  headlineEn: "Happy 4th of July!",
+  headlineEs: "¡Feliz 4 de Julio!",
+  headlineZhTW: "美國國慶日快樂！",
+  ribbonEn: "HOLIDAY HOURS",
+  ribbonEs: "HORARIO FESTIVO",
+  ribbonZhTW: "國慶日營業時間",
+  detailsEn:
+    "July 4 (Independence Day): 11:00 AM – 6:00 PM\nCelebrate summer with refreshing iced fruit tea & craft boba!",
+  detailsEs:
+    "4 de julio (Día de la Independencia): 11:00 AM – 6:00 PM\n¡Celebra el verano con té helado de frutas y boba artesanal!",
+  detailsZhTW:
+    "7/4 國慶日特別營業時間：11:00 – 18:00\n來杯清涼現泡水果茶與手作珍奶歡度夏日！",
+  footerEn: "GOTCHA Drinks & Dessert · Wishing You A Sparkling 4th",
+  footerEs: "GOTCHA Drinks & Dessert · ¡Feliz Día de la Independencia!",
+  footerZhTW: "GOTCHA 嗑茶 · 祝您有個璀璨假期",
   customScene:
     "夏夜燦爛紅白藍與金色煙火在左右上角天空綻放、清爽微笑的冰水果茶與珍奶杯、開心珍珠角色在溫暖星光微粒與夏日微風下慶祝",
 };
@@ -68,9 +85,8 @@ export const EXTRA_DEFAULT_SCENE_PROMPTS: readonly string[] = [
 ];
 
 function getMothersDayDate(year: number): Date {
-  // 2nd Sunday of May (month index 4)
   const mayFirst = new Date(year, 4, 1);
-  const firstDow = mayFirst.getDay(); // 0 = Sun
+  const firstDow = mayFirst.getDay();
   const firstSundayDay = firstDow === 0 ? 1 : 8 - firstDow;
   return new Date(year, 4, firstSundayDay + 7);
 }
@@ -91,7 +107,7 @@ function formatYYYYMMDD(date: Date): string {
 function findWithin14DaysQuickHoliday(now: Date): QuickHolidaySuggestion | null {
   const year = now.getFullYear();
 
-  const valentines = new Date(year, 1, 14); // Feb 14
+  const valentines = new Date(year, 1, 14);
   const dVal = daysBetweenLocalDates(now, valentines);
   if (dVal >= 0 && dVal <= 14) {
     return {
@@ -100,11 +116,21 @@ function findWithin14DaysQuickHoliday(now: Date): QuickHolidaySuggestion | null 
       labelEn: "Valentine's Day",
       dateLabel: "2/14",
       themeId: "lunar-custom",
-      headline: "Happy Valentine's Day!",
-      ribbon: "SWEET FOR TWO · 情人節甜蜜限定",
-      details:
-        "2/14 情人節限定：雙人同享指定飲品第二杯半價\n粉紅草莓與玫瑰手搖限定供應中，歡迎攜手品嚐！",
-      footer: "GOTCHA 嗑茶 · Sip Something Sweet Together",
+      headlineEn: "Happy Valentine's Day!",
+      headlineEs: "¡Feliz Día de San Valentín!",
+      headlineZhTW: "情人節快樂！",
+      ribbonEn: "SWEET FOR TWO",
+      ribbonEs: "DULCE PARA DOS",
+      ribbonZhTW: "情人節甜蜜限定",
+      detailsEn:
+        "Feb 14 Special: Buy 1 Get 1 50% Off Select Drinks\nLimited strawberry & rose milk tea available all day!",
+      detailsEs:
+        "Especial 14 de feb: 2da bebida al 50% en bebidas seleccionadas\n¡Té con leche de fresa y rosa disponible todo el día!",
+      detailsZhTW:
+        "2/14 情人節限定：指定飲品第二杯半價\n粉紅草莓與玫瑰手搖限定供應中，歡迎攜手品嚐！",
+      footerEn: "GOTCHA Drinks & Dessert · Sip Something Sweet Together",
+      footerEs: "GOTCHA Drinks & Dessert · Comparte Algo Dulce Hoy",
+      footerZhTW: "GOTCHA 嗑茶 · 與摯愛共享甜蜜好茶",
       customScene:
         "可愛微笑的粉紅草莓珍奶杯與玫瑰花瓣、漂浮愛心氣球、開心珍珠小角色在柔和粉金星光下慶祝",
     };
@@ -120,10 +146,18 @@ function findWithin14DaysQuickHoliday(now: Date): QuickHolidaySuggestion | null 
       labelEn: "Mother's Day",
       dateLabel: mdLabel,
       themeId: "lunar-custom",
-      headline: "Happy Mother's Day!",
-      ribbon: "THANK YOU MOM · 母親節感恩優惠",
-      details: `${mdLabel} 母親節週末帶媽媽來店消費享飲品 88 折\n感謝每一位溫柔閃耀的媽媽，祝母親節快樂！`,
-      footer: "GOTCHA 嗑茶 · Warm Wishes To Every Mom",
+      headlineEn: "Happy Mother's Day!",
+      headlineEs: "¡Feliz Día de las Madres!",
+      headlineZhTW: "母親節快樂！",
+      ribbonEn: "THANK YOU MOM",
+      ribbonEs: "¡GRACIAS MAMÁ!",
+      ribbonZhTW: "母親節感恩優惠",
+      detailsEn: `Mother's Day Weekend (${mdLabel}): 12% Off with Mom\nThank you for your endless love and warmth!`,
+      detailsEs: `Fin de semana del Día de las Madres (${mdLabel}): 12% de descuento con Mamá\n¡Gracias por tu amor y calidez infinita!`,
+      detailsZhTW: `${mdLabel} 母親節週末帶媽媽來店消費享飲品 88 折\n感謝每一位溫柔閃耀的媽媽，祝母親節快樂！`,
+      footerEn: "GOTCHA Drinks & Dessert · Warm Wishes To Every Mom",
+      footerEs: "GOTCHA Drinks & Dessert · Con Cariño Para Mamá",
+      footerZhTW: "GOTCHA 嗑茶 · 敬祝母親節愉快",
       customScene:
         "溫馨綻放的粉紅康乃馨花束、微笑可愛的手搖珍奶杯與開心珍珠吉祥物在柔和晨光下獻花慶祝",
     };
@@ -140,10 +174,18 @@ function findWithin14DaysQuickHoliday(now: Date): QuickHolidaySuggestion | null 
       labelEn: "Mid-Autumn Festival",
       dateLabel: maLabel,
       themeId: "lunar-custom",
-      headline: "Happy Mid-Autumn Festival!",
-      ribbon: "中秋團圓公告 · MOON FESTIVAL HOURS",
-      details: `${maLabel} 中秋佳節營業調整 11:00 - 18:00\n賞月配好茶，祝您與家人花好月圓、中秋快樂！`,
-      footer: "GOTCHA 嗑茶 · Wishing You A Bright Full Moon",
+      headlineEn: "Happy Mid-Autumn Festival!",
+      headlineEs: "¡Feliz Festival de Medio Otoño!",
+      headlineZhTW: "中秋節快樂！",
+      ribbonEn: "MOON FESTIVAL HOURS",
+      ribbonEs: "HORARIO FESTIVO",
+      ribbonZhTW: "中秋團圓營業時間",
+      detailsEn: `Special Hours (${maLabel}): 11:00 AM – 6:00 PM\nWishing you and your family a bright full moon!`,
+      detailsEs: `Horario especial (${maLabel}): 11:00 AM – 6:00 PM\n¡Les deseamos una brillante luna llena en familia!`,
+      detailsZhTW: `${maLabel} 中秋佳節營業調整 11:00 - 18:00\n賞月配好茶，祝您與家人花好月圓、中秋快樂！`,
+      footerEn: "GOTCHA Drinks & Dessert · Wishing You A Bright Full Moon",
+      footerEs: "GOTCHA Drinks & Dessert · ¡Feliz Luna Llena!",
+      footerZhTW: "GOTCHA 嗑茶 · 祝您中秋佳節愉快",
       customScene:
         "皎潔金黃滿月與可愛玉兔在夜空角落、溫暖發光燈籠與桂花飄落、微笑珍奶杯與珍珠角色在角落開心舉杯賞月",
     };
@@ -152,25 +194,14 @@ function findWithin14DaysQuickHoliday(now: Date): QuickHolidaySuggestion | null 
   return null;
 }
 
-/**
- * Smart US & Taiwan / Lunar holiday calendar detector for Business Announcement Studio:
- * - Dec 1 – Dec 25: Christmas & Winter Holiday (`christmas-winter`)
- * - Dec 26 – Jan 3: Custom Holiday / New Year's Eve & New Year's Day (`lunar-custom` + New Year party preset)
- * - Jan 4 – Feb 20: Custom Holiday / Lunar New Year (`lunar-custom` + quick Valentine's Day chip around Feb 1–14)
- * - Jun 20 – Jul 5: 4th of July Independence Day (`lunar-custom` + July 4th fireworks & summer iced tea preset)
- * - Oct 1 – Oct 31: Halloween Spooky-Cute (`halloween-spooky`)
- * - Nov 1 – Nov 30: Thanksgiving Harvest (`thanksgiving-harvest`)
- * - All other dates: Classic Boba Mascot Everyday (`classic-boba`), plus quick 14-day chips for Mother's Day & Mid-Autumn Festival.
- */
 export function detectUpcomingHoliday(
   now: Date = new Date()
 ): HolidayCalendarRecommendation {
-  const month = now.getMonth() + 1; // 1..12
-  const day = now.getDate(); // 1..31
+  const month = now.getMonth() + 1;
+  const day = now.getDate();
   const currentDateStr = formatYYYYMMDD(now);
   const quickHolidayChip = findWithin14DaysQuickHoliday(now);
 
-  // Dec 1 – Dec 25: Christmas & Winter Holiday
   if (month === 12 && day >= 1 && day <= 25) {
     return {
       themeId: "christmas-winter",
@@ -183,7 +214,6 @@ export function detectUpcomingHoliday(
     };
   }
 
-  // Dec 26 – Jan 3: New Year's Eve / New Year's Day Party Theme
   if ((month === 12 && day >= 26) || (month === 1 && day <= 3)) {
     return {
       themeId: "lunar-custom",
@@ -196,7 +226,6 @@ export function detectUpcomingHoliday(
     };
   }
 
-  // Jan 4 – Feb 20: Lunar New Year (plus Valentine's Day quick chip around Feb 1–14)
   if ((month === 1 && day >= 4) || (month === 2 && day <= 20)) {
     return {
       themeId: "lunar-custom",
@@ -209,7 +238,6 @@ export function detectUpcomingHoliday(
     };
   }
 
-  // Jun 20 – Jul 5: 4th of July Independence Day Fireworks & Summer Iced Tea
   if ((month === 6 && day >= 20) || (month === 7 && day <= 5)) {
     return {
       themeId: "lunar-custom",
@@ -222,7 +250,6 @@ export function detectUpcomingHoliday(
     };
   }
 
-  // Oct 1 – Oct 31: Halloween Spooky-Cute
   if (month === 10) {
     return {
       themeId: "halloween-spooky",
@@ -235,7 +262,6 @@ export function detectUpcomingHoliday(
     };
   }
 
-  // Nov 1 – Nov 30: Thanksgiving Harvest
   if (month === 11) {
     return {
       themeId: "thanksgiving-harvest",
@@ -248,7 +274,6 @@ export function detectUpcomingHoliday(
     };
   }
 
-  // All Other Dates: Classic Boba Mascot Everyday
   return {
     themeId: "classic-boba",
     holidayNameZh: "日常手搖主題",

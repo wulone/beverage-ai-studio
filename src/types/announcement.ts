@@ -81,7 +81,13 @@ export type AnnouncementTone =
   | "festive-editorial"
   | "modern-clean";
 
-export type AnnouncementDisplayLanguage = "zh-TW" | "en" | "bilingual";
+export type AnnouncementDisplayLanguage =
+  | "en"
+  | "es"
+  | "en-es"
+  | "en-zh"
+  | "zh-TW"
+  | "bilingual";
 
 export type AnnouncementSurfaceTone = "light" | "teal-dark";
 
@@ -90,16 +96,22 @@ export type AnnouncementRibbonAccent = "auto-festive" | "gotcha-teal" | "warm-cr
 export interface AnnouncementCopyDraft {
   festiveHeadlineZhTW?: string;
   festiveHeadlineEn?: string;
+  festiveHeadlineEs?: string;
   ribbonNoticeZhTW?: string;
   ribbonNoticeEn?: string;
+  ribbonNoticeEs?: string;
   titleZhTW: string;
   titleEn: string;
+  titleEs?: string;
   subtitleZhTW: string;
   subtitleEn: string;
+  subtitleEs?: string;
   bodyZhTW: string;
   bodyEn: string;
+  bodyEs?: string;
   footerZhTW: string;
   footerEn: string;
+  footerEs?: string;
   bilingualBgPrompt: BilingualText;
 }
 

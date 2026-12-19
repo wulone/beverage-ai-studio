@@ -5,6 +5,11 @@ import {
   type AnnouncementCopyDraft,
 } from "@/types/announcement";
 import {
+  extractTrilingualFromCopyDraft,
+  formatFieldsForLanguage,
+  normalizePosterLanguage,
+} from "@/lib/announcement/language-utils";
+import {
   GeminiApiError,
   errorToApiResponse,
   extractJson,
@@ -18,27 +23,32 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const AutoFillRequestSchema = z.object({
-  customScenePrompt: z.string().trim().min(2, "Please describe your scene or announcement first."),
+  customScenePrompt: z
+    .string()
+    .trim()
+    .min(2, "Please describe your scene or announcement first."),
+  displayLanguage: z.string().optional().default("en"),
   selectedPaletteHex: z
     .string()
     .default(GOTCHA_BRAND_PALETTE.primaryTeal.hex),
 });
 
 const AutoFillOutputSchema = z.object({
-  festiveHeadlineInput: z.string().default(""),
-  ribbonNoticeInput: z.string().default(""),
-  detailsInput: z.string().default(""),
-  footerInput: z.string().default(""),
-  festiveHeadlineZhTW: z.string().default(""),
   festiveHeadlineEn: z.string().default(""),
-  ribbonNoticeZhTW: z.string().default(""),
+  festiveHeadlineEs: z.string().default(""),
+  festiveHeadlineZhTW: z.string().default(""),
   ribbonNoticeEn: z.string().default(""),
-  subtitleZhTW: z.string().default(""),
+  ribbonNoticeEs: z.string().default(""),
+  ribbonNoticeZhTW: z.string().default(""),
   subtitleEn: z.string().default(""),
-  bodyZhTW: z.string().default(""),
+  subtitleEs: z.string().default(""),
+  subtitleZhTW: z.string().default(""),
   bodyEn: z.string().default(""),
-  footerZhTW: z.string().default(""),
+  bodyEs: z.string().default(""),
+  bodyZhTW: z.string().default(""),
   footerEn: z.string().default(""),
+  footerEs: z.string().default(""),
+  footerZhTW: z.string().default(""),
   bilingualBgPrompt: z.object({
     zhTW: z.string().min(1),
     en: z.string().min(1),
@@ -57,11 +67,11 @@ export interface AnnouncementAutoFillResponse {
 
 /**
  * POST /api/announcement/auto-fill
- * Uses Gemini (gemini-3.5-flash-lite) to parse the user's freeform scene +
- * announcement prompt and automatically extract/populate all 4 poster copy
- * fields (Festive Display Headline, Core Ribbon Banner Callout, Store Hours /
- * Event Details, and Footer) in clean bilingual / Traditional Chinese typography,
- * plus a strictly visual-only bilingual illustration prompt (dates/text stripped).
+ * Uses Gemini (gemini-3.5-flash-lite) to parse the user's freeform prompt
+ * (typed in Traditional Chinese, English, or Spanish) and generate complete
+ * structured poster copy across ALL 3 languages (`en`, `es`, `zh-TW`) for all
+ * 4 fields (Festival Title, Main Banner, Dates/Details, Footer Note), plus a
+ * strictly visual-only 3D-storybook background prompt (dates/text stripped).
  */
 export async function POST(req: NextRequest): Promise<Response> {
   try {
@@ -78,44 +88,46 @@ export async function POST(req: NextRequest): Promise<Response> {
       });
     }
 
-    const { customScenePrompt, selectedPaletteHex } = parsedReq.data;
+    const { customScenePrompt, displayLanguage, selectedPaletteHex } =
+      parsedReq.data;
+    const normalizedLang = normalizePosterLanguage(displayLanguage);
 
     const prompt = [
-      "You are the Creative Director & Bilingual Poster Copywriter for GOTCHA (嗑茶), a modern Taiwanese boba & craft tea shop.",
+      "You are the Creative Director & Trilingual (English, Spanish, Traditional Chinese) Store Poster Copywriter for GOTCHA Drinks & Dessert (嗑茶), a modern Taiwanese boba & dessert brand operating US store locations.",
       `Official GOTCHA Brand Palette: Primary Teal ${GOTCHA_BRAND_PALETTE.primaryTeal.hex}, Charcoal ${GOTCHA_BRAND_PALETTE.charcoalGrey.hex}, Pure White ${GOTCHA_BRAND_PALETTE.pureWhite.hex} (preferred accent: ${selectedPaletteHex}).`,
-      `USER FREEFORM PROMPT (may mix illustration characters/scene AND store notice/dates/hours):`,
+      `USER FREEFORM PROMPT (may be written in Traditional Chinese, English, or Spanish, mixing visual characters AND store closure dates/hours/promos):`,
       JSON.stringify(customScenePrompt),
-      "TASK — EXTRACT & AUTO-FILL ALL 4 POSTER COPY FIELDS + VISUAL-ONLY ILLUSTRATION PROMPT:",
-      "1. Carefully identify the holiday/theme, any store closure dates, special hours, reopening date, or promotional details mentioned in the user's prompt.",
-      "   - Example: If the prompt mentions Santa Claus, reindeer sleigh, snowflakes, AND '公告12/24-12/26店休', extract a joyful Christmas headline ('Merry Christmas!'), a bold closure ribbon ('WE WILL BE CLOSED · 12/24–12/26 聖誕店休'), clear store closure/reopening details ('12/24 – 12/26 聖誕假期全店公休\\n12/27 起恢復正常營業\\n祝您有個溫馨愉快的聖誕佳節！'), and a warm GOTCHA footer.",
-      "   - If the user did NOT mention explicit dates or closure info, craft a fitting warm holiday/boba store notice matching the occasion they described.",
-      "2. Output clean, ready-to-display values for the 4 UI input boxes (concise bilingual/Traditional Chinese typography) AND separate Traditional Chinese (zh-TW) + English fields:",
-      "   - `festiveHeadlineInput`: Bold joyful display greeting (e.g., 'Merry Christmas!', 'Happy Lunar New Year!', '聖誕快樂 · Merry Christmas!'). Keep concise & punchy.",
-      "   - `ribbonNoticeInput`: High-contrast ribbon banner callout (e.g., 'WE WILL BE CLOSED · 12/24–12/26 店休'). Keep short so it fits cleanly inside a folded ribbon banner.",
-      "   - `detailsInput`: 2–3 clear, well-structured lines separated by \\n preserving EVERY date/time the user gave.",
-      "   - `footerInput`: Warm GOTCHA 嗑茶 shop sign-off (e.g., 'GOTCHA 嗑茶 · Wishing You Warm Holidays').",
-      "   - Also provide clean separate `festiveHeadlineZhTW`, `festiveHeadlineEn`, `ribbonNoticeZhTW`, `ribbonNoticeEn`, `subtitleZhTW`, `subtitleEn`, `bodyZhTW`, `bodyEn`, `footerZhTW`, `footerEn`.",
-      "3. Output `bilingualBgPrompt` (`zhTW` & `en`) strictly describing ONLY the visual 3D-inspired Pixar/Disney storybook gouache characters, boba mascots, props, weather, and dynamic multi-depth setting (foreground, midground, background sky action, sparkling golden bokeh) requested by the user—STRIPPING ALL dates, closure notices, and text phrases so the image generator NEVER paints words or numbers, and keeping only a softly harmonized top-center logo pocket and center-lower ribbon zone cleanly balanced.",
+      "TASK — GENERATE COMPLETE TRILINGUAL COPY (`en`, `es`, `zh-TW`) FOR ALL 4 POSTER FIELDS + VISUAL-ONLY ILLUSTRATION PROMPT:",
+      "1. Accurately extract the holiday/occasion, exact dates, store closure or special hours, reopening date, or promo details from the user's prompt.",
+      "   - Example: If the prompt says '2/3-2/26 農曆新年店休', preserve the EXACT dates (Feb 3 – Feb 26 / 3 al 26 de feb / 2/3 – 2/26) in all 3 languages.",
+      "2. Generate natural, native-sounding commercial US storefront poster copy in ALL THREE LANGUAGES:",
+      "   - **English (`En`)**: Warm, crisp US boba shop tone (e.g., `festiveHeadlineEn`: 'Happy Lunar New Year!', `ribbonNoticeEn`: 'WE WILL BE CLOSED', `bodyEn`: 'Closed Feb 3 – Feb 26 for Lunar New Year\\nNormal hours resume Feb 27\\nWishing you joy & prosperity!', `footerEn`: 'GOTCHA Drinks & Dessert · Happy Holidays').",
+      "   - **Spanish (`Es`)**: Natural, warm US Spanish with proper accents & punctuation (e.g., `festiveHeadlineEs`: '¡Feliz Año Nuevo Lunar!', `ribbonNoticeEs`: 'ESTAREMOS CERRADOS', `bodyEs`: 'Cerrado del 3 al 26 de febrero por Año Nuevo Lunar\\nReabrimos el 27 de febrero en horario regular', `footerEs`: 'GOTCHA Drinks & Dessert · ¡Felices Fiestas!').",
+      "   - **Traditional Chinese (`ZhTW`)**: Idiomatic Taiwanese boba shop tone (e.g., `festiveHeadlineZhTW`: '農曆新年快樂！', `ribbonNoticeZhTW`: '春節店休公告', `bodyZhTW`: '2/3 – 2/26 農曆新年全店公休\\n2/27 起恢復正常營業，敬祝新春大吉！', `footerZhTW`: 'GOTCHA 嗑茶 · 感謝您的支持').",
+      "   - Keep `ribbonNotice*` punchy and concise (under 5 English/Spanish words or 10 CJK chars) so it fits boldly inside a 3D decorative ribbon banner.",
+      "   - Keep `body*` to 2–3 crisp, scannable lines separated by \\n.",
+      "3. Output `bilingualBgPrompt` (`zhTW` & `en`) strictly describing ONLY the 3–4 cohesive visual 3D-inspired Pixar/Disney storybook gouache characters, boba mascots, props, and scenery requested by the user arranged around the outer borders & corners—STRIPPING ALL dates, closure notices, and text so AI NEVER paints words or numbers, and keeping the top-center 18% logo zone and center 45% text canvas clean and uncluttered.",
       "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
       JSON.stringify(
         {
-          festiveHeadlineInput: "string",
-          ribbonNoticeInput: "string",
-          detailsInput: "string",
-          footerInput: "string",
-          festiveHeadlineZhTW: "string",
           festiveHeadlineEn: "string",
-          ribbonNoticeZhTW: "string",
+          festiveHeadlineEs: "string",
+          festiveHeadlineZhTW: "string",
           ribbonNoticeEn: "string",
-          subtitleZhTW: "string",
+          ribbonNoticeEs: "string",
+          ribbonNoticeZhTW: "string",
           subtitleEn: "string",
-          bodyZhTW: "string",
+          subtitleEs: "string",
+          subtitleZhTW: "string",
           bodyEn: "string",
-          footerZhTW: "string",
+          bodyEs: "string",
+          bodyZhTW: "string",
           footerEn: "string",
+          footerEs: "string",
+          footerZhTW: "string",
           bilingualBgPrompt: {
-            zhTW: "string (Traditional Chinese 3D Pixar/Disney storybook visual-only illustration description, zero text/dates)",
-            en: "string (Vivid English 3D-inspired Pixar/Disney storybook gouache multi-depth illustration prompt faithfully matching the user's requested characters/props, zero text/dates/logos)",
+            zhTW: "string (Traditional Chinese 3D Pixar/Disney storybook visual-only description, zero text/dates)",
+            en: "string (Vivid English 3D-inspired Pixar/Disney storybook gouache perimeter-framed visual-only prompt, zero text/dates/logos)",
             reasoningZhTW: "string",
             reasoningEn: "string",
           },
@@ -144,55 +156,62 @@ export async function POST(req: NextRequest): Promise<Response> {
       extractJson<unknown>(extractTextFromResponse(response))
     );
 
-    const headlineZh =
-      parsed.festiveHeadlineZhTW.trim() || parsed.festiveHeadlineInput.trim();
-    const headlineEn =
-      parsed.festiveHeadlineEn.trim() || parsed.festiveHeadlineInput.trim();
-    const ribbonZh =
-      parsed.ribbonNoticeZhTW.trim() || parsed.ribbonNoticeInput.trim();
-    const ribbonEn =
-      parsed.ribbonNoticeEn.trim() || parsed.ribbonNoticeInput.trim();
-    const bodyZh = parsed.bodyZhTW.trim() || parsed.detailsInput.trim();
-    const bodyEn = parsed.bodyEn.trim() || parsed.detailsInput.trim();
-    const footerZh =
-      parsed.footerZhTW.trim() ||
-      parsed.footerInput.trim() ||
-      "GOTCHA 嗑茶 · 感謝您的支持";
+    const headlineEn = parsed.festiveHeadlineEn.trim() || "Happy Holidays!";
+    const headlineEs = parsed.festiveHeadlineEs.trim() || headlineEn;
+    const headlineZh = parsed.festiveHeadlineZhTW.trim() || headlineEn;
+
+    const ribbonEn = parsed.ribbonNoticeEn.trim() || "STORE NOTICE";
+    const ribbonEs = parsed.ribbonNoticeEs.trim() || ribbonEn;
+    const ribbonZh = parsed.ribbonNoticeZhTW.trim() || ribbonEn;
+
+    const bodyEn = parsed.bodyEn.trim();
+    const bodyEs = parsed.bodyEs.trim() || bodyEn;
+    const bodyZh = parsed.bodyZhTW.trim() || bodyEn;
+
     const footerEn =
       parsed.footerEn.trim() ||
-      parsed.footerInput.trim() ||
-      "GOTCHA · THANK YOU FOR YOUR SUPPORT";
+      "GOTCHA Drinks & Dessert · Thank You For Your Support";
+    const footerEs =
+      parsed.footerEs.trim() ||
+      "GOTCHA Drinks & Dessert · ¡Gracias por su apoyo!";
+    const footerZh =
+      parsed.footerZhTW.trim() || "GOTCHA 嗑茶 · 感謝您的支持";
+
+    const polishedCopy: AnnouncementCopyDraft = {
+      festiveHeadlineEn: headlineEn,
+      festiveHeadlineEs: headlineEs,
+      festiveHeadlineZhTW: headlineZh,
+      ribbonNoticeEn: ribbonEn,
+      ribbonNoticeEs: ribbonEs,
+      ribbonNoticeZhTW: ribbonZh,
+      titleEn: headlineEn,
+      titleEs: headlineEs,
+      titleZhTW: headlineZh,
+      subtitleEn: parsed.subtitleEn.trim(),
+      subtitleEs: parsed.subtitleEs.trim(),
+      subtitleZhTW: parsed.subtitleZhTW.trim(),
+      bodyEn,
+      bodyEs,
+      bodyZhTW: bodyZh,
+      footerEn,
+      footerEs,
+      footerZhTW: footerZh,
+      bilingualBgPrompt: {
+        zhTW: parsed.bilingualBgPrompt.zhTW.trim(),
+        en: parsed.bilingualBgPrompt.en.trim(),
+        reasoningZhTW: parsed.bilingualBgPrompt.reasoningZhTW?.trim(),
+        reasoningEn: parsed.bilingualBgPrompt.reasoningEn?.trim(),
+      },
+    };
+
+    const formatted = formatFieldsForLanguage(
+      extractTrilingualFromCopyDraft(polishedCopy),
+      normalizedLang
+    );
 
     const payload: AnnouncementAutoFillResponse = {
-      festiveHeadlineInput:
-        parsed.festiveHeadlineInput.trim() || headlineEn || headlineZh,
-      ribbonNoticeInput:
-        parsed.ribbonNoticeInput.trim() ||
-        (ribbonEn && ribbonZh && ribbonEn !== ribbonZh
-          ? `${ribbonEn} · ${ribbonZh}`
-          : ribbonZh || ribbonEn),
-      detailsInput: parsed.detailsInput.trim() || bodyZh || bodyEn,
-      footerInput: parsed.footerInput.trim() || footerZh,
-      polishedCopy: {
-        festiveHeadlineZhTW: headlineZh,
-        festiveHeadlineEn: headlineEn,
-        ribbonNoticeZhTW: ribbonZh,
-        ribbonNoticeEn: ribbonEn,
-        titleZhTW: headlineZh,
-        titleEn: headlineEn,
-        subtitleZhTW: parsed.subtitleZhTW.trim(),
-        subtitleEn: parsed.subtitleEn.trim(),
-        bodyZhTW: bodyZh,
-        bodyEn: bodyEn,
-        footerZhTW: footerZh,
-        footerEn: footerEn,
-        bilingualBgPrompt: {
-          zhTW: parsed.bilingualBgPrompt.zhTW.trim(),
-          en: parsed.bilingualBgPrompt.en.trim(),
-          reasoningZhTW: parsed.bilingualBgPrompt.reasoningZhTW?.trim(),
-          reasoningEn: parsed.bilingualBgPrompt.reasoningEn?.trim(),
-        },
-      },
+      ...formatted,
+      polishedCopy,
     };
 
     return NextResponse.json<AnnouncementAutoFillResponse>(payload, {

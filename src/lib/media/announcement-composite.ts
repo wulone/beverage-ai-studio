@@ -25,16 +25,22 @@ export interface CompositeAnnouncementParams {
   kickerText?: string;
   festiveHeadlineZhTW?: string;
   festiveHeadlineEn?: string;
+  festiveHeadlineEs?: string;
   ribbonNoticeZhTW?: string;
   ribbonNoticeEn?: string;
+  ribbonNoticeEs?: string;
   titleZhTW?: string;
   titleEn?: string;
+  titleEs?: string;
   subtitleZhTW?: string;
   subtitleEn?: string;
+  subtitleEs?: string;
   bodyZhTW?: string;
   bodyEn?: string;
+  bodyEs?: string;
   footerZhTW?: string;
   footerEn?: string;
+  footerEs?: string;
 }
 
 export interface CompositeAnnouncementResult {
@@ -362,68 +368,119 @@ export async function compositeAnnouncementMaster4k(
     };
   }
 
-  // 3. Resolve poster typography copy blocks
+  // 3. Resolve poster typography copy blocks for EN, ES, EN+ES, and EN+ZH modes
   const headZh =
     params.festiveHeadlineZhTW?.trim() || params.titleZhTW?.trim() || "";
   const headEn =
     params.festiveHeadlineEn?.trim() || params.titleEn?.trim() || "";
+  const headEs =
+    params.festiveHeadlineEs?.trim() || params.titleEs?.trim() || "";
   const ribbonZh = params.ribbonNoticeZhTW?.trim() || "";
   const ribbonEn = params.ribbonNoticeEn?.trim() || "";
+  const ribbonEs = params.ribbonNoticeEs?.trim() || "";
   const subtitleZh = params.subtitleZhTW?.trim() || "";
   const subtitleEn = params.subtitleEn?.trim() || "";
+  const subtitleEs = params.subtitleEs?.trim() || "";
   const bodyZh = params.bodyZhTW?.trim() || "";
   const bodyEn = params.bodyEn?.trim() || "";
+  const bodyEs = params.bodyEs?.trim() || "";
   const footerZh = params.footerZhTW?.trim() || "";
   const footerEn = params.footerEn?.trim() || "";
+  const footerEs = params.footerEs?.trim() || "";
 
-  const displayHeadlinePrimary =
-    displayLanguage === "en"
-      ? headEn || headZh || "Happy Holidays!"
-      : displayLanguage === "bilingual"
-        ? headEn || headZh || "Happy Holidays!"
-        : headZh || headEn || "佳節愉快";
+  const isEnEs = displayLanguage === "en-es";
+  const isEnZh =
+    displayLanguage === "en-zh" || displayLanguage === "bilingual";
+  const isEsOnly = displayLanguage === "es";
+  const isZhOnly = displayLanguage === "zh-TW";
 
-  const displayHeadlineSecondary =
-    displayLanguage === "bilingual" && headZh && headEn && headZh !== headEn
-      ? headZh
+  const displayHeadlinePrimary = isEsOnly
+    ? headEs || headEn || "¡Felices Fiestas!"
+    : isZhOnly
+      ? headZh || headEn || "佳節愉快"
+      : headEn || headEs || headZh || "Happy Holidays!";
+
+  const displayHeadlineSecondary = isEnEs
+    ? headEs && headEn && headEs.toLowerCase() !== headEn.toLowerCase()
+      ? headEs
+      : ""
+    : isEnZh
+      ? headZh && headEn && headZh !== headEn
+        ? headZh
+        : ""
       : "";
 
-  const ribbonBannerText =
-    displayLanguage === "en"
-      ? (ribbonEn || ribbonZh || params.kickerText || "SPECIAL NOTICE").toUpperCase()
-      : displayLanguage === "bilingual"
-        ? [ribbonEn?.toUpperCase(), ribbonZh]
-            .filter(Boolean)
-            .filter((v, i, a) => a.indexOf(v) === i)
-            .join("  ·  ") ||
+  const joinUniqueUpper = (parts: Array<string | undefined>, sep: string) => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const p of parts) {
+      const c = (p ?? "").trim();
+      if (!c) continue;
+      const k = c.toLowerCase();
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push(c);
+    }
+    return out.join(sep);
+  };
+
+  const ribbonBannerText = isEsOnly
+    ? (ribbonEs || ribbonEn || params.kickerText || "AVISO IMPORTANTE").toUpperCase()
+    : isZhOnly
+      ? ribbonZh || ribbonEn || "門市公告"
+      : isEnEs
+        ? joinUniqueUpper(
+            [ribbonEn?.toUpperCase(), ribbonEs?.toUpperCase()],
+            "  /  "
+          ) ||
           params.kickerText?.toUpperCase() ||
           "STORE NOTICE"
-        : ribbonZh || ribbonEn || "門市公告";
+        : isEnZh
+          ? joinUniqueUpper([ribbonEn?.toUpperCase(), ribbonZh], "  ·  ") ||
+            params.kickerText?.toUpperCase() ||
+            "STORE NOTICE"
+          : (ribbonEn || ribbonEs || ribbonZh || params.kickerText || "STORE NOTICE").toUpperCase();
 
-  const subtitleText =
-    displayLanguage === "en"
-      ? subtitleEn || subtitleZh
-      : displayLanguage === "bilingual"
-        ? [subtitleZh, subtitleEn].filter(Boolean).join("  ·  ")
-        : subtitleZh || subtitleEn;
+  const subtitleText = isEsOnly
+    ? subtitleEs || subtitleEn
+    : isZhOnly
+      ? subtitleZh || subtitleEn
+      : isEnEs
+        ? joinUniqueUpper([subtitleEn, subtitleEs], "  ·  ")
+        : isEnZh
+          ? joinUniqueUpper([subtitleEn, subtitleZh], "  ·  ")
+          : subtitleEn || subtitleEs || subtitleZh;
 
-  const bodyLinesPrimary =
-    displayLanguage === "en"
-      ? wrapMixedText(bodyEn || bodyZh, 34, 4)
-      : wrapMixedText(bodyZh || bodyEn, 28, 4);
+  const bodyLinesPrimary = isEsOnly
+    ? wrapMixedText(bodyEs || bodyEn, 34, 4)
+    : isZhOnly
+      ? wrapMixedText(bodyZh || bodyEn, 28, 4)
+      : wrapMixedText(bodyEn || bodyEs || bodyZh, 36, 4);
 
-  const bodyLinesSecondary =
-    displayLanguage === "bilingual" && bodyEn && bodyZh && bodyEn !== bodyZh
-      ? wrapMixedText(bodyEn, 40, 3)
+  const bodyLinesSecondary = isEnEs
+    ? bodyEs && bodyEn && bodyEs.toLowerCase() !== bodyEn.toLowerCase()
+      ? wrapMixedText(bodyEs, 40, 3)
+      : []
+    : isEnZh
+      ? bodyZh && bodyEn && bodyZh !== bodyEn
+        ? wrapMixedText(bodyZh, 30, 3)
+        : []
       : [];
 
-  const footerText =
-    displayLanguage === "en"
-      ? footerEn || footerZh || "GOTCHA · CRAFTED BOBA & TEA"
-      : displayLanguage === "bilingual"
-        ? [footerZh, footerEn].filter(Boolean).join("  |  ") ||
-          "GOTCHA 嗑茶 · 感謝您的支持"
-        : footerZh || footerEn || "GOTCHA 嗑茶 · 感謝您的支持";
+  const footerText = isEsOnly
+    ? footerEs || footerEn || "GOTCHA Drinks & Dessert · ¡Gracias por su apoyo!"
+    : isZhOnly
+      ? footerZh || footerEn || "GOTCHA 嗑茶 · 感謝您的支持"
+      : isEnEs
+        ? joinUniqueUpper([footerEn, footerEs], "  |  ") ||
+          "GOTCHA Drinks & Dessert · ¡Gracias!"
+        : isEnZh
+          ? joinUniqueUpper([footerEn, footerZh], "  |  ") ||
+            "GOTCHA Drinks & Dessert · 感謝您的支持"
+          : footerEn ||
+            footerEs ||
+            footerZh ||
+            "GOTCHA Drinks & Dessert · Thank You For Your Support";
 
   // 4. Expressive vertical layout:
   // - Top-center logo positioned high at 3.5% of canvas height (~134px) for a clean

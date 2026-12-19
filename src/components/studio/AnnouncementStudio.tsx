@@ -49,6 +49,14 @@ import {
   type QuickHolidaySuggestion,
 } from "@/lib/announcement/holiday-calendar";
 import {
+  extractTrilingualFromCopyDraft,
+  formatFieldsForLanguage,
+  getAnnouncementLanguageTag,
+  normalizePosterLanguage,
+  type NormalizedPosterLanguage,
+  type TrilingualPosterFields,
+} from "@/lib/announcement/language-utils";
+import {
   base64ToBlob,
   loadAnnouncementState,
   loadMediaBlob,
@@ -94,16 +102,50 @@ const ANNOUNCEMENT_DELIVERABLES = CLIENT_DELIVERABLE_SPECS.filter(
   (spec) => spec.kind !== "video"
 );
 
+const POSTER_LANGUAGE_OPTIONS: Array<{
+  id: NormalizedPosterLanguage;
+  labelEn: string;
+  labelSub: string;
+  shortLabel: string;
+  exportTag: string;
+}> = [
+  {
+    id: "en",
+    labelEn: "English Only",
+    labelSub: "純英文 · Default",
+    shortLabel: "English",
+    exportTag: "[EN]",
+  },
+  {
+    id: "es",
+    labelEn: "Español Only",
+    labelSub: "純西班牙文",
+    shortLabel: "Español",
+    exportTag: "[ES]",
+  },
+  {
+    id: "en-es",
+    labelEn: "English + Español",
+    labelSub: "英西雙語並列",
+    shortLabel: "EN + ES",
+    exportTag: "[EN-ES]",
+  },
+  {
+    id: "en-zh",
+    labelEn: "English + 繁體中文",
+    labelSub: "英中雙語並列",
+    shortLabel: "EN + 繁中",
+    exportTag: "[EN-ZH]",
+  },
+];
+
 const ILLUSTRATION_THEMES: Array<{
   id: AnnouncementIllustrationTheme;
   labelEn: string;
   labelZh: string;
   accentBg: string;
   description: string;
-  sampleHeadline: string;
-  sampleRibbon: string;
-  sampleDetails: string;
-  sampleFooter: string;
+  sampleCopy: TrilingualPosterFields;
   sampleCustomScene: string;
   icon: "boba" | "christmas" | "thanksgiving" | "halloween" | "lunar";
 }> = [
@@ -114,11 +156,23 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-[#4E8D7C]/20 to-amber-500/15",
     description:
       "Cute smiling boba cups with thick straws, happy tapioca pearl mascots & tea leaf characters.",
-    sampleHeadline: "Hello Boba Lovers!",
-    sampleRibbon: "SPECIAL STORE NOTICE · 門市公告",
-    sampleDetails:
-      "每日現煮手作茶飲 11:00 - 21:00\n新鮮手作珍珠限量供應，歡迎提前預訂",
-    sampleFooter: "GOTCHA 嗑茶 · 每日新鮮現泡",
+    sampleCopy: {
+      headlineEn: "Hello Boba Lovers!",
+      headlineEs: "¡Hola Amantes del Boba!",
+      headlineZhTW: "手搖控集合囉！",
+      ribbonEn: "SPECIAL STORE NOTICE",
+      ribbonEs: "AVISO ESPECIAL",
+      ribbonZhTW: "門市特別公告",
+      detailsEn:
+        "Freshly Brewed Tea & Handcrafted Boba Daily 11:00 AM – 9:00 PM\nFresh tapioca pearls made in small batches — come grab your favorite cup!",
+      detailsEs:
+        "Té Recién Preparado y Boba Artesanal Diario 11:00 AM – 9:00 PM\nPerlas de tapioca frescas cada día — ¡ven por tu bebida favorita!",
+      detailsZhTW:
+        "每日現煮手作茶飲 11:00 – 21:00\n新鮮手作珍珠限量供應，歡迎提前預訂！",
+      footerEn: "GOTCHA Drinks & Dessert · Freshly Brewed Daily",
+      footerEs: "GOTCHA Drinks & Dessert · Recién Preparado Cada Día",
+      footerZhTW: "GOTCHA 嗑茶 · 每日新鮮現泡",
+    },
     sampleCustomScene:
       "微笑可愛的珍奶杯配粗吸管、開心的珍珠小角色、綠茶葉吉祥物與溫暖水彩茶葉花圈",
     icon: "boba",
@@ -129,14 +183,26 @@ const ILLUSTRATION_THEMES: Array<{
     labelZh: "聖誕節慶插畫風",
     accentBg: "from-red-500/20 to-[#4E8D7C]/20",
     description:
-      "Santa Claus, reindeer, turkey feast, gingerbread, candy canes, snowmen & boba cups in Santa hats.",
-    sampleHeadline: "Merry Christmas!",
-    sampleRibbon: "WE WILL BE CLOSED · 聖誕公休",
-    sampleDetails:
-      "12/24 (Thu) 11:00 AM - 6:00 PM\n12/25 (Fri) Closed for Christmas Day\n12/26 (Sat) Normal Hours Resume",
-    sampleFooter: "GOTCHA 嗑茶 · Wishing You Warm Holidays",
+      "Santa Claus, reindeer sleigh, snow-dusted pine trees, twinkling fairy lights & boba cups in Santa hats.",
+    sampleCopy: {
+      headlineEn: "Merry Christmas!",
+      headlineEs: "¡Feliz Navidad!",
+      headlineZhTW: "聖誕快樂！",
+      ribbonEn: "WE WILL BE CLOSED",
+      ribbonEs: "ESTAREMOS CERRADOS",
+      ribbonZhTW: "聖誕假期店休",
+      detailsEn:
+        "Dec 24 (Christmas Eve): 11:00 AM – 6:00 PM\nDec 25 (Christmas Day): Closed\nDec 26: Normal Hours Resume",
+      detailsEs:
+        "24 de dic (Nochebuena): 11:00 AM – 6:00 PM\n25 de dic (Navidad): Cerrado\n26 de dic: Horario Regular",
+      detailsZhTW:
+        "12/24 (平安夜) 11:00 – 18:00 提前打烊\n12/25 (聖誕節) 全店公休\n12/26 起恢復正常營業",
+      footerEn: "GOTCHA Drinks & Dessert · Wishing You Warm Holidays",
+      footerEs: "GOTCHA Drinks & Dessert · ¡Felices Fiestas!",
+      footerZhTW: "GOTCHA 嗑茶 · 祝您佳節愉快",
+    },
     sampleCustomScene:
-      "聖誕老人、可愛麋鹿、烤火雞大餐、薑餅人、柺杖糖、雪人與戴聖誕帽的微笑珍奶杯在溫暖小燈泡下",
+      "慈祥歡樂的聖誕老人騎乘馴鹿雪橇在天空角落、雪白松樹、飄雪溫暖燈串與戴聖誕帽的微笑珍奶杯和珍珠角色",
     icon: "christmas",
   },
   {
@@ -145,14 +211,26 @@ const ILLUSTRATION_THEMES: Array<{
     labelZh: "感恩節慶插畫風",
     accentBg: "from-orange-500/20 to-amber-500/20",
     description:
-      "Cheerful pilgrim turkey, autumn maple leaves, pumpkins, golden wheat fields, red barn & iced boba.",
-    sampleHeadline: "Happy Thanksgiving!",
-    sampleRibbon: "WE WILL BE CLOSED · 感恩節公休",
-    sampleDetails:
-      "Closed Thursday, Nov 26 for Thanksgiving\nReopening Friday, Nov 27 at 11:00 AM\nThank you for your warm support!",
-    sampleFooter: "GOTCHA 嗑茶 · Grateful For You",
+      "Cheerful pilgrim turkey, autumn maple leaves, pumpkins, golden wheat fields & iced boba.",
+    sampleCopy: {
+      headlineEn: "Happy Thanksgiving!",
+      headlineEs: "¡Feliz Día de Acción de Gracias!",
+      headlineZhTW: "感恩節快樂！",
+      ribbonEn: "WE WILL BE CLOSED",
+      ribbonEs: "ESTAREMOS CERRADOS",
+      ribbonZhTW: "感恩節公休公告",
+      detailsEn:
+        "Closed Thursday, Nov 26 for Thanksgiving\nReopening Friday, Nov 27 at 11:00 AM\nThank you for your warm support!",
+      detailsEs:
+        "Cerrado el jueves 26 de nov por Acción de Gracias\nReabrimos el viernes 27 de nov a las 11:00 AM\n¡Gracias por su cálido apoyo!",
+      detailsZhTW:
+        "11/26 (四) 感恩節全店公休一日\n11/27 (五) 11:00 恢復正常營業\n感謝您一直以來的支持與喜愛！",
+      footerEn: "GOTCHA Drinks & Dessert · Grateful For You",
+      footerEs: "GOTCHA Drinks & Dessert · Agradecidos Contigo",
+      footerZhTW: "GOTCHA 嗑茶 · 感恩有您相伴",
+    },
     sampleCustomScene:
-      "開心微笑的清教徒火雞、秋日楓葉、南瓜、金色麥田、紅色穀倉與角落的冰珍珠奶茶杯",
+      "開心微笑的清教徒火雞、秋日楓葉、南瓜、金色麥田與角落的冰珍珠奶茶杯",
     icon: "thanksgiving",
   },
   {
@@ -162,11 +240,23 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-orange-500/20 to-purple-500/20",
     description:
       "Friendly ghost, little witch on broomstick, glowing pumpkins, pearl in witch hat & full moon.",
-    sampleHeadline: "Happy Halloween!",
-    sampleRibbon: "TRICK OR BOBA · 萬聖限定活動",
-    sampleDetails:
-      "10/30 - 10/31 變裝來店享飲品 88 折\n打卡再贈限定萬聖手繪貼紙乙張",
-    sampleFooter: "GOTCHA 嗑茶 · Spooky Sweet Sips",
+    sampleCopy: {
+      headlineEn: "Happy Halloween!",
+      headlineEs: "¡Feliz Halloween!",
+      headlineZhTW: "萬聖節快樂！",
+      ribbonEn: "TRICK OR BOBA",
+      ribbonEs: "DULCE O BOBA",
+      ribbonZhTW: "萬聖節限定活動",
+      detailsEn:
+        "Oct 30 – Oct 31: Visit in Costume for 12% Off All Drinks\nPlus a free limited-edition Halloween sticker while supplies last!",
+      detailsEs:
+        "30 – 31 de oct: Ven disfrazado y obtén 12% de descuento en bebidas\n¡Más un sticker edición limitada de Halloween!",
+      detailsZhTW:
+        "10/30 – 10/31 變裝來店享飲品 88 折\n打卡再贈限定萬聖手繪貼紙乙張，送完為止！",
+      footerEn: "GOTCHA Drinks & Dessert · Spooky Sweet Sips",
+      footerEs: "GOTCHA Drinks & Dessert · Dulces Sorbos de Halloween",
+      footerZhTW: "GOTCHA 嗑茶 · 萬聖甜蜜好茶",
+    },
     sampleCustomScene:
       "可愛友善的小幽靈、騎掃帚的小女巫、發光南瓜燈、戴巫師帽的微笑珍珠角色與滿月下的快樂珍奶杯",
     icon: "halloween",
@@ -178,11 +268,23 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-rose-500/20 to-amber-400/20",
     description:
       "Your custom scene prompt takes top visual priority — or start with festive red/gold lanterns & boba mascots.",
-    sampleHeadline: "Happy Lunar New Year!",
-    sampleRibbon: "春節營業時間公告 · HOLIDAY HOURS",
-    sampleDetails:
-      "除夕 11:00 - 17:00 提前打烊\n初一至初二 全店公休\n初三起恢復正常營業 11:00 - 21:00",
-    sampleFooter: "GOTCHA 嗑茶 · 敬祝新春大吉",
+    sampleCopy: {
+      headlineEn: "Happy Lunar New Year!",
+      headlineEs: "¡Feliz Año Nuevo Lunar!",
+      headlineZhTW: "農曆新年快樂！",
+      ribbonEn: "HOLIDAY HOURS",
+      ribbonEs: "HORARIO FESTIVO",
+      ribbonZhTW: "春節營業時間公告",
+      detailsEn:
+        "Lunar New Year's Eve: 11:00 AM – 5:00 PM\nDay 1 – Day 2: Closed for Family Celebration\nDay 3 Onward: Normal Hours 11:00 AM – 9:00 PM",
+      detailsEs:
+        "Víspera de Año Nuevo Lunar: 11:00 AM – 5:00 PM\nDía 1 – Día 2: Cerrado por Celebración Familiar\nDesde el Día 3: Horario Regular 11:00 AM – 9:00 PM",
+      detailsZhTW:
+        "除夕 11:00 – 17:00 提前打烊\n初一至初二 全店公休\n初三起恢復正常營業 11:00 – 21:00",
+      footerEn: "GOTCHA Drinks & Dessert · Wishing You Prosperity",
+      footerEs: "GOTCHA Drinks & Dessert · ¡Próspero Año Nuevo Lunar!",
+      footerZhTW: "GOTCHA 嗑茶 · 敬祝新春大吉",
+    },
     sampleCustomScene:
       "喜慶紅金燈籠、祥雲、綻放梅花與拿著春聯的可愛微笑珍奶杯",
     icon: "lunar",
@@ -226,8 +328,39 @@ const LOGO_SLOT_CARDS: Array<{
   },
 ];
 
+function buildDraftFromTrilingual(
+  fields: TrilingualPosterFields,
+  sceneZh: string
+): AnnouncementCopyDraft {
+  return {
+    festiveHeadlineEn: fields.headlineEn,
+    festiveHeadlineEs: fields.headlineEs,
+    festiveHeadlineZhTW: fields.headlineZhTW,
+    ribbonNoticeEn: fields.ribbonEn,
+    ribbonNoticeEs: fields.ribbonEs,
+    ribbonNoticeZhTW: fields.ribbonZhTW,
+    titleEn: fields.headlineEn,
+    titleEs: fields.headlineEs,
+    titleZhTW: fields.headlineZhTW,
+    subtitleEn: "",
+    subtitleEs: "",
+    subtitleZhTW: "",
+    bodyEn: fields.detailsEn,
+    bodyEs: fields.detailsEs,
+    bodyZhTW: fields.detailsZhTW,
+    footerEn: fields.footerEn,
+    footerEs: fields.footerEs,
+    footerZhTW: fields.footerZhTW,
+    bilingualBgPrompt: {
+      zhTW: sceneZh,
+      en: "",
+    },
+  };
+}
+
 function createInitialAnnouncementState(
-  holidayRec?: HolidayCalendarRecommendation | null
+  holidayRec?: HolidayCalendarRecommendation | null,
+  lang: AnnouncementDisplayLanguage = "en"
 ): AnnouncementWorkspaceState {
   const themeId = holidayRec?.themeId;
   const defaultTheme =
@@ -235,27 +368,32 @@ function createInitialAnnouncementState(
       ? ILLUSTRATION_THEMES.find((t) => t.id === themeId)
       : undefined) ?? ILLUSTRATION_THEMES[0];
   const ov = holidayRec?.presetOverride;
+  const trilingualFields: TrilingualPosterFields = ov ?? defaultTheme.sampleCopy;
+  const scenePrompt = ov?.customScene ?? defaultTheme.sampleCustomScene;
+  const normalizedLang = normalizePosterLanguage(lang);
+  const formatted = formatFieldsForLanguage(trilingualFields, normalizedLang);
+
   return {
     illustrationTheme: defaultTheme.id,
-    customScenePrompt: ov?.customScene ?? defaultTheme.sampleCustomScene,
+    customScenePrompt: scenePrompt,
     category: "holiday-hours",
     tone: "festive-editorial",
-    festiveHeadlineInput: ov?.headline ?? defaultTheme.sampleHeadline,
-    ribbonNoticeInput: ov?.ribbon ?? defaultTheme.sampleRibbon,
-    titleInput: ov?.headline ?? defaultTheme.sampleHeadline,
-    detailsInput: ov?.details ?? defaultTheme.sampleDetails,
-    footerInput: ov?.footer ?? defaultTheme.sampleFooter,
+    festiveHeadlineInput: formatted.festiveHeadlineInput,
+    ribbonNoticeInput: formatted.ribbonNoticeInput,
+    titleInput: formatted.festiveHeadlineInput,
+    detailsInput: formatted.detailsInput,
+    footerInput: formatted.footerInput,
     atmosphereInput: "",
     selectedPaletteHex: GOTCHA_BRAND_PALETTE.primaryTeal.hex,
     ribbonAccent: "auto-festive",
-    polishedCopy: null,
+    polishedCopy: buildDraftFromTrilingual(trilingualFields, scenePrompt),
     bgVariants: [],
     selectedBgId: null,
     revisionInput: "",
     logoVariant: "primary",
     logoLayout: "vertical",
     logoPosition: "top-center",
-    displayLanguage: "bilingual",
+    displayLanguage: normalizedLang,
     textColorMode: "auto",
     showTextPanel: true,
     compositedMasterBlobKey: null,
@@ -401,6 +539,7 @@ export function AnnouncementStudio({
               const merged = {
                 ...createInitialAnnouncementState(holidayRec),
                 ...saved,
+                displayLanguage: normalizePosterLanguage(saved.displayLanguage),
               };
               const activeThemePreset = ILLUSTRATION_THEMES.find(
                 (t) => t.id === merged.illustrationTheme
@@ -455,46 +594,98 @@ export function AnnouncementStudio({
     [state.bgVariants, state.selectedBgId]
   );
 
+  const activePosterLanguage = useMemo(
+    () => normalizePosterLanguage(state.displayLanguage),
+    [state.displayLanguage]
+  );
+
+  const activeLanguageTag = useMemo(
+    () => getAnnouncementLanguageTag(activePosterLanguage),
+    [activePosterLanguage]
+  );
+
   const announcementTitleForFiles = useMemo(() => {
-    const raw =
-      state.polishedCopy?.festiveHeadlineZhTW ||
-      state.polishedCopy?.titleZhTW ||
+    const rawBase =
+      state.polishedCopy?.festiveHeadlineEn ||
+      state.polishedCopy?.titleEn ||
       state.festiveHeadlineInput ||
       state.titleInput ||
-      "GOTCHA營業公告";
-    return sanitizeDrinkNameClient(raw);
+      state.polishedCopy?.festiveHeadlineZhTW ||
+      "GOTCHA Announcement";
+    const cleanedBase = sanitizeDrinkNameClient(
+      rawBase.replace(/[!¡?¿]+$/g, "").trim() || rawBase
+    );
+    return `${cleanedBase} ${activeLanguageTag}`;
   }, [
+    activeLanguageTag,
     state.festiveHeadlineInput,
+    state.polishedCopy?.festiveHeadlineEn,
     state.polishedCopy?.festiveHeadlineZhTW,
-    state.polishedCopy?.titleZhTW,
+    state.polishedCopy?.titleEn,
     state.titleInput,
   ]);
+
+  const getActiveTrilingualFields = useCallback(
+    (snapshot: AnnouncementWorkspaceState): TrilingualPosterFields => {
+      if (snapshot.polishedCopy) {
+        const extracted = extractTrilingualFromCopyDraft(snapshot.polishedCopy);
+        if (extracted.headlineEn || extracted.headlineEs || extracted.headlineZhTW) {
+          return extracted;
+        }
+      }
+      const themeCard =
+        ILLUSTRATION_THEMES.find((t) => t.id === snapshot.illustrationTheme) ??
+        ILLUSTRATION_THEMES[0];
+      return {
+        headlineEn: snapshot.festiveHeadlineInput || themeCard.sampleCopy.headlineEn,
+        headlineEs: themeCard.sampleCopy.headlineEs,
+        headlineZhTW: themeCard.sampleCopy.headlineZhTW,
+        ribbonEn: snapshot.ribbonNoticeInput || themeCard.sampleCopy.ribbonEn,
+        ribbonEs: themeCard.sampleCopy.ribbonEs,
+        ribbonZhTW: themeCard.sampleCopy.ribbonZhTW,
+        detailsEn: snapshot.detailsInput || themeCard.sampleCopy.detailsEn,
+        detailsEs: themeCard.sampleCopy.detailsEs,
+        detailsZhTW: themeCard.sampleCopy.detailsZhTW,
+        footerEn: snapshot.footerInput || themeCard.sampleCopy.footerEn,
+        footerEs: themeCard.sampleCopy.footerEs,
+        footerZhTW: themeCard.sampleCopy.footerZhTW,
+      };
+    },
+    []
+  );
 
   const handleSelectIllustrationTheme = (
     themeCard: (typeof ILLUSTRATION_THEMES)[number]
   ) => {
+    const lang = normalizePosterLanguage(state.displayLanguage);
+    const formatted = formatFieldsForLanguage(themeCard.sampleCopy, lang);
     updateState({
       illustrationTheme: themeCard.id,
       customScenePrompt: themeCard.sampleCustomScene,
-      festiveHeadlineInput: themeCard.sampleHeadline,
-      titleInput: themeCard.sampleHeadline,
-      ribbonNoticeInput: themeCard.sampleRibbon,
-      detailsInput: themeCard.sampleDetails,
-      footerInput: themeCard.sampleFooter,
-      polishedCopy: null,
+      festiveHeadlineInput: formatted.festiveHeadlineInput,
+      titleInput: formatted.festiveHeadlineInput,
+      ribbonNoticeInput: formatted.ribbonNoticeInput,
+      detailsInput: formatted.detailsInput,
+      footerInput: formatted.footerInput,
+      polishedCopy: buildDraftFromTrilingual(
+        themeCard.sampleCopy,
+        themeCard.sampleCustomScene
+      ),
     });
   };
 
   const handleApplyQuickHolidayChip = (chip: QuickHolidaySuggestion) => {
+    const lang = normalizePosterLanguage(state.displayLanguage);
+    const formatted = formatFieldsForLanguage(chip, lang);
     updateState({
       illustrationTheme: chip.themeId,
       customScenePrompt: chip.customScene,
-      festiveHeadlineInput: chip.headline,
-      titleInput: chip.headline,
-      ribbonNoticeInput: chip.ribbon,
-      detailsInput: chip.details,
-      footerInput: chip.footer,
-      polishedCopy: null,
+      festiveHeadlineInput: formatted.festiveHeadlineInput,
+      titleInput: formatted.festiveHeadlineInput,
+      ribbonNoticeInput: formatted.ribbonNoticeInput,
+      detailsInput: formatted.detailsInput,
+      footerInput: formatted.footerInput,
+      polishedCopy: buildDraftFromTrilingual(chip, chip.customScene),
     });
     onNotify(
       `Loaded upcoming holiday template: ${chip.labelZh} (${chip.labelEn} · ${chip.dateLabel})`
@@ -506,9 +697,169 @@ export function AnnouncementStudio({
       ...prev,
       customScenePrompt: nextValue,
       illustrationTheme: "lunar-custom",
-      // Invalidate any stale preset bilingualBgPrompt so the user's new custom scene always takes top priority
-      polishedCopy: null,
+      // Clear stale background prompt so the user's new custom scene always takes top priority,
+      // while preserving any trilingual text copy the user has already generated.
+      polishedCopy: prev.polishedCopy
+        ? {
+            ...prev.polishedCopy,
+            bilingualBgPrompt: {
+              ...prev.polishedCopy.bilingualBgPrompt,
+              zhTW: nextValue,
+              en: "",
+            },
+          }
+        : null,
     }));
+  };
+
+  const applyManualFieldEdit = (
+    field: "headline" | "ribbon" | "details" | "footer",
+    val: string
+  ) => {
+    updateState((prev) => {
+      const mode = normalizePosterLanguage(prev.displayLanguage);
+      const baseDraft: AnnouncementCopyDraft =
+        prev.polishedCopy ??
+        buildDraftFromTrilingual(
+          getActiveTrilingualFields(prev),
+          prev.customScenePrompt
+        );
+      const nextDraft: AnnouncementCopyDraft = { ...baseDraft };
+
+      if (field === "headline") {
+        if (mode === "en") {
+          nextDraft.festiveHeadlineEn = val;
+          nextDraft.titleEn = val;
+        } else if (mode === "es") {
+          nextDraft.festiveHeadlineEs = val;
+          nextDraft.titleEs = val;
+        } else if (mode === "en-es") {
+          const parts = val.split(/\s*·\s*/);
+          if (parts.length >= 2) {
+            nextDraft.festiveHeadlineEn = parts[0].trim();
+            nextDraft.titleEn = parts[0].trim();
+            nextDraft.festiveHeadlineEs = parts.slice(1).join(" · ").trim();
+            nextDraft.titleEs = parts.slice(1).join(" · ").trim();
+          } else {
+            nextDraft.festiveHeadlineEn = val;
+            nextDraft.titleEn = val;
+            nextDraft.festiveHeadlineEs = val;
+            nextDraft.titleEs = val;
+          }
+        } else {
+          const parts = val.split(/\s*·\s*/);
+          if (parts.length >= 2) {
+            nextDraft.festiveHeadlineEn = parts[0].trim();
+            nextDraft.titleEn = parts[0].trim();
+            nextDraft.festiveHeadlineZhTW = parts.slice(1).join(" · ").trim();
+            nextDraft.titleZhTW = parts.slice(1).join(" · ").trim();
+          } else {
+            nextDraft.festiveHeadlineEn = val;
+            nextDraft.titleEn = val;
+            nextDraft.festiveHeadlineZhTW = val;
+            nextDraft.titleZhTW = val;
+          }
+        }
+        return {
+          ...prev,
+          festiveHeadlineInput: val,
+          titleInput: val,
+          polishedCopy: nextDraft,
+        };
+      }
+
+      if (field === "ribbon") {
+        if (mode === "en") {
+          nextDraft.ribbonNoticeEn = val;
+        } else if (mode === "es") {
+          nextDraft.ribbonNoticeEs = val;
+        } else if (mode === "en-es") {
+          const parts = val.split(/\s*\/\s*/);
+          if (parts.length >= 2) {
+            nextDraft.ribbonNoticeEn = parts[0].trim();
+            nextDraft.ribbonNoticeEs = parts.slice(1).join(" / ").trim();
+          } else {
+            nextDraft.ribbonNoticeEn = val;
+            nextDraft.ribbonNoticeEs = val;
+          }
+        } else {
+          const parts = val.split(/\s*[·/]\s*/);
+          if (parts.length >= 2) {
+            nextDraft.ribbonNoticeEn = parts[0].trim();
+            nextDraft.ribbonNoticeZhTW = parts.slice(1).join(" · ").trim();
+          } else {
+            nextDraft.ribbonNoticeEn = val;
+            nextDraft.ribbonNoticeZhTW = val;
+          }
+        }
+        return {
+          ...prev,
+          ribbonNoticeInput: val,
+          polishedCopy: nextDraft,
+        };
+      }
+
+      if (field === "details") {
+        if (mode === "en") {
+          nextDraft.bodyEn = val;
+        } else if (mode === "es") {
+          nextDraft.bodyEs = val;
+        } else if (mode === "en-es") {
+          const lines = val.split("\n");
+          if (lines.length === 2) {
+            nextDraft.bodyEn = lines[0].trim();
+            nextDraft.bodyEs = lines[1].trim();
+          } else {
+            nextDraft.bodyEn = val;
+            nextDraft.bodyEs = val;
+          }
+        } else {
+          const lines = val.split("\n");
+          if (lines.length === 2) {
+            nextDraft.bodyEn = lines[0].trim();
+            nextDraft.bodyZhTW = lines[1].trim();
+          } else {
+            nextDraft.bodyEn = val;
+            nextDraft.bodyZhTW = val;
+          }
+        }
+        return {
+          ...prev,
+          detailsInput: val,
+          polishedCopy: nextDraft,
+        };
+      }
+
+      // footer
+      if (mode === "en") {
+        nextDraft.footerEn = val;
+      } else if (mode === "es") {
+        nextDraft.footerEs = val;
+      } else if (mode === "en-es") {
+        const parts = val.split(/\s*[|·]\s*/);
+        if (parts.length >= 2) {
+          nextDraft.footerEn = parts[0].trim();
+          nextDraft.footerEs = parts.slice(1).join(" · ").trim();
+        } else {
+          nextDraft.footerEn = val;
+          nextDraft.footerEs = val;
+        }
+      } else {
+        const parts = val.split(/\s*[|·]\s*/);
+        if (parts.length >= 2) {
+          nextDraft.footerEn = parts[0].trim();
+          nextDraft.footerZhTW = parts.slice(1).join(" · ").trim();
+        } else {
+          nextDraft.footerEn = val;
+          nextDraft.footerZhTW = val;
+        }
+      }
+      return {
+        ...prev,
+        footerInput: val,
+        polishedCopy: nextDraft,
+      };
+    });
   };
 
   const handleAutoFillFromCustomScene = async () => {
@@ -523,6 +874,7 @@ export function AnnouncementStudio({
     setIsAutoFilling(true);
     setStudioError(null);
     try {
+      const lang = normalizePosterLanguage(state.displayLanguage);
       const res = await fetch("/api/announcement/auto-fill", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -530,6 +882,7 @@ export function AnnouncementStudio({
         body: JSON.stringify({
           customScenePrompt: promptText,
           selectedPaletteHex: state.selectedPaletteHex,
+          displayLanguage: lang,
         }),
       });
       if (!res.ok) {
@@ -544,18 +897,24 @@ export function AnnouncementStudio({
         polishedCopy: AnnouncementCopyDraft;
       };
 
+      const formatted = formatFieldsForLanguage(
+        extractTrilingualFromCopyDraft(data.polishedCopy),
+        lang
+      );
+
       updateState({
         illustrationTheme: "lunar-custom",
-        festiveHeadlineInput: data.festiveHeadlineInput,
-        titleInput: data.festiveHeadlineInput,
-        ribbonNoticeInput: data.ribbonNoticeInput,
-        detailsInput: data.detailsInput,
-        footerInput: data.footerInput,
+        festiveHeadlineInput:
+          formatted.festiveHeadlineInput || data.festiveHeadlineInput,
+        titleInput: formatted.festiveHeadlineInput || data.festiveHeadlineInput,
+        ribbonNoticeInput: formatted.ribbonNoticeInput || data.ribbonNoticeInput,
+        detailsInput: formatted.detailsInput || data.detailsInput,
+        footerInput: formatted.footerInput || data.footerInput,
         polishedCopy: data.polishedCopy,
       });
 
       onNotify(
-        "AI extracted your Festive Headline, Ribbon Callout, Details & Footer from your custom scene prompt!"
+        "AI generated trilingual copy (English, Español & 繁體中文) for all 4 poster fields! Switch language modes anytime without regenerating artwork."
       );
     } catch (err) {
       setStudioError(
@@ -655,7 +1014,22 @@ export function AnnouncementStudio({
         throw new Error(await parseApiError(res));
       }
       const data = (await res.json()) as AnnouncementCopyDraft;
-      updateState({ polishedCopy: data });
+      const lang = normalizePosterLanguage(state.displayLanguage);
+      const formatted = formatFieldsForLanguage(
+        extractTrilingualFromCopyDraft(data),
+        lang
+      );
+      updateState({
+        polishedCopy: data,
+        festiveHeadlineInput: formatted.festiveHeadlineInput,
+        titleInput: formatted.festiveHeadlineInput,
+        ribbonNoticeInput: formatted.ribbonNoticeInput,
+        detailsInput: formatted.detailsInput,
+        footerInput: formatted.footerInput,
+      });
+      onNotify(
+        "Polished trilingual copy (EN / ES / 繁體中文) across all 4 poster fields."
+      );
     } catch (err) {
       setStudioError(
         err instanceof Error ? err.message : "Failed to polish announcement copy."
@@ -712,7 +1086,9 @@ export function AnnouncementStudio({
           : snapshot.logoVariant);
       const effLogoLayout = overrides?.logoLayout ?? snapshot.logoLayout;
       const effLogoPosition = overrides?.logoPosition ?? snapshot.logoPosition;
-      const effLang = overrides?.displayLanguage ?? snapshot.displayLanguage;
+      const effLang = normalizePosterLanguage(
+        overrides?.displayLanguage ?? snapshot.displayLanguage
+      );
       const effTextColor = overrides?.textColorMode ?? snapshot.textColorMode;
       const effRibbonAccent = overrides?.ribbonAccent ?? snapshot.ribbonAccent;
       const effShowPanel = overrides?.showTextPanel ?? snapshot.showTextPanel;
@@ -748,24 +1124,29 @@ export function AnnouncementStudio({
       formData.append("showTextPanel", effShowPanel ? "true" : "false");
 
       formData.append(
-        "festiveHeadlineZhTW",
-        copy?.festiveHeadlineZhTW || copy?.titleZhTW || headlineIn
-      );
-      formData.append(
         "festiveHeadlineEn",
         copy?.festiveHeadlineEn || copy?.titleEn || headlineIn
       );
       formData.append(
-        "ribbonNoticeZhTW",
-        copy?.ribbonNoticeZhTW || ribbonIn
+        "festiveHeadlineEs",
+        copy?.festiveHeadlineEs || copy?.titleEs || headlineIn
+      );
+      formData.append(
+        "festiveHeadlineZhTW",
+        copy?.festiveHeadlineZhTW || copy?.titleZhTW || headlineIn
       );
       formData.append("ribbonNoticeEn", copy?.ribbonNoticeEn || ribbonIn);
-      formData.append("subtitleZhTW", copy?.subtitleZhTW || "");
+      formData.append("ribbonNoticeEs", copy?.ribbonNoticeEs || ribbonIn);
+      formData.append("ribbonNoticeZhTW", copy?.ribbonNoticeZhTW || ribbonIn);
       formData.append("subtitleEn", copy?.subtitleEn || "");
-      formData.append("bodyZhTW", copy?.bodyZhTW || detailsIn);
+      formData.append("subtitleEs", copy?.subtitleEs || "");
+      formData.append("subtitleZhTW", copy?.subtitleZhTW || "");
       formData.append("bodyEn", copy?.bodyEn || detailsIn);
-      formData.append("footerZhTW", copy?.footerZhTW || footerIn);
+      formData.append("bodyEs", copy?.bodyEs || detailsIn);
+      formData.append("bodyZhTW", copy?.bodyZhTW || detailsIn);
       formData.append("footerEn", copy?.footerEn || footerIn);
+      formData.append("footerEs", copy?.footerEs || footerIn);
+      formData.append("footerZhTW", copy?.footerZhTW || footerIn);
 
       const res = await fetch("/api/announcement/composite", {
         method: "POST",
@@ -926,35 +1307,78 @@ export function AnnouncementStudio({
     [compositeAllVariants, compositeVariantRequest, updateState]
   );
 
+  const handleChangePosterLanguage = useCallback(
+    (nextLang: NormalizedPosterLanguage, autoRefreshPreviews = false) => {
+      const snapshot = stateRef.current;
+      const trilingual = getActiveTrilingualFields(snapshot);
+      const formatted = formatFieldsForLanguage(trilingual, nextLang);
+      const ensuredCopy =
+        snapshot.polishedCopy ??
+        buildDraftFromTrilingual(trilingual, snapshot.customScenePrompt);
+
+      updateState({
+        displayLanguage: nextLang,
+        festiveHeadlineInput: formatted.festiveHeadlineInput,
+        titleInput: formatted.festiveHeadlineInput,
+        ribbonNoticeInput: formatted.ribbonNoticeInput,
+        detailsInput: formatted.detailsInput,
+        footerInput: formatted.footerInput,
+        polishedCopy: ensuredCopy,
+      });
+
+      if (autoRefreshPreviews && snapshot.bgVariants.length > 0) {
+        void compositeAllVariants(snapshot.bgVariants, {
+          displayLanguage: nextLang,
+          festiveHeadlineInput: formatted.festiveHeadlineInput,
+          ribbonNoticeInput: formatted.ribbonNoticeInput,
+          detailsInput: formatted.detailsInput,
+          footerInput: formatted.footerInput,
+          polishedCopy: ensuredCopy,
+        });
+      }
+    },
+    [compositeAllVariants, getActiveTrilingualFields, updateState]
+  );
+
   // Live debounced overlay refresh when user edits the 4 Announcement Text fields
   // while 3 background variants already exist (zero AI cost — pure Sharp overlay).
   const textOverlaySig = useMemo(
     () =>
       JSON.stringify([
+        state.displayLanguage,
         state.festiveHeadlineInput,
         state.ribbonNoticeInput,
         state.detailsInput,
         state.footerInput,
-        state.polishedCopy?.festiveHeadlineZhTW ?? "",
         state.polishedCopy?.festiveHeadlineEn ?? "",
-        state.polishedCopy?.ribbonNoticeZhTW ?? "",
+        state.polishedCopy?.festiveHeadlineEs ?? "",
+        state.polishedCopy?.festiveHeadlineZhTW ?? "",
         state.polishedCopy?.ribbonNoticeEn ?? "",
-        state.polishedCopy?.bodyZhTW ?? "",
+        state.polishedCopy?.ribbonNoticeEs ?? "",
+        state.polishedCopy?.ribbonNoticeZhTW ?? "",
         state.polishedCopy?.bodyEn ?? "",
-        state.polishedCopy?.footerZhTW ?? "",
+        state.polishedCopy?.bodyEs ?? "",
+        state.polishedCopy?.bodyZhTW ?? "",
         state.polishedCopy?.footerEn ?? "",
+        state.polishedCopy?.footerEs ?? "",
+        state.polishedCopy?.footerZhTW ?? "",
       ]),
     [
       state.detailsInput,
+      state.displayLanguage,
       state.festiveHeadlineInput,
       state.footerInput,
       state.polishedCopy?.bodyEn,
+      state.polishedCopy?.bodyEs,
       state.polishedCopy?.bodyZhTW,
       state.polishedCopy?.festiveHeadlineEn,
+      state.polishedCopy?.festiveHeadlineEs,
       state.polishedCopy?.festiveHeadlineZhTW,
       state.polishedCopy?.footerEn,
+      state.polishedCopy?.footerEs,
       state.polishedCopy?.footerZhTW,
       state.polishedCopy?.ribbonNoticeEn,
+      state.polishedCopy?.ribbonNoticeEs,
       state.polishedCopy?.ribbonNoticeZhTW,
       state.ribbonNoticeInput,
     ]
@@ -1638,15 +2062,22 @@ export function AnnouncementStudio({
                     onClick={() => {
                       if (calendarRec.presetOverride) {
                         const ov = calendarRec.presetOverride;
+                        const formatted = formatFieldsForLanguage(
+                          ov,
+                          activePosterLanguage
+                        );
                         updateState({
                           illustrationTheme: calendarRec.themeId,
                           customScenePrompt: ov.customScene,
-                          festiveHeadlineInput: ov.headline,
-                          titleInput: ov.headline,
-                          ribbonNoticeInput: ov.ribbon,
-                          detailsInput: ov.details,
-                          footerInput: ov.footer,
-                          polishedCopy: null,
+                          festiveHeadlineInput: formatted.festiveHeadlineInput,
+                          titleInput: formatted.festiveHeadlineInput,
+                          ribbonNoticeInput: formatted.ribbonNoticeInput,
+                          detailsInput: formatted.detailsInput,
+                          footerInput: formatted.footerInput,
+                          polishedCopy: buildDraftFromTrilingual(
+                            ov,
+                            ov.customScene
+                          ),
                         });
                         return;
                       }
@@ -1771,7 +2202,7 @@ export function AnnouncementStudio({
               rows={3}
               value={state.customScenePrompt}
               onChange={(e) => handleCustomSceneChange(e.target.value)}
-              placeholder="例如：慈祥的歡樂的聖誕老人騎乘著馴鹿雪橇，並且有卡通珍珠角色珍珠奶茶、雪花及覆蓋白雪的松樹，公告12/24-12/26店休"
+              placeholder="例如：2/3-2/26 農曆新年店休，喜氣紅金燈籠、祥雲、梅花與開心捧著珍珠奶茶的卡通角色"
               className="bg-background text-sm"
             />
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
@@ -1790,21 +2221,88 @@ export function AnnouncementStudio({
                 {isAutoFilling ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" />
-                    AI 正在拆解標題與公告文案…
+                    AI 正在生成英 / 西 / 繁中三語海報文案…
                   </>
                 ) : (
                   <>
                     <Sparkles className="size-3.5" />
-                    AI Auto-Fill Headlines &amp; Details from Above (從上方描述自動填入標題與公告)
+                    AI Auto-Fill Headlines &amp; Details from Above (從上方描述自動生成 EN / ES / 繁中三語文案)
                   </>
                 )}
               </Button>
               <p className="text-[11px] text-muted-foreground">
-                Editing above automatically switches to{" "}
-                <strong className="text-foreground">Custom Holiday</strong> so
-                your custom scene takes 100% visual priority in a lush 3D
-                Pixar/Disney storybook composition.
+                Generates structured copy in{" "}
+                <strong className="text-foreground">
+                  English, Español &amp; 繁體中文
+                </strong>{" "}
+                simultaneously—switch poster languages below without regenerating
+                AI artwork.
               </p>
+            </div>
+          </div>
+
+          {/* 4-Option Poster Language Mode Segmented Selector (海報公告語言) */}
+          <div className="space-y-2.5 rounded-xl border border-[#4E8D7C]/35 bg-muted/25 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <Label className="text-xs font-bold text-foreground">
+                  Poster Language Mode (海報公告語言)
+                </Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Defaults to English for US stores. Switch anytime to populate
+                  the 4 fields below and refresh all 3 poster overlays—no AI
+                  background regeneration needed.
+                </p>
+              </div>
+              <Badge
+                variant="outline"
+                className="border-[#4E8D7C]/45 bg-[#4E8D7C]/10 font-mono text-[11px] font-semibold text-[#2F6A5B] dark:text-emerald-300"
+              >
+                Export Tag: {activeLanguageTag} · {announcementTitleForFiles}
+              </Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {POSTER_LANGUAGE_OPTIONS.map((opt) => {
+                const isActive = activePosterLanguage === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={isCompositing}
+                    onClick={() => handleChangePosterLanguage(opt.id, false)}
+                    className={cn(
+                      "flex flex-col items-start rounded-lg border px-3 py-2 text-left transition-all cursor-pointer",
+                      isActive
+                        ? "border-[#4E8D7C] bg-[#4E8D7C] text-white shadow-xs ring-2 ring-[#4E8D7C]/30"
+                        : "border-border/80 bg-background text-foreground hover:border-[#4E8D7C]/50 hover:bg-[#4E8D7C]/5"
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-1">
+                      <span className="text-xs font-bold leading-tight">
+                        {opt.labelEn}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold",
+                          isActive
+                            ? "bg-white/20 text-white"
+                            : "bg-muted text-muted-foreground"
+                        )}
+                      >
+                        {opt.exportTag}
+                      </span>
+                    </div>
+                    <span
+                      className={cn(
+                        "mt-0.5 text-[10px]",
+                        isActive ? "text-white/85" : "text-muted-foreground"
+                      )}
+                    >
+                      {opt.labelSub}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -1817,7 +2315,7 @@ export function AnnouncementStudio({
                     Announcement Text &amp; Notice Details (公告內容填寫區)
                   </h3>
                   <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
-                    Auto-Composited onto All 3 Previews · 可直接手動修改
+                    Active Mode: {activeLanguageTag} · 可直接手動修改
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -1857,24 +2355,10 @@ export function AnnouncementStudio({
                   <Input
                     id="ann-festive-headline"
                     value={state.festiveHeadlineInput}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateState((prev) => ({
-                        ...prev,
-                        festiveHeadlineInput: val,
-                        titleInput: val,
-                        polishedCopy: prev.polishedCopy
-                          ? {
-                              ...prev.polishedCopy,
-                              festiveHeadlineZhTW: val,
-                              festiveHeadlineEn: val,
-                              titleZhTW: val,
-                              titleEn: val,
-                            }
-                          : null,
-                      }));
-                    }}
-                    placeholder="例如：Merry Christmas! 或 聖誕快樂！"
+                    onChange={(e) =>
+                      applyManualFieldEdit("headline", e.target.value)
+                    }
+                    placeholder="e.g., Merry Christmas! / ¡Feliz Navidad!"
                     className="bg-background font-semibold"
                   />
                 </div>
@@ -1889,21 +2373,10 @@ export function AnnouncementStudio({
                   <Input
                     id="ann-ribbon-notice"
                     value={state.ribbonNoticeInput}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateState((prev) => ({
-                        ...prev,
-                        ribbonNoticeInput: val,
-                        polishedCopy: prev.polishedCopy
-                          ? {
-                              ...prev.polishedCopy,
-                              ribbonNoticeZhTW: val,
-                              ribbonNoticeEn: val,
-                            }
-                          : null,
-                      }));
-                    }}
-                    placeholder="例如：WE WILL BE CLOSED / 聖誕節店休公告"
+                    onChange={(e) =>
+                      applyManualFieldEdit("ribbon", e.target.value)
+                    }
+                    placeholder="e.g., WE WILL BE CLOSED / ESTAREMOS CERRADOS"
                     className="bg-background font-medium"
                   />
                 </div>
@@ -1915,21 +2388,10 @@ export function AnnouncementStudio({
                   <Input
                     id="ann-footer"
                     value={state.footerInput}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateState((prev) => ({
-                        ...prev,
-                        footerInput: val,
-                        polishedCopy: prev.polishedCopy
-                          ? {
-                              ...prev.polishedCopy,
-                              footerZhTW: val,
-                              footerEn: val,
-                            }
-                          : null,
-                      }));
-                    }}
-                    placeholder="例如：GOTCHA 嗑茶 Drinks & Dessert · 祝您佳節愉快"
+                    onChange={(e) =>
+                      applyManualFieldEdit("footer", e.target.value)
+                    }
+                    placeholder="e.g., GOTCHA Drinks & Dessert · Happy Holidays!"
                     className="bg-background"
                   />
                 </div>
@@ -1943,21 +2405,10 @@ export function AnnouncementStudio({
                   id="ann-details"
                   rows={6}
                   value={state.detailsInput}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    updateState((prev) => ({
-                      ...prev,
-                      detailsInput: val,
-                      polishedCopy: prev.polishedCopy
-                        ? {
-                            ...prev.polishedCopy,
-                            bodyZhTW: val,
-                            bodyEn: val,
-                          }
-                        : null,
-                    }));
-                  }}
-                  placeholder="例如：12/24 (Thu) – 12/26 (Sat) 店休三日，12/27 正常營業（支援換行）..."
+                  onChange={(e) =>
+                    applyManualFieldEdit("details", e.target.value)
+                  }
+                  placeholder="e.g., Closed Dec 24 (Thu) – Dec 26 (Sat). Normal hours resume Dec 27 (Sun)..."
                   className="bg-background"
                 />
               </div>
@@ -2010,10 +2461,242 @@ export function AnnouncementStudio({
             </div>
           </div>
 
-          {/* Polished Bilingual Copy Inspector */}
+          {/* Polished Trilingual Copy Inspector (English / Español / 繁體中文) */}
           {state.polishedCopy && (
             <div className="space-y-3 rounded-xl border border-[#4E8D7C]/30 bg-[#4E8D7C]/[0.04] p-4">
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-foreground">
+                  Trilingual Poster Copy Bank (英 / 西 / 繁中三語文案庫 · 隨時微調並即時切換語言版本)
+                </p>
+                <Badge variant="outline" className="font-mono text-[10px]">
+                  Active: {activeLanguageTag}
+                </Badge>
+              </div>
+              <div className="grid gap-3 lg:grid-cols-3">
+                {/* English */}
+                <div className="space-y-2">
+                  <Badge variant="outline" className="text-[11px]">
+                    English Poster Copy (US Primary)
+                  </Badge>
+                  <Input
+                    value={
+                      state.polishedCopy.festiveHeadlineEn ||
+                      state.polishedCopy.titleEn
+                    }
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          festiveHeadlineEn: nextVal,
+                          titleEn: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
+                    placeholder="English Festive Headline"
+                    className="bg-background text-sm font-semibold"
+                  />
+                  <Input
+                    value={state.polishedCopy.ribbonNoticeEn || ""}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          ribbonNoticeEn: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
+                    placeholder="English Ribbon (e.g., WE WILL BE CLOSED)"
+                    className="bg-background text-xs font-medium"
+                  />
+                  <Textarea
+                    rows={3}
+                    value={state.polishedCopy.bodyEn}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          bodyEn: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
+                    className="bg-background text-xs"
+                  />
+                  <Input
+                    value={state.polishedCopy.footerEn || ""}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          footerEn: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
+                    placeholder="English Footer Note"
+                    className="bg-background text-xs"
+                  />
+                </div>
+
+                {/* Español */}
+                <div className="space-y-2">
+                  <Badge variant="outline" className="text-[11px]">
+                    Español Poster Copy (Spanish)
+                  </Badge>
+                  <Input
+                    value={
+                      state.polishedCopy.festiveHeadlineEs ||
+                      state.polishedCopy.titleEs ||
+                      ""
+                    }
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          festiveHeadlineEs: nextVal,
+                          titleEs: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
+                    placeholder="Título Festivo en Español"
+                    className="bg-background text-sm font-semibold"
+                  />
+                  <Input
+                    value={state.polishedCopy.ribbonNoticeEs || ""}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          ribbonNoticeEs: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
+                    placeholder="Cinta en Español (ej. ESTAREMOS CERRADOS)"
+                    className="bg-background text-xs font-medium"
+                  />
+                  <Textarea
+                    rows={3}
+                    value={state.polishedCopy.bodyEs || ""}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          bodyEs: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
+                    className="bg-background text-xs"
+                  />
+                  <Input
+                    value={state.polishedCopy.footerEs || ""}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          footerEs: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
+                    placeholder="Pie de página en Español"
+                    className="bg-background text-xs"
+                  />
+                </div>
+
+                {/* 繁體中文 */}
                 <div className="space-y-2">
                   <Badge variant="outline" className="text-[11px]">
                     繁體中文海報文案 (可微調)
@@ -2023,96 +2706,103 @@ export function AnnouncementStudio({
                       state.polishedCopy.festiveHeadlineZhTW ||
                       state.polishedCopy.titleZhTW
                     }
-                    onChange={(e) =>
-                      updateState({
-                        polishedCopy: state.polishedCopy
-                          ? {
-                              ...state.polishedCopy,
-                              festiveHeadlineZhTW: e.target.value,
-                              titleZhTW: e.target.value,
-                            }
-                          : null,
-                      })
-                    }
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          festiveHeadlineZhTW: nextVal,
+                          titleZhTW: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
                     placeholder="中文節日主標題"
                     className="bg-background text-sm font-semibold"
                   />
                   <Input
                     value={state.polishedCopy.ribbonNoticeZhTW || ""}
-                    onChange={(e) =>
-                      updateState({
-                        polishedCopy: state.polishedCopy
-                          ? {
-                              ...state.polishedCopy,
-                              ribbonNoticeZhTW: e.target.value,
-                            }
-                          : null,
-                      })
-                    }
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          ribbonNoticeZhTW: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
                     placeholder="中文緞帶橫幅標語"
                     className="bg-background text-xs font-medium"
                   />
                   <Textarea
                     rows={3}
                     value={state.polishedCopy.bodyZhTW}
-                    onChange={(e) =>
-                      updateState({
-                        polishedCopy: state.polishedCopy
-                          ? { ...state.polishedCopy, bodyZhTW: e.target.value }
-                          : null,
-                      })
-                    }
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          bodyZhTW: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
                     className="bg-background text-xs"
                   />
-                </div>
-                <div className="space-y-2">
-                  <Badge variant="outline" className="text-[11px]">
-                    English Poster Copy (Editable)
-                  </Badge>
                   <Input
-                    value={
-                      state.polishedCopy.festiveHeadlineEn ||
-                      state.polishedCopy.titleEn
-                    }
-                    onChange={(e) =>
-                      updateState({
-                        polishedCopy: state.polishedCopy
-                          ? {
-                              ...state.polishedCopy,
-                              festiveHeadlineEn: e.target.value,
-                              titleEn: e.target.value,
-                            }
-                          : null,
-                      })
-                    }
-                    placeholder="English Festive Headline"
-                    className="bg-background text-sm font-semibold"
-                  />
-                  <Input
-                    value={state.polishedCopy.ribbonNoticeEn || ""}
-                    onChange={(e) =>
-                      updateState({
-                        polishedCopy: state.polishedCopy
-                          ? {
-                              ...state.polishedCopy,
-                              ribbonNoticeEn: e.target.value,
-                            }
-                          : null,
-                      })
-                    }
-                    placeholder="English Ribbon Banner (e.g., WE WILL BE CLOSED)"
-                    className="bg-background text-xs font-medium"
-                  />
-                  <Textarea
-                    rows={3}
-                    value={state.polishedCopy.bodyEn}
-                    onChange={(e) =>
-                      updateState({
-                        polishedCopy: state.polishedCopy
-                          ? { ...state.polishedCopy, bodyEn: e.target.value }
-                          : null,
-                      })
-                    }
+                    value={state.polishedCopy.footerZhTW || ""}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      updateState((prev) => {
+                        if (!prev.polishedCopy) return prev;
+                        const updatedCopy: AnnouncementCopyDraft = {
+                          ...prev.polishedCopy,
+                          footerZhTW: nextVal,
+                        };
+                        const formatted = formatFieldsForLanguage(
+                          extractTrilingualFromCopyDraft(updatedCopy),
+                          prev.displayLanguage
+                        );
+                        return {
+                          ...prev,
+                          polishedCopy: updatedCopy,
+                          ...formatted,
+                          titleInput: formatted.festiveHeadlineInput,
+                        };
+                      });
+                    }}
+                    placeholder="中文底部補充資訊"
                     className="bg-background text-xs"
                   />
                 </div>
@@ -2229,35 +2919,21 @@ export function AnnouncementStudio({
                       </button>
                     ))}
                   </div>
-                  <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px]">
-                    {(
-                      [
-                        { id: "bilingual", label: "中英雙語" },
-                        { id: "zh-TW", label: "繁體中文" },
-                        { id: "en", label: "English" },
-                      ] as Array<{
-                        id: AnnouncementDisplayLanguage;
-                        label: string;
-                      }>
-                    ).map((opt) => (
+                  <div className="inline-flex flex-wrap rounded-md border border-border bg-background p-0.5 text-[11px]">
+                    {POSTER_LANGUAGE_OPTIONS.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         disabled={isCompositing}
-                        onClick={() => {
-                          updateState({ displayLanguage: opt.id });
-                          void compositeAllVariants(undefined, {
-                            displayLanguage: opt.id,
-                          });
-                        }}
+                        onClick={() => handleChangePosterLanguage(opt.id, true)}
                         className={cn(
                           "rounded px-2 py-1 font-medium transition-colors cursor-pointer",
-                          state.displayLanguage === opt.id
+                          activePosterLanguage === opt.id
                             ? "bg-[#4E8D7C] text-white"
                             : "text-muted-foreground hover:text-foreground"
                         )}
                       >
-                        {opt.label}
+                        {opt.shortLabel}
                       </button>
                     ))}
                   </div>
@@ -2622,41 +3298,32 @@ export function AnnouncementStudio({
 
               {/* Display Language */}
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">
-                  Poster Typography Language (海報文字語言)
-                </Label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      { id: "zh-TW", label: "繁體中文" },
-                      { id: "en", label: "English" },
-                      { id: "bilingual", label: "中英雙語" },
-                    ] as Array<{
-                      id: AnnouncementDisplayLanguage;
-                      label: string;
-                    }>
-                  ).map((opt) => (
+                <div className="flex items-center justify-between gap-2">
+                  <Label className="text-xs font-semibold">
+                    Poster Typography Language (海報文字語言)
+                  </Label>
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {activeLanguageTag}
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {POSTER_LANGUAGE_OPTIONS.map((opt) => (
                     <Button
                       key={opt.id}
                       type="button"
                       size="sm"
                       variant={
-                        state.displayLanguage === opt.id ? "default" : "outline"
+                        activePosterLanguage === opt.id ? "default" : "outline"
                       }
                       disabled={isCompositing}
-                      onClick={() => {
-                        updateState({ displayLanguage: opt.id });
-                        void runSharpComposite(selectedBg, {
-                          displayLanguage: opt.id,
-                        });
-                      }}
+                      onClick={() => handleChangePosterLanguage(opt.id, true)}
                       className={cn(
-                        "text-xs",
-                        state.displayLanguage === opt.id &&
+                        "h-auto py-1.5 text-xs whitespace-normal",
+                        activePosterLanguage === opt.id &&
                           "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                       )}
                     >
-                      {opt.label}
+                      {opt.labelEn}
                     </Button>
                   ))}
                 </div>
