@@ -103,9 +103,16 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
     }
 
+    const effectiveLogoVariant: BrandLogoVariant = usedLogoSlot
+      ? usedLogoSlot.startsWith("white-")
+        ? "white"
+        : "primary"
+      : logoVariant;
+
     const composited = await compositeAnnouncementMaster4k({
       backgroundBuffer,
       logoBuffer,
+      logoVariant: effectiveLogoVariant,
       logoLayout,
       logoPosition,
       illustrationTheme,

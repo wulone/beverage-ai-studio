@@ -7,11 +7,13 @@ import {
   type AnnouncementSurfaceTone,
   type BrandLogoLayout,
   type BrandLogoPosition,
+  type BrandLogoVariant,
 } from "@/types/announcement";
 
 export interface CompositeAnnouncementParams {
   backgroundBuffer: Buffer;
   logoBuffer: Buffer | null;
+  logoVariant?: BrandLogoVariant;
   logoLayout: BrandLogoLayout;
   logoPosition: BrandLogoPosition;
   illustrationTheme?: AnnouncementIllustrationTheme;
@@ -325,18 +327,27 @@ export async function compositeAnnouncementMaster4k(
   const mutedFooterColor = isDarkSurface ? "#F2F8F6" : "#595757";
 
   // 2. Prepare exact uploaded GOTCHA PNG logo (strict aspect ratio, zero distortion)
+  // - Vertical Stacked Logo: 19% of canvas height (~730px on 3840px)
+  // - Horizontal Banner Logo: 38% of canvas width (~1460px on 3840px)
   let preparedLogo: { buffer: Buffer; width: number; height: number } | null =
     null;
 
   if (logoBuffer && logoBuffer.byteLength > 0) {
-    const maxLogoW = logoLayout === "horizontal" ? 1040 : 540;
-    const maxLogoH = logoLayout === "horizontal" ? 310 : 370;
+    const targetVerticalH = Math.round(CANVAS_SIZE * 0.19); // 730px
+    const maxVerticalW = Math.round(CANVAS_SIZE * 0.46); // generous safety width cap
+    const targetHorizontalW = Math.round(CANVAS_SIZE * 0.38); // 1459px (~1460px)
+    const maxHorizontalH = Math.round(CANVAS_SIZE * 0.24); // generous safety height cap
+
+    const resizeBox =
+      logoLayout === "horizontal"
+        ? { width: targetHorizontalW, height: maxHorizontalH }
+        : { width: maxVerticalW, height: targetVerticalH };
 
     const resizedLogo = await sharp(logoBuffer)
       .ensureAlpha()
       .resize({
-        width: maxLogoW,
-        height: maxLogoH,
+        width: resizeBox.width,
+        height: resizeBox.height,
         fit: "inside",
         withoutEnlargement: false,
         kernel: sharp.kernel.lanczos3,
@@ -414,28 +425,31 @@ export async function compositeAnnouncementMaster4k(
           "GOTCHA 嗑茶 · 感謝您的支持"
         : footerZh || footerEn || "GOTCHA 嗑茶 · 感謝您的支持";
 
-  // 4. Expressive vertical layout keeping Logo + Festive Headline + Ribbon + Details
-  // cleanly inside the multi-crop safe area (y: 880..2960) while letting bottom
-  // illustrated boba mascots & festive characters shine underneath!
+  // 4. Expressive vertical layout:
+  // - Top-center logo positioned high at 3.5% of canvas height (~134px) for a clean
+  //   header lockup with generous breathing room above the central headline.
+  // - Central typography (Headline + 3D Ribbon + Details + Footer) anchored cleanly
+  //   in the center safe area.
   const centerX = CANVAS_SIZE / 2;
   const safeTop = SAFE_ORIGIN;
   const safeBottom = SAFE_ORIGIN + SAFE_SIZE;
+  const logoEdgeMargin = Math.round(CANVAS_SIZE * 0.035); // 3.5% (~134px on 3840px)
 
   const logoTopY =
     preparedLogo && logoPosition === "top-center"
-      ? safeTop + 20
+      ? logoEdgeMargin
       : preparedLogo && logoPosition === "bottom-center"
-        ? safeBottom - preparedLogo.height - 20
+        ? CANVAS_SIZE - preparedLogo.height - logoEdgeMargin
         : safeTop;
 
   const contentTop =
     preparedLogo && logoPosition === "top-center"
-      ? logoTopY + preparedLogo.height + 54
+      ? Math.max(safeTop + 60, logoTopY + preparedLogo.height + 120)
       : safeTop + 44;
 
   const contentBottom =
     preparedLogo && logoPosition === "bottom-center"
-      ? logoTopY - 46
+      ? Math.min(safeBottom - 36, logoTopY - 100)
       : safeBottom - 36;
 
   // Measure headline & details badge dimensions cleanly
@@ -486,12 +500,16 @@ export async function compositeAnnouncementMaster4k(
   const svgParts: string[] = [];
 
   // Shared gradients & crisp commercial drop shadows
-  const logoHaloColor = isDarkSurface
-    ? "rgba(18, 46, 39, 0.56)"
-    : "rgba(255, 253, 248, 0.72)";
-  const logoHaloMidColor = isDarkSurface
-    ? "rgba(18, 46, 39, 0.24)"
-    : "rgba(255, 253, 248, 0.34)";
+  // Soft-feathered contrast glow behind the composited GOTCHA PNG logo:
+  // - Soft white glow rgba(255,255,255,0.65) behind the green/primary logo
+  // - Soft dark teal shadow rgba(15,35,30,0.55) behind the white knockout logo
+  const isWhiteLogo =
+    params.logoVariant === "white" ||
+    (params.logoVariant === undefined && isDarkSurface);
+  const logoGlowRgb = isWhiteLogo ? "15, 35, 30" : "255, 255, 255";
+  const logoGlowPeakAlpha = isWhiteLogo ? 0.55 : 0.65;
+  const logoGlowMidAlpha = isWhiteLogo ? 0.36 : 0.44;
+  const logoGlowOuterAlpha = isWhiteLogo ? 0.14 : 0.18;
 
   svgParts.push(`
     <defs>
@@ -501,10 +519,14 @@ export async function compositeAnnouncementMaster4k(
         <stop offset="100%" stop-color="${ribbonPalette.mainEnd}"/>
       </linearGradient>
       <radialGradient id="logoHaloGrad" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="${logoHaloColor}"/>
-        <stop offset="55%" stop-color="${logoHaloMidColor}"/>
-        <stop offset="100%" stop-color="${isDarkSurface ? "rgba(18, 46, 39, 0)" : "rgba(255, 253, 248, 0)"}"/>
+        <stop offset="0%" stop-color="rgba(${logoGlowRgb}, ${logoGlowPeakAlpha})"/>
+        <stop offset="44%" stop-color="rgba(${logoGlowRgb}, ${logoGlowMidAlpha})"/>
+        <stop offset="74%" stop-color="rgba(${logoGlowRgb}, ${logoGlowOuterAlpha})"/>
+        <stop offset="100%" stop-color="rgba(${logoGlowRgb}, 0)"/>
       </radialGradient>
+      <filter id="logoGlowFeather" x="-25%" y="-25%" width="150%" height="150%">
+        <feGaussianBlur stdDeviation="24"/>
+      </filter>
       <filter id="headlineShadow" x="-12%" y="-12%" width="124%" height="130%">
         <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000000" flood-opacity="${isDarkSurface ? "0.48" : "0.26"}"/>
       </filter>
@@ -517,13 +539,14 @@ export async function compositeAnnouncementMaster4k(
     </defs>
   `);
 
-  // Soft organic radial halo behind the exact uploaded GOTCHA PNG logo so it pops over vibrant 3D skies
+  // Soft-feathered radial contrast glow behind the exact uploaded GOTCHA PNG logo
+  // so delicate leaf wreaths & "嗑茶" seal remain razor-sharp over branches or fairy lights.
   if (preparedLogo) {
-    const haloRx = Math.round(preparedLogo.width * 0.78);
-    const haloRy = Math.round(preparedLogo.height * 0.78);
+    const haloRx = Math.round(preparedLogo.width * 0.86);
+    const haloRy = Math.round(preparedLogo.height * 0.84);
     const haloCy = Math.round(logoTopY + preparedLogo.height / 2);
     svgParts.push(
-      `<ellipse cx="${centerX}" cy="${haloCy}" rx="${haloRx}" ry="${haloRy}" fill="url(#logoHaloGrad)"/>`
+      `<ellipse cx="${centerX}" cy="${haloCy}" rx="${haloRx}" ry="${haloRy}" fill="url(#logoHaloGrad)" filter="url(#logoGlowFeather)"/>`
     );
   }
 
