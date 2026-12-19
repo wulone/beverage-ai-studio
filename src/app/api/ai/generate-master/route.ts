@@ -23,8 +23,10 @@ import {
   buildEnglishNormalizationPrompt,
   buildMasterGraphicPrompt,
   buildMasterRevisionPrompt,
+  buildRevisionDirectorPrompt,
   getMasterVariantStyles,
   parseProductCategory,
+  type MasterVariantStyleSpec,
 } from "@/lib/ai/prompts";
 
 export const runtime = "nodejs";
@@ -37,6 +39,48 @@ const NormalizedEnglishSchema = z.object({
   ingredientsEn: z.string().default(""),
   translatedRevisionEn: z.string().default(""),
 });
+
+const RevisionDirectorSchema = z.object({
+  drinkNameEn: z.string().default(""),
+  ingredientsEn: z.string().default(""),
+  translatedRevisionEn: z.string().min(1),
+  negativeConstraintsEn: z.string().default(""),
+  variants: z
+    .array(
+      z.object({
+        variantIndex: z.number().int().min(1).max(3).optional(),
+        styleLabel: z.string().min(1),
+        styleLabelZhTW: z.string().min(1),
+        artDirectionEn: z.string().min(1),
+      })
+    )
+    .min(1)
+    .optional(),
+});
+
+const FALLBACK_REVISION_VARIANTS: readonly MasterVariantStyleSpec[] = [
+  {
+    variantIndex: 1,
+    styleLabel: "Vibrant Hero Redesign",
+    styleLabelZhTW: "明亮主角創意重塑",
+    artDirectionEn:
+      "Bright, luminous, energetic commercial campaign composition built 100% around the user's revised creative vision with crisp hero focus and zero unwanted dark tabletops or containers.",
+  },
+  {
+    variantIndex: 2,
+    styleLabel: "Dynamic Pop-Art Showcase",
+    styleLabelZhTW: "活力繽紛動感舞台",
+    artDirectionEn:
+      "Dynamic, expressive advertising composition featuring playful depth, vibrant harmonious colors, and eye-catching motion accents strictly inside the central 60% safe zone.",
+  },
+  {
+    variantIndex: 3,
+    styleLabel: "Radiant Pastel Story World",
+    styleLabelZhTW: "陽光粉彩主題世界",
+    artDirectionEn:
+      "Joyful, glowing commercial story world with airy highlights, clean color harmony, and charming visual details framing the untouched hero product.",
+  },
+];
 
 function isImageConfigUnsupportedError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? "");
@@ -94,9 +138,6 @@ export async function POST(req: NextRequest) {
     }
     const mode: GenerateMasterMode = parsedMode.data;
 
-    const baseVariantEntry = formData.get("baseVariantImage");
-    const hasBaseVariantImage =
-      baseVariantEntry instanceof File && baseVariantEntry.size > 0;
     const revisionInstruction = String(
       formData.get("revisionInstruction") ?? ""
     ).trim();
@@ -113,21 +154,68 @@ export async function POST(req: NextRequest) {
 
     const ai = getGeminiClient();
 
-    // Ensure 100% pure English inputs before calling the image generation model.
+    // Ensure 100% pure English art direction before calling the image generation model.
     let drinkNameEn = drinkName;
     let ingredientsEn = ingredients;
     let translatedRevisionEn: string | undefined;
+    let negativeConstraintsEn: string | undefined;
+    let revisionVariantStyles: MasterVariantStyleSpec[] | null = null;
 
-    const needsEnglishNormalization =
-      (mode === "revise" && revisionInstruction.length > 0) ||
-      containsNonAscii(drinkName) ||
-      containsNonAscii(ingredients);
+    if (mode === "revise") {
+      // CRITICAL FIX: Discard old Step 3 atmosphere/tabletop prompts completely and let
+      // Gemini Revision Creative Director design 3 fresh dynamic variant concepts + explicit
+      // negative constraints anchored 100% to the user's new revisionInstruction.
+      const directorPrompt = buildRevisionDirectorPrompt({
+        drinkName,
+        ingredients,
+        revisionInstruction,
+        productCategory,
+      });
 
-    if (needsEnglishNormalization) {
+      const { result: dirResponse } = await withModelFallback(
+        getTextModelCandidates(),
+        (model) =>
+          ai.models.generateContent({
+            model,
+            contents: directorPrompt,
+            config: {
+              responseMimeType: "application/json",
+              temperature: 0.65,
+            },
+          }),
+        { operationName: "revision-creative-director" }
+      );
+
+      const dirParsed = RevisionDirectorSchema.parse(
+        extractJson<unknown>(extractTextFromResponse(dirResponse))
+      );
+
+      drinkNameEn = dirParsed.drinkNameEn.trim() || drinkNameEn;
+      ingredientsEn = dirParsed.ingredientsEn.trim() || ingredientsEn;
+      translatedRevisionEn =
+        dirParsed.translatedRevisionEn.trim() || revisionInstruction;
+      negativeConstraintsEn = dirParsed.negativeConstraintsEn.trim() || undefined;
+
+      const parsedVariants = dirParsed.variants ?? [];
+      revisionVariantStyles = ([1, 2, 3] as const).map((idx) => {
+        const matched =
+          parsedVariants.find((v) => v.variantIndex === idx) ??
+          parsedVariants[idx - 1];
+        const fallback = FALLBACK_REVISION_VARIANTS[idx - 1];
+        return {
+          variantIndex: idx,
+          styleLabel: matched?.styleLabel?.trim() || fallback.styleLabel,
+          styleLabelZhTW:
+            matched?.styleLabelZhTW?.trim() || fallback.styleLabelZhTW,
+          artDirectionEn:
+            matched?.artDirectionEn?.trim() || fallback.artDirectionEn,
+        };
+      });
+    } else if (containsNonAscii(drinkName) || containsNonAscii(ingredients)) {
       const normPrompt = buildEnglishNormalizationPrompt({
         drinkName,
         ingredients,
-        revisionInstruction: mode === "revise" ? revisionInstruction : "",
+        revisionInstruction: "",
       });
 
       const { result: normResponse } = await withModelFallback(
@@ -150,23 +238,21 @@ export async function POST(req: NextRequest) {
 
       drinkNameEn = normParsed.drinkNameEn.trim() || drinkNameEn;
       ingredientsEn = normParsed.ingredientsEn.trim() || ingredientsEn;
-      if (mode === "revise") {
-        translatedRevisionEn =
-          normParsed.translatedRevisionEn.trim() || revisionInstruction;
-      }
     }
 
+    // CRITICAL FIX: ALWAYS generate from the clean, background-free 4K transparent cutout ONLY.
+    // Never pass a prior failed background variant (`baseVariantImage`) back into the image model,
+    // so zero old wooden tables, bamboo trays, stone counters, or dark shadows can bleed through!
     const cutoutData = await fileToInlineData(cutoutEntry, "cutoutImage");
-    const baseVariantData =
-      mode === "revise" && hasBaseVariantImage && baseVariantEntry instanceof File
-        ? await fileToInlineData(baseVariantEntry, "baseVariantImage")
-        : null;
 
     const imageModelCandidates = getImageModelCandidates();
-    const variantStyles = getMasterVariantStyles(
-      productCategory,
-      `${drinkNameEn} ${ingredientsEn} ${atmosphereEn}`
-    );
+    const variantStyles: readonly MasterVariantStyleSpec[] =
+      mode === "revise" && revisionVariantStyles
+        ? revisionVariantStyles
+        : getMasterVariantStyles(
+            productCategory,
+            `${drinkNameEn} ${ingredientsEn} ${atmosphereEn}`
+          );
 
     // Generate all 3 commercial visual variants in parallel with retry & model fallback protection.
     const variants: GeneratedMasterVariantDTO[] = await Promise.all(
@@ -177,13 +263,12 @@ export async function POST(req: NextRequest) {
                 variant,
                 translatedRevisionEn:
                   translatedRevisionEn || revisionInstruction,
+                negativeConstraintsEn,
                 drinkNameEn,
                 ingredientsEn,
-                atmosphereEn,
                 includeCopy,
                 copyEn,
                 copyLanguage,
-                hasBaseVariantImage: Boolean(baseVariantData),
                 productCategory,
               })
             : buildMasterGraphicPrompt({
@@ -199,12 +284,7 @@ export async function POST(req: NextRequest) {
 
         const parts: Array<
           { inlineData: { data: string; mimeType: string } } | { text: string }
-        > = [{ inlineData: cutoutData.inlineData }];
-
-        if (baseVariantData) {
-          parts.push({ inlineData: baseVariantData.inlineData });
-        }
-        parts.push({ text: promptEn });
+        > = [{ inlineData: cutoutData.inlineData }, { text: promptEn }];
 
         const { result: response } = await withModelFallback(
           imageModelCandidates,

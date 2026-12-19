@@ -620,25 +620,58 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
 export interface MasterRevisionPromptParams {
   variant: MasterVariantStyleSpec;
   translatedRevisionEn: string;
+  negativeConstraintsEn?: string;
   drinkNameEn: string;
   ingredientsEn: string;
-  atmosphereEn: string;
   includeCopy: boolean;
   copyEn: string;
   copyLanguage?: PosterCopyLanguage;
-  hasBaseVariantImage: boolean;
   productCategory?: ProductCategory;
 }
 
-const REVISION_NUANCES: Record<MasterVariantIndex, string> = {
-  1: "Interpretation A (Faithful Polish): Apply the requested revision cleanly and faithfully with balanced sunlit stone editorial clarity and subtle lighting refinement.",
-  2: "Interpretation B (Elevated Drama): Apply the requested revision with richer rim-lit backlighting contrast, deeper moody studio texture, and crisp specular highlights.",
-  3: "Interpretation C (Organic Warmth): Apply the requested revision with tactile natural raw-wood/minimalist warmth, soft golden light falloff, and artisanal styling depth.",
-};
+const NO_SURFACE_KEYWORDS = [
+  "no table",
+  "no tabletop",
+  "no counter",
+  "no countertop",
+  "remove counter",
+  "remove any container",
+  "no container",
+  "no tray",
+  "no plate",
+  "no basket",
+  "no wood",
+  "floating",
+  "suspend",
+  "cartoon",
+  "kawaii",
+  "mascot",
+  "pop-art",
+  "pop art",
+  "vibrant",
+  "bright",
+  "pastel",
+  "無桌面",
+  "移除桌面",
+  "移除容器",
+  "不要容器",
+  "不要桌面",
+  "不要檯面",
+  "去背",
+  "卡通",
+  "可愛",
+];
+
+function revisionRequestsNoSurfaceOrContainers(text: string): boolean {
+  const lower = text.toLowerCase();
+  return NO_SURFACE_KEYWORDS.some((kw) => lower.includes(kw));
+}
 
 /**
- * Builds a strictly English-directed prompt for revising a selected master variant
- * while keeping the exact cutout product and 60% central safe zone locked.
+ * Builds a clean-slate English prompt for Step 5 revisions starting strictly from
+ * the background-free 4K transparent cutout. Intentionally DISCARDS old Step 3
+ * tabletop/atmosphere prompts and hardcoded stone/wood/terrazzo templates so the
+ * user's revision instructions serve as 100% primary creative direction.
  */
 export function buildMasterRevisionPrompt(
   params: MasterRevisionPromptParams
@@ -646,76 +679,157 @@ export function buildMasterRevisionPrompt(
   const {
     variant,
     translatedRevisionEn,
+    negativeConstraintsEn,
     drinkNameEn,
     ingredientsEn,
-    atmosphereEn,
     includeCopy,
     copyEn,
     copyLanguage,
-    hasBaseVariantImage,
     productCategory,
   } = params;
 
   const isSnack =
     resolveEffectiveCategory(
       productCategory,
-      `${drinkNameEn} ${ingredientsEn} ${atmosphereEn}`
+      `${drinkNameEn} ${ingredientsEn}`
     ) === "snack";
 
-  const isHot = inferIsHotFromEnglishContext(
-    `${atmosphereEn} ${translatedRevisionEn}`,
-    drinkNameEn,
-    ingredientsEn,
-    isSnack
-  );
-
-  const temperatureDetail = isSnack
-    ? isHot
-      ? "CULINARY MICRO-DETAILS: Preserve delicate warm rising steam wisps and crisp/tender culinary texture clarity."
-      : "CULINARY MICRO-DETAILS: Preserve fresh glossy sheen and sharp natural food textures cleanly."
-    : isHot
-      ? "THERMAL MICRO-DETAILS: Preserve delicate warm rising steam wisps above the cup rim without obscuring the logo."
-      : "THERMAL MICRO-DETAILS: Preserve crisp macro condensation mist and glistening sliding water droplets on the cold cup while keeping the brand logo 100% legible.";
+  const combinedRev = `${translatedRevisionEn} ${negativeConstraintsEn ?? ""} ${variant.artDirectionEn}`;
+  const isFloatingOrNoSurface = revisionRequestsNoSurfaceOrContainers(combinedRev);
 
   const cleanCopy = copyEn.trim();
   const langDirective = describeCopyLanguageDirective(copyLanguage);
   const typographyBlock =
     includeCopy && cleanCopy.length > 0
-      ? `TYPOGRAPHY LOCK (${langDirective}): Keep the exact marketing copy "${cleanCopy}" verbatim, crisp, legible, and strictly inside the central 60% Safe Zone unless the revision instruction explicitly modifies typography styling.`
+      ? [
+          "MARKETING TYPOGRAPHY INTEGRATION (ENABLED):",
+          `- Target Poster Copy Language: ${langDirective}.`,
+          `- Integrate ONLY the exact marketing copy verbatim: "${cleanCopy}"`,
+          "- Render it in bold, crisp, high-legibility commercial poster typography harmonized with the new revised scene style.",
+          "- Position the typography STRICTLY inside the central 60% Safe Zone (never entering the outer 20% margin on any edge, and never covering the hero product or brand logo).",
+          "- Do NOT alter, translate, or add extra unsolicited words, prices, or watermarks.",
+        ].join("\n")
       : isSnack
-        ? "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, logos, or watermarks (unless explicitly requested by the revision)."
-        : "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, or watermarks (unless explicitly requested by the revision). Only the original cup logo may appear.";
+        ? "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, logos, or watermarks unless explicitly requested in the revision instruction."
+        : "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, or watermarks unless explicitly requested in the revision instruction. Only the original cup brand logo may appear.";
 
-  const subjectLabel = isSnack
-    ? "original food/snack dish (exact shape, pastry layers/pleats, fillings, and integral vessel)"
-    : "original beverage cup (exact cup shape, liquid, toppings, and brand logo)";
+  const heroPreservationBlock = isSnack
+    ? [
+        "CRITICAL HERO FOOD & TEXTURE PRESERVATION RULE (MANDATORY):",
+        "- The ONLY reference image attached is the clean, background-free 4K transparent cutout of the hero snack/pastry/dish.",
+        "- Preserve 100% of the exact hero food item's silhouette, piece count, flaky layers, waffle grids, dim sum pleats, fillings, and appetizing natural colors — ZERO warping, ZERO melting, ZERO distortion.",
+        isFloatingOrNoSurface
+          ? "- FLOATING / CONTAINER-FREE RULE: Keep ONLY the isolated hero food itself dynamically floating or cleanly staged inside the new vibrant background world — strictly DO NOT add any wooden table, stone counter, bamboo tray, basket, plate, saucer, or extra container."
+          : "- Stage the isolated hero food naturally inside the newly requested environment with cohesive lighting and appetizing editorial crispness.",
+      ].join("\n")
+    : [
+        "CRITICAL CUP & BRAND LOGO PRESERVATION RULE (MANDATORY):",
+        "- The ONLY reference image attached is the clean, background-free 4K transparent cutout of the hero beverage cup.",
+        "- Preserve 100% of the cup's exact geometry, lid, straw, liquid layers, ice, toppings, and EVERY brand logo/lettering with pixel-faithful accuracy — ZERO warping, ZERO redrawing, ZERO distortion.",
+        isFloatingOrNoSurface
+          ? "- FLOATING / CONTAINER-FREE RULE: Stage the isolated beverage cup dynamically inside the new vibrant bright background world — strictly DO NOT add any wooden table, stone counter, coaster, tray, or dark heavy studio shadow."
+          : "- Integrate the isolated beverage cup naturally into the newly requested environment with cohesive lighting and crisp highlights.",
+      ].join("\n");
 
-  const referenceExplanation = hasBaseVariantImage
-    ? `REFERENCE IMAGES PROVIDED: Image 1 is the ground-truth transparent cutout of the ${subjectLabel}. Image 2 is the previously generated master scene to be edited according to the revision instructions below.`
-    : `REFERENCE IMAGE PROVIDED: The attached transparent cutout is the authoritative ground-truth ${subjectLabel}.`;
+  const negativeBlock = [
+    "STRICT NEGATIVE CONSTRAINTS (MUST OBEY 100%):",
+    negativeConstraintsEn?.trim() ||
+      (isFloatingOrNoSurface
+        ? "Floating dynamic hero composition in a bright, luminous, colorful world — strictly NO wooden tables, NO dark wood, NO stone/slate/marble countertops, NO bamboo trays, NO baskets, NO plates, NO containers, NO dark gloomy shadows, NO rigid dark studio backdrops."
+        : "Strictly discard any previous unwanted tabletops, trays, plates, dark backgrounds, or rigid studio clutter not requested in the revision instruction."),
+  ].join("\n");
+
+  const lightingAndFinish = isFloatingOrNoSurface
+    ? "LIGHTING & COMMERCIAL FINISH: Bright, luminous, joyful high-key commercial campaign lighting with crisp clean highlights on the hero product, rich harmonious vibrant colors, razor-sharp hero clarity, zero murky shadows, zero frames or borders."
+    : "LIGHTING & COMMERCIAL FINISH: High-end commercial advertising lighting tailored 100% to the user's revised creative direction, crisp edge-to-edge clarity on the hero product, balanced highlights, zero AI artifacts, zero borders or frames.";
 
   return [
-    `COMMERCIAL 4K MASTER GRAPHIC REVISION — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
-    referenceExplanation,
-    `USER REVISION INSTRUCTION (PRIORITY EDIT): ${translatedRevisionEn}`,
-    `VARIANT REFINEMENT DIRECTION: ${REVISION_NUANCES[variant.variantIndex]}`,
-    `PRODUCT CONTEXT: ${drinkNameEn || (isSnack ? "Artisan specialty dish" : "Artisan specialty beverage")}${ingredientsEn ? ` with ${ingredientsEn}` : ""}.`,
-    atmosphereEn ? `BASE ATMOSPHERE CONTEXT: ${atmosphereEn}` : "",
-    isSnack ? SHARED_FOOD_PHOTOGRAPHY_DIRECTION : SHARED_PHOTOGRAPHY_DIRECTION,
-    temperatureDetail,
+    `FRESH 4K MASTER GRAPHIC REDESIGN FROM CLEAN CUTOUT — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
+    "REFERENCE IMAGE RULE: The attached image is the clean, background-free 4K transparent product cutout. Build an ENTIRELY NEW background world from scratch around this exact cutout — ZERO carryover from any previous dark tabletop, tray, or old atmosphere.",
+    `PRIMARY CREATIVE DIRECTION (100% OVERRIDE — HIGHEST PRIORITY): ${translatedRevisionEn}`,
+    `VARIANT ${variant.variantIndex} ART DIRECTION (${variant.styleLabel}): ${variant.artDirectionEn}`,
+    `HERO PRODUCT: ${drinkNameEn || (isSnack ? "Artisan specialty snack / pastry" : "Artisan specialty beverage")}${ingredientsEn ? ` featuring ${ingredientsEn}` : ""}.`,
+    negativeBlock,
+    lightingAndFinish,
     SAFE_MARGIN_COMPOSITION_RULE,
-    isSnack ? FOOD_PRESERVATION_RULE : CUP_AND_LOGO_PRESERVATION_RULE,
+    heroPreservationBlock,
     typographyBlock,
-    "ASPECT RATIO & FINISH: 1:1 square photorealistic commercial advertising master image, zero artifacts, zero frames.",
+    "ASPECT RATIO & OUTPUT: 1:1 square 4K ultra-crisp commercial campaign master image.",
   ]
     .filter(Boolean)
     .join("\n\n");
 }
 
 /**
- * Gemini text prompt to translate user revision instructions (and optionally
- * non-ASCII product name / ingredients) into clean, unambiguous English before
- * invoking the image/video generation models.
+ * Gemini text prompt that acts as a Creative Director for Step 5 revisions:
+ * translates the user's revision instructions into vivid English, extracts
+ * strict negative constraints (e.g., no tables/containers/dark shadows), AND
+ * dynamically authors 3 cohesive variant titles & art-direction concepts tailored
+ * to the user's new vision (replacing old wood/stone/slate templates completely).
+ */
+export function buildRevisionDirectorPrompt(params: {
+  drinkName?: string;
+  ingredients?: string;
+  revisionInstruction: string;
+  productCategory?: ProductCategory;
+}): string {
+  const category = parseProductCategory(params.productCategory);
+  return [
+    "You are an elite commercial F&B creative director and art-direction prompt engineer.",
+    "The user wants to COMPLETELY REDESIGN the background and visual world around their clean 4K transparent product cutout (discarding any previous dark tabletop, bamboo tray, stone counter, or rigid studio atmosphere).",
+    "TASK:",
+    "1. Translate/normalize `drinkName` and `ingredients` into crisp English.",
+    "2. Translate and expand `revisionInstruction` into vivid, unambiguous English (`translatedRevisionEn`) that serves as the 100% PRIMARY creative direction.",
+    "3. Extract explicit `negativeConstraintsEn` enforcing everything the user wants removed or avoided (for example, if the user asks to remove rigid backgrounds, containers, trays, or countertops, or wants a bright colorful kawaii/cartoon world, explicitly state: \"Floating dynamic hero composition in a bright, luminous, colorful world — strictly NO wooden tables, NO stone/marble countertops, NO bamboo trays, NO baskets, NO plates, NO containers, NO dark shadows, NO rigid gloomy studio background.\").",
+    "4. Design EXACTLY 3 distinct, exciting visual variant concepts (`variants`, indexed 1, 2, 3) tailored 100% to the user's NEW creative direction (for example, if they asked for Japanese kawaii pearl mascots in a bright colorful scene: Variant 1 'Bright Kawaii Pearl World' / '明亮日系可愛珍珠世界', Variant 2 'Vibrant Pop-Art Floating Hero' / '繽紛波普懸浮主角', Variant 3 'Sunny Pastel Mascot Party' / '陽光粉彩吉祥物派對'). NEVER fall back to wooden tables, slate counters, or tea house timber unless the user explicitly requested them in `revisionInstruction`!",
+    `Product Category: "${category}"`,
+    JSON.stringify({
+      drinkName: params.drinkName || "",
+      ingredients: params.ingredients || "",
+      revisionInstruction: params.revisionInstruction,
+    }),
+    "Respond ONLY with valid JSON matching this exact schema (no markdown fences):",
+    JSON.stringify(
+      {
+        drinkNameEn: "string (clean English product name)",
+        ingredientsEn: "string (clean English ingredients list)",
+        translatedRevisionEn:
+          "string (rich, clear English primary creative direction based 100% on revisionInstruction)",
+        negativeConstraintsEn:
+          "string (explicit English negative constraints forbidding unwanted surfaces, containers, trays, dark shadows, etc.)",
+        variants: [
+          {
+            variantIndex: 1,
+            styleLabel: "string (Short catchy English concept title, 3-5 words)",
+            styleLabelZhTW: "string (Short catchy Traditional Chinese concept title)",
+            artDirectionEn:
+              "string (Vivid 2-3 sentence English visual art direction for Variant 1 matching the user's new world & negative constraints)",
+          },
+          {
+            variantIndex: 2,
+            styleLabel: "string (Short catchy English concept title, 3-5 words)",
+            styleLabelZhTW: "string (Short catchy Traditional Chinese concept title)",
+            artDirectionEn:
+              "string (Vivid 2-3 sentence English visual art direction for Variant 2 with a distinct composition/palette)",
+          },
+          {
+            variantIndex: 3,
+            styleLabel: "string (Short catchy English concept title, 3-5 words)",
+            styleLabelZhTW: "string (Short catchy Traditional Chinese concept title)",
+            artDirectionEn:
+              "string (Vivid 2-3 sentence English visual art direction for Variant 3 with a distinct composition/palette)",
+          },
+        ],
+      },
+      null,
+      2
+    ),
+  ].join("\n\n");
+}
+
+/**
+ * Gemini text prompt to translate user product name / ingredients into clean,
+ * unambiguous English for initial Step 5 generation.
  */
 export function buildEnglishNormalizationPrompt(params: {
   drinkName?: string;

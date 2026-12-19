@@ -280,10 +280,8 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
       return;
     }
 
-    if (mode === "revise" && (!selectedVariant || !state.revisionInput.trim())) {
-      setError(
-        "Please select one of the 3 variants and enter your revision instructions."
-      );
+    if (mode === "revise" && !state.revisionInput.trim()) {
+      setError("Please enter your revision instructions to redesign the 3 variants.");
       return;
     }
 
@@ -312,13 +310,17 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
       );
       formData.append("ingredients", state.ingredients.trim());
       formData.append("productCategory", effectiveProductCategory);
-      formData.append(
-        "atmosphereEn",
-        state.atmospherePrompt?.en?.trim() ||
-          (effectiveProductCategory === "snack"
-            ? "Warm sunlit artisan bakery & culinary editorial studio photography on natural limestone and timber with appetizing rim light."
-            : "Editorial sunlit commercial beverage studio photography on natural stone tabletop with crisp backlit glow and refreshing condensation.")
-      );
+      // Only send Step 3 atmosphere prompt on initial generation; during revisions,
+      // the user's revisionInstruction 100% overrides any old tabletop/atmosphere prompt.
+      if (mode === "initial") {
+        formData.append(
+          "atmosphereEn",
+          state.atmospherePrompt?.en?.trim() ||
+            (effectiveProductCategory === "snack"
+              ? "Warm sunlit artisan bakery & culinary editorial studio photography on natural limestone and timber with appetizing rim light."
+              : "Editorial sunlit commercial beverage studio photography on natural stone tabletop with crisp backlit glow and refreshing condensation.")
+        );
+      }
       formData.append(
         "includeCopy",
         state.includeMarketingCopy ? "true" : "false"
@@ -334,18 +336,9 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
       );
       formData.append("mode", mode);
 
-      if (mode === "revise" && selectedVariant) {
-        const baseKey =
-          selectedVariant.rawImageBlobKey || selectedVariant.imageBlobKey;
-        const baseBlob = await getBlob(baseKey);
-        if (baseBlob) {
-          formData.append(
-            "baseVariantImage",
-            new File([baseBlob], "base_variant.png", {
-              type: baseBlob.type || "image/png",
-            })
-          );
-        }
+      if (mode === "revise") {
+        // NEVER attach baseVariantImage here — always start fresh from the clean 4K cutout
+        // so zero old dark wood tables, bamboo trays, or stone counters bleed through.
         formData.append("revisionInstruction", state.revisionInput.trim());
       }
 
@@ -1119,22 +1112,29 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                 </div>
 
                 {showRevisionForm && (
-                  <div className="space-y-3 rounded-xl border border-border/80 bg-muted/35 p-4">
+                  <div className="space-y-3 rounded-xl border border-amber-500/35 bg-muted/35 p-4">
                     <div className="space-y-1.5">
-                      <Label
-                        htmlFor="revision-instruction-textarea"
-                        className="text-sm font-medium"
-                      >
-                        Revision Instructions（修改指示 — 支援繁體中文或英文，系統將自動轉譯為英文傳送給
-                        AI）
-                      </Label>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Label
+                          htmlFor="revision-instruction-textarea"
+                          className="text-sm font-medium"
+                        >
+                          Revision Instructions（修改指示 — 100% 覆寫舊背景，從乾淨 4K 去背圖全新生成 3 款）
+                        </Label>
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
+                        >
+                          Fresh from 4K Cutout · Zero Old Tabletop Carryover
+                        </Badge>
+                      </div>
                       <Textarea
                         id="revision-instruction-textarea"
                         value={state.revisionInput}
                         onChange={(e) =>
                           updateState({ revisionInput: e.target.value })
                         }
-                        placeholder="例如：背景色調再明亮一點、增加更多冰塊光澤與葡萄柚果片點綴、杯身水珠更明顯，保持原本商標與中央構圖不變..."
+                        placeholder="例如：移除僵硬深色木桌與容器檯面，重新設計明亮活潑的日系卡通珍珠吉祥物世界、粉彩漸層光暈與繽紛氛圍..."
                         className="min-h-20 bg-background text-sm"
                       />
                     </div>
@@ -1142,7 +1142,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                     {translatedRevisionEn && (
                       <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] px-3 py-2 text-xs">
                         <span className="font-semibold text-amber-700 dark:text-amber-300">
-                          Auto-Translated English Revision Sent:{" "}
+                          Auto-Translated English Creative Direction Sent:{" "}
                         </span>
                         <span className="font-mono text-foreground/90">
                           {translatedRevisionEn}
@@ -1163,14 +1163,14 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                         type="button"
                         disabled={isGenerating || !state.revisionInput.trim()}
                         onClick={() => void handleGenerate("revise")}
-                        className="gap-2"
+                        className="gap-2 bg-amber-600 text-white hover:bg-amber-700"
                       >
                         {generatingMode === "revise" ? (
                           <Loader2 className="size-4 animate-spin" />
                         ) : (
                           <RefreshCw className="size-4" />
                         )}
-                        Regenerate from Selected Variant
+                        Regenerate Fresh from 4K Cutout (以去背圖重繪 3 款)
                       </Button>
                     </div>
                   </div>
