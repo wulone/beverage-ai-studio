@@ -43,6 +43,11 @@ import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  detectUpcomingHoliday,
+  type HolidayCalendarRecommendation,
+  type QuickHolidaySuggestion,
+} from "@/lib/announcement/holiday-calendar";
+import {
   base64ToBlob,
   loadAnnouncementState,
   loadMediaBlob,
@@ -220,8 +225,13 @@ const LOGO_SLOT_CARDS: Array<{
   },
 ];
 
-function createInitialAnnouncementState(): AnnouncementWorkspaceState {
-  const defaultTheme = ILLUSTRATION_THEMES[1]; // Christmas & Winter Holiday showcase default
+function createInitialAnnouncementState(
+  themeId?: AnnouncementIllustrationTheme
+): AnnouncementWorkspaceState {
+  const defaultTheme =
+    (themeId
+      ? ILLUSTRATION_THEMES.find((t) => t.id === themeId)
+      : undefined) ?? ILLUSTRATION_THEMES[0];
   return {
     illustrationTheme: defaultTheme.id,
     customScenePrompt: defaultTheme.sampleCustomScene,
@@ -256,14 +266,16 @@ export function AnnouncementStudio({
   onRefreshProjects,
   onNotify,
 }: AnnouncementStudioProps) {
-  const [state, setState] = useState<AnnouncementWorkspaceState>(
-    createInitialAnnouncementState
+  const [state, setState] = useState<AnnouncementWorkspaceState>(() =>
+    createInitialAnnouncementState()
   );
   const stateRef = useRef<AnnouncementWorkspaceState>(state);
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
 
+  const [calendarRec, setCalendarRec] =
+    useState<HolidayCalendarRecommendation | null>(null);
   const [blobUrls, setBlobUrls] = useState<Record<string, string>>({});
   const blobUrlsRef = useRef<Record<string, string>>({});
   const [isHydrated, setIsHydrated] = useState(false);
@@ -323,15 +335,21 @@ export function AnnouncementStudio({
     return nextUrl;
   }, []);
 
-  // Load Brand Logo Vault from VPS + hydrate Announcement IndexedDB state on mount
+  // Load Brand Logo Vault from VPS + detect upcoming holiday + hydrate IndexedDB state on mount
   useEffect(() => {
     let cancelled = false;
+    const holidayRec = detectUpcomingHoliday(new Date());
+
     async function init() {
       try {
         const [logoRes, saved] = await Promise.all([
           fetch("/api/brand-assets", { cache: "no-store" }),
           loadAnnouncementState(),
         ]);
+
+        if (!cancelled) {
+          setCalendarRec(holidayRec);
+        }
 
         if (!cancelled && logoRes.ok) {
           const data = (await logoRes.json()) as BrandAssetsListResponse;
@@ -360,23 +378,46 @@ export function AnnouncementStudio({
           if (!cancelled) {
             blobUrlsRef.current = restoredUrls;
             setBlobUrls(restoredUrls);
-            const merged = { ...createInitialAnnouncementState(), ...saved };
-            const activeThemePreset = ILLUSTRATION_THEMES.find(
-              (t) => t.id === merged.illustrationTheme
-            );
-            if (
-              merged.customScenePrompt.trim() &&
-              activeThemePreset &&
-              merged.customScenePrompt.trim() !==
-                activeThemePreset.sampleCustomScene.trim()
-            ) {
-              merged.illustrationTheme = "lunar-custom";
+
+            const savedPrompt = (saved.customScenePrompt ?? "").trim();
+            const isDefaultPresetPrompt =
+              !savedPrompt ||
+              ILLUSTRATION_THEMES.some(
+                (t) => t.sampleCustomScene.trim() === savedPrompt
+              );
+            const hasUserWork =
+              (saved.bgVariants?.length ?? 0) > 0 || !isDefaultPresetPrompt;
+
+            if (!hasUserWork) {
+              // No custom prompt or generated posters yet -> auto-select nearest upcoming holiday
+              setState(createInitialAnnouncementState(holidayRec.themeId));
+            } else {
+              const merged = {
+                ...createInitialAnnouncementState(holidayRec.themeId),
+                ...saved,
+              };
+              const activeThemePreset = ILLUSTRATION_THEMES.find(
+                (t) => t.id === merged.illustrationTheme
+              );
+              if (
+                merged.customScenePrompt.trim() &&
+                activeThemePreset &&
+                merged.customScenePrompt.trim() !==
+                  activeThemePreset.sampleCustomScene.trim()
+              ) {
+                merged.illustrationTheme = "lunar-custom";
+              }
+              setState(merged);
             }
-            setState(merged);
           }
+        } else if (!cancelled) {
+          // Fresh workspace -> auto-select the nearest upcoming holiday theme
+          setState(createInitialAnnouncementState(holidayRec.themeId));
         }
       } catch {
-        // Non-fatal hydration issue
+        if (!cancelled) {
+          setState(createInitialAnnouncementState(holidayRec.themeId));
+        }
       } finally {
         if (!cancelled) setIsHydrated(true);
       }
@@ -436,6 +477,22 @@ export function AnnouncementStudio({
       footerInput: themeCard.sampleFooter,
       polishedCopy: null,
     });
+  };
+
+  const handleApplyQuickHolidayChip = (chip: QuickHolidaySuggestion) => {
+    updateState({
+      illustrationTheme: chip.themeId,
+      customScenePrompt: chip.customScene,
+      festiveHeadlineInput: chip.headline,
+      titleInput: chip.headline,
+      ribbonNoticeInput: chip.ribbon,
+      detailsInput: chip.details,
+      footerInput: chip.footer,
+      polishedCopy: null,
+    });
+    onNotify(
+      `Loaded upcoming holiday template: ${chip.labelZh} (${chip.labelEn} · ${chip.dateLabel})`
+    );
   };
 
   const handleCustomSceneChange = (nextValue: string) => {
@@ -1563,13 +1620,52 @@ export function AnnouncementStudio({
 
         <CardContent className="space-y-5">
           {/* 5 Holiday & Boba Illustration Theme Cards */}
-          <div className="space-y-2">
-            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Holiday &amp; Boba Illustration Theme (節日與手搖插畫主題)
-            </Label>
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Holiday &amp; Boba Illustration Theme (節日與手搖插畫主題)
+              </Label>
+              {calendarRec && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const recCard = ILLUSTRATION_THEMES.find(
+                        (t) => t.id === calendarRec.themeId
+                      );
+                      if (recCard) handleSelectIllustrationTheme(recCard);
+                    }}
+                    title={`Detected local date: ${calendarRec.currentDateStr}. Click to apply recommended holiday theme.`}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#4E8D7C]/35 bg-[#4E8D7C]/10 px-3 py-1 text-[11px] font-medium text-[#2F6A5B] transition-colors hover:bg-[#4E8D7C]/20 dark:text-emerald-300 cursor-pointer"
+                  >
+                    <span>{calendarRec.badgeText}</span>
+                  </button>
+                  {calendarRec.quickHolidayChip && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        handleApplyQuickHolidayChip(
+                          calendarRec.quickHolidayChip!
+                        )
+                      }
+                      className="h-7 gap-1.5 rounded-full border-amber-500/50 bg-amber-500/10 px-3 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                    >
+                      <Sparkles className="size-3" />
+                      一鍵載入近期節日：{calendarRec.quickHolidayChip.labelZh} (
+                      {calendarRec.quickHolidayChip.labelEn} ·{" "}
+                      {calendarRec.quickHolidayChip.dateLabel})
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
               {ILLUSTRATION_THEMES.map((themeCard) => {
                 const isSelected = state.illustrationTheme === themeCard.id;
+                const isCalendarRecommended =
+                  calendarRec?.themeId === themeCard.id;
                 const ThemeIcon =
                   themeCard.icon === "christmas"
                     ? Gift
@@ -1593,7 +1689,7 @@ export function AnnouncementStudio({
                         : "border-border/80 hover:border-[#4E8D7C]/50"
                     )}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-1">
                       <div
                         className={cn(
                           "flex size-8 items-center justify-center rounded-lg",
@@ -1604,11 +1700,21 @@ export function AnnouncementStudio({
                       >
                         <ThemeIcon className="size-4" />
                       </div>
-                      {isSelected && (
-                        <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
-                          Active
-                        </Badge>
-                      )}
+                      <div className="flex items-center gap-1">
+                        {isCalendarRecommended && !isSelected && (
+                          <Badge
+                            variant="outline"
+                            className="border-[#4E8D7C]/40 bg-background/85 text-[9px] text-[#356F60] dark:text-emerald-300"
+                          >
+                            📅 近期推薦
+                          </Badge>
+                        )}
+                        {isSelected && (
+                          <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
+                            Active
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                     <div className="space-y-0.5">
                       <p className="text-xs font-semibold leading-snug text-foreground">
