@@ -549,6 +549,87 @@ function inferIsHotFromEnglishContext(
   return isSnack && !hasCold;
 }
 
+const CONTAINER_REMOVAL_KEYWORDS = [
+  "no container",
+  "remove container",
+  "remove any container",
+  "without container",
+  "no basket",
+  "remove basket",
+  "no wicker",
+  "no tray",
+  "remove tray",
+  "no bamboo",
+  "no plate",
+  "remove plate",
+  "no bowl",
+  "no saucer",
+  "no liner",
+  "no paper liner",
+  "no holder",
+  "no table",
+  "no tabletop",
+  "no counter",
+  "no countertop",
+  "remove counter",
+  "remove table",
+  "floating",
+  "mid-air",
+  "mid air",
+  "suspend",
+  "無容器",
+  "不要容器",
+  "移除容器",
+  "去容器",
+  "不要籃子",
+  "不要竹籃",
+  "移除籃子",
+  "不要托盤",
+  "不要盤子",
+  "不要墊紙",
+  "不要桌面",
+  "不要檯面",
+  "無桌面",
+  "移除桌面",
+  "移除檯面",
+  "懸浮",
+  "漂浮",
+  "空中",
+];
+
+const NO_SURFACE_KEYWORDS = [
+  ...CONTAINER_REMOVAL_KEYWORDS,
+  "no wood",
+  "cartoon",
+  "kawaii",
+  "mascot",
+  "pop-art",
+  "pop art",
+  "vibrant",
+  "bright",
+  "pastel",
+  "去背",
+  "卡通",
+  "可愛",
+];
+
+function requestsContainerRemoval(text: string): boolean {
+  const lower = text.toLowerCase();
+  return CONTAINER_REMOVAL_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+function revisionRequestsNoSurfaceOrContainers(text: string): boolean {
+  const lower = text.toLowerCase();
+  return NO_SURFACE_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+const FOOD_CONTAINER_FREE_EXTRACTION_RULE = [
+  "CRITICAL FOOD-ONLY EXTRACTION OVERRIDE (STRIP BASKET / TRAY / LINER FROM CUTOUT — MANDATORY):",
+  "- EVEN IF the attached 4K cutout image still contains a wicker basket, bamboo tray, wooden board, paper/foil liner, plate, dish, bowl, saucer, or wrapper underneath or holding the food (such as a golden egg waffle, pastry, or dim sum), COMPLETELY REMOVE, ERASE, AND DISCARD that basket/tray/liner/plate/container!",
+  "- Extract ONLY the edible hero food item itself (preserving 100% of its exact golden egg waffle bubbles, flaky pastry layers, dim sum pleats, waffle grids, fillings, and appetizing natural textures with ZERO warping or melting).",
+  "- Render ONLY the pure extracted food item floating dynamically in mid-air inside the vibrant new scene — strictly ZERO wicker basket, ZERO bamboo tray, ZERO paper liner, ZERO plate, ZERO bowl, ZERO container, and ZERO wooden/stone tabletop or countertop.",
+].join("\n");
+
 /**
  * Builds a strictly English-directed commercial prompt for generating one of the 3
  * 4K 1:1 Safe-Margin Master Graphic variants (supports Beverages & Snacks + EN/ES/Bilingual copy).
@@ -570,6 +651,8 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
       productCategory,
       `${drinkNameEn} ${ingredientsEn} ${atmosphereEn}`
     ) === "snack";
+
+  const stripContainers = requestsContainerRemoval(atmosphereEn);
 
   const isHot =
     params.isHotDrink ??
@@ -599,19 +682,33 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
         ? "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, logos, badges, or watermarks anywhere in the image. Keep the scene 100% pure editorial food photography."
         : "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, badges, or watermarks anywhere in the image. The ONLY text visible must be the untouched original brand logo already printed on the beverage cup.";
 
+  const preservationRule = isSnack
+    ? stripContainers
+      ? FOOD_CONTAINER_FREE_EXTRACTION_RULE
+      : FOOD_PRESERVATION_RULE
+    : CUP_AND_LOGO_PRESERVATION_RULE;
+
+  const photoDirection = stripContainers
+    ? "PHOTOGRAPHY & LIGHTING BENCHMARK: Bright, vibrant, high-key commercial advertising photography with razor-sharp edge-to-edge clarity on the floating hero product, crisp specular highlights, and zero tabletops, baskets, trays, or dark heavy shadows."
+    : isSnack
+      ? SHARED_FOOD_PHOTOGRAPHY_DIRECTION
+      : SHARED_PHOTOGRAPHY_DIRECTION;
+
   return [
     `COMMERCIAL 4K MASTER CAMPAIGN GRAPHIC — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
     `HERO PRODUCT: ${drinkNameEn || (isSnack ? "Artisan specialty pastry / snack" : "Artisan specialty beverage")}${ingredientsEn ? ` featuring ${ingredientsEn}` : ""}.`,
-    `VARIANT VISUAL STYLE: ${variant.artDirectionEn}`,
+    stripContainers
+      ? "FLOATING COMPOSITION OVERRIDE: Ignore any tabletop or wooden/stone surface directives; stage ONLY the pure extracted hero product floating dynamically in mid-air."
+      : `VARIANT VISUAL STYLE: ${variant.artDirectionEn}`,
     atmosphereEn
       ? `CUSTOM ATMOSPHERE & MOOD DIRECTION: ${atmosphereEn}`
       : isSnack
         ? "CUSTOM ATMOSPHERE & MOOD DIRECTION: Warm, appetizing, ultra-crisp artisan bakery / culinary editorial campaign mood."
         : "CUSTOM ATMOSPHERE & MOOD DIRECTION: Fresh, luminous, appetizing modern specialty beverage campaign mood.",
-    isSnack ? SHARED_FOOD_PHOTOGRAPHY_DIRECTION : SHARED_PHOTOGRAPHY_DIRECTION,
+    photoDirection,
     temperatureDetail,
     SAFE_MARGIN_COMPOSITION_RULE,
-    isSnack ? FOOD_PRESERVATION_RULE : CUP_AND_LOGO_PRESERVATION_RULE,
+    preservationRule,
     typographyBlock,
     "ASPECT RATIO & FINISH: 1:1 square ultra-crisp commercial advertising master photograph, clean photorealistic color grading, zero AI artifacts, zero borders or frames.",
   ].join("\n\n");
@@ -629,49 +726,13 @@ export interface MasterRevisionPromptParams {
   productCategory?: ProductCategory;
 }
 
-const NO_SURFACE_KEYWORDS = [
-  "no table",
-  "no tabletop",
-  "no counter",
-  "no countertop",
-  "remove counter",
-  "remove any container",
-  "no container",
-  "no tray",
-  "no plate",
-  "no basket",
-  "no wood",
-  "floating",
-  "suspend",
-  "cartoon",
-  "kawaii",
-  "mascot",
-  "pop-art",
-  "pop art",
-  "vibrant",
-  "bright",
-  "pastel",
-  "無桌面",
-  "移除桌面",
-  "移除容器",
-  "不要容器",
-  "不要桌面",
-  "不要檯面",
-  "去背",
-  "卡通",
-  "可愛",
-];
-
-function revisionRequestsNoSurfaceOrContainers(text: string): boolean {
-  const lower = text.toLowerCase();
-  return NO_SURFACE_KEYWORDS.some((kw) => lower.includes(kw));
-}
-
 /**
  * Builds a clean-slate English prompt for Step 5 revisions starting strictly from
  * the background-free 4K transparent cutout. Intentionally DISCARDS old Step 3
  * tabletop/atmosphere prompts and hardcoded stone/wood/terrazzo templates so the
  * user's revision instructions serve as 100% primary creative direction.
+ * When container/tabletop removal is requested, explicitly strips any wicker
+ * basket, bamboo tray, or paper liner even if baked into cutoutImage4K.
  */
 export function buildMasterRevisionPrompt(
   params: MasterRevisionPromptParams
@@ -695,7 +756,9 @@ export function buildMasterRevisionPrompt(
     ) === "snack";
 
   const combinedRev = `${translatedRevisionEn} ${negativeConstraintsEn ?? ""} ${variant.artDirectionEn}`;
-  const isFloatingOrNoSurface = revisionRequestsNoSurfaceOrContainers(combinedRev);
+  const stripContainers = requestsContainerRemoval(combinedRev);
+  const isFloatingOrNoSurface =
+    stripContainers || revisionRequestsNoSurfaceOrContainers(combinedRev);
 
   const cleanCopy = copyEn.trim();
   const langDirective = describeCopyLanguageDirective(copyLanguage);
@@ -714,20 +777,20 @@ export function buildMasterRevisionPrompt(
         : "NO ADDED TYPOGRAPHY: Do NOT introduce any marketing headlines, extra text, or watermarks unless explicitly requested in the revision instruction. Only the original cup brand logo may appear.";
 
   const heroPreservationBlock = isSnack
-    ? [
-        "CRITICAL HERO FOOD & TEXTURE PRESERVATION RULE (MANDATORY):",
-        "- The ONLY reference image attached is the clean, background-free 4K transparent cutout of the hero snack/pastry/dish.",
-        "- Preserve 100% of the exact hero food item's silhouette, piece count, flaky layers, waffle grids, dim sum pleats, fillings, and appetizing natural colors — ZERO warping, ZERO melting, ZERO distortion.",
-        isFloatingOrNoSurface
-          ? "- FLOATING / CONTAINER-FREE RULE: Keep ONLY the isolated hero food itself dynamically floating or cleanly staged inside the new vibrant background world — strictly DO NOT add any wooden table, stone counter, bamboo tray, basket, plate, saucer, or extra container."
-          : "- Stage the isolated hero food naturally inside the newly requested environment with cohesive lighting and appetizing editorial crispness.",
-      ].join("\n")
+    ? stripContainers || isFloatingOrNoSurface
+      ? FOOD_CONTAINER_FREE_EXTRACTION_RULE
+      : [
+          "CRITICAL HERO FOOD & TEXTURE PRESERVATION RULE (MANDATORY):",
+          "- The ONLY reference image attached is the clean, background-free 4K transparent cutout of the hero snack/pastry/dish.",
+          "- Preserve 100% of the exact hero food item's silhouette, piece count, flaky layers, waffle grids, dim sum pleats, fillings, and appetizing natural colors — ZERO warping, ZERO melting, ZERO distortion.",
+          "- Stage the isolated hero food naturally inside the newly requested environment with cohesive lighting and appetizing editorial crispness.",
+        ].join("\n")
     : [
         "CRITICAL CUP & BRAND LOGO PRESERVATION RULE (MANDATORY):",
         "- The ONLY reference image attached is the clean, background-free 4K transparent cutout of the hero beverage cup.",
         "- Preserve 100% of the cup's exact geometry, lid, straw, liquid layers, ice, toppings, and EVERY brand logo/lettering with pixel-faithful accuracy — ZERO warping, ZERO redrawing, ZERO distortion.",
         isFloatingOrNoSurface
-          ? "- FLOATING / CONTAINER-FREE RULE: Stage the isolated beverage cup dynamically inside the new vibrant bright background world — strictly DO NOT add any wooden table, stone counter, coaster, tray, or dark heavy studio shadow."
+          ? "- FLOATING / CONTAINER-FREE RULE: Even if the cutout contains a coaster, sleeve holder, or tray beneath the cup, REMOVE it completely and render ONLY the isolated beverage cup floating dynamically in mid-air inside the new vibrant bright background world — strictly DO NOT add any wooden table, stone counter, coaster, tray, or dark heavy studio shadow."
           : "- Integrate the isolated beverage cup naturally into the newly requested environment with cohesive lighting and crisp highlights.",
       ].join("\n");
 
@@ -735,17 +798,19 @@ export function buildMasterRevisionPrompt(
     "STRICT NEGATIVE CONSTRAINTS (MUST OBEY 100%):",
     negativeConstraintsEn?.trim() ||
       (isFloatingOrNoSurface
-        ? "Floating dynamic hero composition in a bright, luminous, colorful world — strictly NO wooden tables, NO dark wood, NO stone/slate/marble countertops, NO bamboo trays, NO baskets, NO plates, NO containers, NO dark gloomy shadows, NO rigid dark studio backdrops."
-        : "Strictly discard any previous unwanted tabletops, trays, plates, dark backgrounds, or rigid studio clutter not requested in the revision instruction."),
+        ? "Floating dynamic hero composition in a bright, luminous, colorful world — strictly NO wicker baskets, NO bamboo trays, NO paper liners, NO wooden tables, NO dark wood, NO stone/slate/marble countertops, NO plates, NO bowls, NO containers, NO dark gloomy shadows, NO rigid dark studio backdrops."
+        : "Strictly discard any previous unwanted tabletops, baskets, trays, paper liners, plates, dark backgrounds, or rigid studio clutter not requested in the revision instruction."),
   ].join("\n");
 
   const lightingAndFinish = isFloatingOrNoSurface
-    ? "LIGHTING & COMMERCIAL FINISH: Bright, luminous, joyful high-key commercial campaign lighting with crisp clean highlights on the hero product, rich harmonious vibrant colors, razor-sharp hero clarity, zero murky shadows, zero frames or borders."
+    ? "LIGHTING & COMMERCIAL FINISH: Bright, luminous, joyful high-key commercial campaign lighting with crisp clean highlights on the floating hero product, rich harmonious vibrant colors, razor-sharp hero clarity, zero murky shadows, zero frames or borders."
     : "LIGHTING & COMMERCIAL FINISH: High-end commercial advertising lighting tailored 100% to the user's revised creative direction, crisp edge-to-edge clarity on the hero product, balanced highlights, zero AI artifacts, zero borders or frames.";
 
   return [
     `FRESH 4K MASTER GRAPHIC REDESIGN FROM CLEAN CUTOUT — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
-    "REFERENCE IMAGE RULE: The attached image is the clean, background-free 4K transparent product cutout. Build an ENTIRELY NEW background world from scratch around this exact cutout — ZERO carryover from any previous dark tabletop, tray, or old atmosphere.",
+    stripContainers
+      ? "REFERENCE IMAGE RULE (EXTRACT PURE FOOD ONLY): The attached image is the 4K cutout reference. Extract ONLY the pure edible hero product itself — discard any wicker basket, bamboo tray, plate, or paper liner that may appear beneath it in the cutout — and build an ENTIRELY NEW bright background world from scratch around the floating hero product."
+      : "REFERENCE IMAGE RULE: The attached image is the clean, background-free 4K transparent product cutout. Build an ENTIRELY NEW background world from scratch around this exact cutout — ZERO carryover from any previous dark tabletop, tray, or old atmosphere.",
     `PRIMARY CREATIVE DIRECTION (100% OVERRIDE — HIGHEST PRIORITY): ${translatedRevisionEn}`,
     `VARIANT ${variant.variantIndex} ART DIRECTION (${variant.styleLabel}): ${variant.artDirectionEn}`,
     `HERO PRODUCT: ${drinkNameEn || (isSnack ? "Artisan specialty snack / pastry" : "Artisan specialty beverage")}${ingredientsEn ? ` featuring ${ingredientsEn}` : ""}.`,
@@ -761,11 +826,11 @@ export function buildMasterRevisionPrompt(
 }
 
 /**
- * Gemini text prompt that acts as a Creative Director for Step 5 revisions:
- * translates the user's revision instructions into vivid English, extracts
- * strict negative constraints (e.g., no tables/containers/dark shadows), AND
- * dynamically authors 3 cohesive variant titles & art-direction concepts tailored
- * to the user's new vision (replacing old wood/stone/slate templates completely).
+ * Gemini text prompt that acts as a Creative Director for Step 5 revisions and
+ * direct top-card scene edits: translates the user's Chinese/English prompt into
+ * vivid English, extracts strict negative constraints (including stripping baskets,
+ * trays, and paper liners even if present in cutoutImage4K), AND dynamically authors
+ * 3 cohesive variant titles & art-direction concepts tailored to the user's new vision.
  */
 export function buildRevisionDirectorPrompt(params: {
   drinkName?: string;
@@ -776,12 +841,12 @@ export function buildRevisionDirectorPrompt(params: {
   const category = parseProductCategory(params.productCategory);
   return [
     "You are an elite commercial F&B creative director and art-direction prompt engineer.",
-    "The user wants to COMPLETELY REDESIGN the background and visual world around their clean 4K transparent product cutout (discarding any previous dark tabletop, bamboo tray, stone counter, or rigid studio atmosphere).",
+    "The user wants to COMPLETELY REDESIGN the background and visual world around their 4K product cutout (discarding any previous dark tabletop, bamboo tray, wicker basket, paper liner, stone counter, or rigid studio atmosphere).",
     "TASK:",
     "1. Translate/normalize `drinkName` and `ingredients` into crisp English.",
     "2. Translate and expand `revisionInstruction` into vivid, unambiguous English (`translatedRevisionEn`) that serves as the 100% PRIMARY creative direction.",
-    "3. Extract explicit `negativeConstraintsEn` enforcing everything the user wants removed or avoided (for example, if the user asks to remove rigid backgrounds, containers, trays, or countertops, or wants a bright colorful kawaii/cartoon world, explicitly state: \"Floating dynamic hero composition in a bright, luminous, colorful world — strictly NO wooden tables, NO stone/marble countertops, NO bamboo trays, NO baskets, NO plates, NO containers, NO dark shadows, NO rigid gloomy studio background.\").",
-    "4. Design EXACTLY 3 distinct, exciting visual variant concepts (`variants`, indexed 1, 2, 3) tailored 100% to the user's NEW creative direction (for example, if they asked for Japanese kawaii pearl mascots in a bright colorful scene: Variant 1 'Bright Kawaii Pearl World' / '明亮日系可愛珍珠世界', Variant 2 'Vibrant Pop-Art Floating Hero' / '繽紛波普懸浮主角', Variant 3 'Sunny Pastel Mascot Party' / '陽光粉彩吉祥物派對'). NEVER fall back to wooden tables, slate counters, or tea house timber unless the user explicitly requested them in `revisionInstruction`!",
+    "3. Extract explicit `negativeConstraintsEn` enforcing everything the user wants removed or avoided. CRITICAL: If the user asks for no containers, no trays, no baskets, or no countertops (e.g., \"不要容器、不要檯面\" / \"remove containers and countertops\"), explicitly instruct: \"Extract ONLY the pure edible hero food itself (e.g., golden egg waffle / snack) and render it floating dynamically in mid-air — completely remove any wicker basket, bamboo tray, paper liner, plate, or bowl even if present in the cutout; strictly NO wooden tables, NO stone/marble countertops, NO containers, NO dark shadows.\"",
+    "4. Design EXACTLY 3 distinct, exciting visual variant concepts (`variants`, indexed 1, 2, 3) tailored 100% to the user's NEW creative direction (for example, if they asked for Japanese kawaii pearl mascots in a bright colorful scene: Variant 1 'Bright Kawaii Pearl World' / '明亮日系可愛珍珠世界', Variant 2 'Vibrant Pop-Art Floating Hero' / '繽紛波普懸浮主角', Variant 3 'Sunny Pastel Mascot Party' / '陽光粉彩吉祥物派對'). NEVER fall back to wooden tables, slate counters, wicker baskets, or tea house timber unless the user explicitly requested them in `revisionInstruction`!",
     `Product Category: "${category}"`,
     JSON.stringify({
       drinkName: params.drinkName || "",

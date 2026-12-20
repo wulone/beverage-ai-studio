@@ -143,6 +143,9 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
   const [error, setError] = useState<string | null>(null);
   const [showGuides, setShowGuides] = useState(false);
   const [showRevisionForm, setShowRevisionForm] = useState(false);
+  const [atmosphereDraftOverride, setAtmosphereDraftOverride] = useState<
+    string | null
+  >(null);
   const [translatedRevisionEn, setTranslatedRevisionEn] = useState<
     string | null
   >(null);
@@ -168,6 +171,12 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
     state.copyPrompt,
     posterLanguage
   );
+
+  const atmosphereBoxValue =
+    atmosphereDraftOverride ??
+    state.atmospherePrompt?.en?.trim() ??
+    state.atmosphereInput ??
+    "";
 
   const applyBrandLogoStamp = async (opts: {
     enabled: boolean;
@@ -272,7 +281,10 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
     }
   };
 
-  const handleGenerate = async (mode: GenerateMasterMode) => {
+  const handleGenerate = async (
+    requestedMode: GenerateMasterMode,
+    customAtmosphereOverride?: string
+  ) => {
     if (!sourceBlobKey) {
       setError(
         "Please upload a product photo in Step 1 before generating 4K Master Variants."
@@ -280,12 +292,33 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
       return;
     }
 
-    if (mode === "revise" && !state.revisionInput.trim()) {
-      setError("Please enter your revision instructions to redesign the 3 variants.");
+    // If user edited the top Atmosphere Direction card directly (Chinese or English)
+    // and clicked either "Apply & Regenerate" or the main Generate button, treat that
+    // edited scene as a clean-cutout Creative Director override so Chinese auto-translates
+    // and all 3 variant titles/styles adapt dynamically!
+    const customSceneText = (
+      customAtmosphereOverride ??
+      (requestedMode === "initial" && atmosphereDraftOverride !== null
+        ? atmosphereDraftOverride
+        : "")
+    ).trim();
+
+    const effectiveMode: GenerateMasterMode =
+      requestedMode === "revise" || customSceneText.length > 0
+        ? "revise"
+        : "initial";
+
+    const effectiveRevisionText =
+      customSceneText || state.revisionInput.trim();
+
+    if (effectiveMode === "revise" && !effectiveRevisionText) {
+      setError(
+        "Please enter your atmosphere or revision instructions to redesign the 3 variants."
+      );
       return;
     }
 
-    setGeneratingMode(mode);
+    setGeneratingMode(effectiveMode);
     setError(null);
     setLogoStampError(null);
 
@@ -310,9 +343,9 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
       );
       formData.append("ingredients", state.ingredients.trim());
       formData.append("productCategory", effectiveProductCategory);
-      // Only send Step 3 atmosphere prompt on initial generation; during revisions,
-      // the user's revisionInstruction 100% overrides any old tabletop/atmosphere prompt.
-      if (mode === "initial") {
+      // Only send Step 3 atmosphere prompt on untouched initial generation; during
+      // revisions or top-card atmosphere edits, the new instruction 100% overrides old scenes.
+      if (effectiveMode === "initial") {
         formData.append(
           "atmosphereEn",
           state.atmospherePrompt?.en?.trim() ||
@@ -334,12 +367,11 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         "copyEn",
         state.includeMarketingCopy ? activeMarketingCopy : ""
       );
-      formData.append("mode", mode);
+      formData.append("mode", effectiveMode);
 
-      if (mode === "revise") {
-        // NEVER attach baseVariantImage here — always start fresh from the clean 4K cutout
-        // so zero old dark wood tables, bamboo trays, or stone counters bleed through.
-        formData.append("revisionInstruction", state.revisionInput.trim());
+      if (effectiveMode === "revise") {
+        // NEVER attach baseVariantImage — always start fresh from clean 4K cutout
+        formData.append("revisionInstruction", effectiveRevisionText);
       }
 
       const res = await fetch("/api/ai/generate-master", {
@@ -378,24 +410,46 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           stampedLogoCorner: null,
           promptEn: v.promptEn,
           revisionNote:
-            mode === "revise"
-              ? data.translatedRevisionEn || state.revisionInput.trim()
+            effectiveMode === "revise"
+              ? data.translatedRevisionEn || effectiveRevisionText
               : undefined,
           createdAt: new Date().toISOString(),
         });
       }
 
+      const resolvedEnglishDirection = (
+        data.translatedRevisionEn || effectiveRevisionText
+      ).trim();
+
       if (data.translatedRevisionEn) {
         setTranslatedRevisionEn(data.translatedRevisionEn);
       }
 
+      const hasNonAsciiInput = /[^\x00-\x7F]/.test(effectiveRevisionText);
+      const atmosphereUpdate =
+        effectiveMode === "revise" && resolvedEnglishDirection
+          ? {
+              atmosphereInput: effectiveRevisionText,
+              atmospherePrompt: {
+                en: resolvedEnglishDirection,
+                zhTW: hasNonAsciiInput
+                  ? effectiveRevisionText
+                  : state.atmospherePrompt?.zhTW || resolvedEnglishDirection,
+                reasoningEn: state.atmospherePrompt?.reasoningEn,
+                reasoningZhTW: state.atmospherePrompt?.reasoningZhTW,
+              },
+            }
+          : {};
+
       const nextPatch = {
+        ...atmosphereUpdate,
         variants: createdVariants,
         selectedVariantId: createdVariants[0]?.id ?? null,
         masterLocked: false,
         stampBrandLogo: false,
       };
       updateState(nextPatch);
+      setAtmosphereDraftOverride(null);
 
       // Clean up replaced variant blobs from IndexedDB
       for (const oldKey of new Set(oldVariantKeys)) {
@@ -582,26 +636,85 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
             </div>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2">
-            <div className="rounded-lg border border-border/70 bg-muted/35 p-3">
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Atmosphere Direction (EN)
-              </p>
-              <p className="line-clamp-3 font-mono text-xs leading-relaxed text-foreground/90">
-                {state.atmospherePrompt?.en?.trim() ||
-                  "(Default commercial studio lighting & composition will be applied)"}
-              </p>
+          <div className="grid gap-3 md:grid-cols-12">
+            {/* Directly Editable Atmosphere Direction Card (Chinese or English) */}
+            <div className="space-y-2 rounded-xl border border-amber-500/35 bg-muted/30 p-3.5 md:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label
+                  htmlFor="step5-atmosphere-editable"
+                  className="text-[11px] font-bold uppercase tracking-wider text-foreground"
+                >
+                  Atmosphere Direction (可直接編輯場景 · 支援繁體中文或英文)
+                </Label>
+                <Badge
+                  variant="outline"
+                  className="border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
+                >
+                  Auto-Translate → Clean 4K Cutout
+                </Badge>
+              </div>
+              <Textarea
+                id="step5-atmosphere-editable"
+                rows={3}
+                disabled={isGenerating}
+                value={atmosphereBoxValue}
+                onChange={(e) => setAtmosphereDraftOverride(e.target.value)}
+                placeholder="例如：不要容器、不要檯面，只保留金黃色雞蛋仔懸浮在空中，搭配明亮繽紛的日系卡通珍珠吉祥物世界與陽光粉彩光暈..."
+                className="bg-background font-mono text-xs leading-relaxed"
+              />
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <p className="text-[11px] text-muted-foreground">
+                  Tip: Type <code className="font-mono text-[10px]">不要容器、不要檯面</code>{" "}
+                  or <code className="font-mono text-[10px]">no basket / no tabletop</code>{" "}
+                  to strip trays/baskets &amp; float the pure food item dynamically.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={
+                    isGenerating ||
+                    !sourceBlobKey ||
+                    !atmosphereBoxValue.trim()
+                  }
+                  onClick={() =>
+                    void handleGenerate("revise", atmosphereBoxValue.trim())
+                  }
+                  className="gap-1.5 bg-amber-600 text-white shadow-xs hover:bg-amber-700"
+                >
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Regenerating 3 Variants…
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="size-3.5" />
+                      Apply &amp; Regenerate 3 Variants (套用新場景並重新生成)
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
-            <div className="rounded-lg border border-border/70 bg-muted/35 p-3">
-              <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Marketing Copy ({activeLanguageTag})
-              </p>
-              <p className="line-clamp-3 whitespace-pre-line font-mono text-xs leading-relaxed text-foreground/90">
-                {state.includeMarketingCopy
-                  ? activeMarketingCopy ||
-                    "(Marketing copy enabled — generate EN/ES/繁中 copy in Step 4)"
-                  : "Disabled — Pure photographic composition (no text overlay)"}
-              </p>
+
+            <div className="flex flex-col justify-between rounded-xl border border-border/70 bg-muted/35 p-3.5 md:col-span-4">
+              <div className="space-y-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Marketing Copy ({activeLanguageTag})
+                </p>
+                <p className="line-clamp-4 whitespace-pre-line font-mono text-xs leading-relaxed text-foreground/90">
+                  {state.includeMarketingCopy
+                    ? activeMarketingCopy ||
+                      "(Marketing copy enabled — generate EN/ES/繁中 copy in Step 4)"
+                    : "Disabled — Pure photographic composition (no text overlay)"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveStep(4)}
+                className="mt-2 self-start text-[11px] font-medium text-amber-600 hover:underline dark:text-amber-400 cursor-pointer"
+              >
+                Edit copy in Step 4 →
+              </button>
             </div>
           </div>
 
