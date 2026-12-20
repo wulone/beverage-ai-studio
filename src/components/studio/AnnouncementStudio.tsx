@@ -15,6 +15,7 @@ import {
   Gift,
   ImagePlus,
   Landmark,
+  Languages,
   Layers,
   Leaf,
   Loader2,
@@ -58,6 +59,19 @@ import {
   type NormalizedPosterLanguage,
   type TrilingualPosterFields,
 } from "@/lib/announcement/language-utils";
+import {
+  COPY_BANK_FIELDS,
+  applyTrilingualSyncToDraft,
+  createCopyBankBaseline,
+  getCopyBankLangLabel,
+  getTargetCopyLangs,
+  readAllCopyFieldsForLang,
+  readCopyFieldFromDraft,
+  type CopyBankField,
+  type CopyBankLang,
+  type PartialCopyFieldMap,
+  type SyncAnnouncementCopyResponse,
+} from "@/lib/announcement/sync-copy-prompt";
 import {
   base64ToBlob,
   loadAnnouncementState,
@@ -512,6 +526,37 @@ export function AnnouncementStudio({
   const [studioError, setStudioError] = useState<string | null>(null);
   const [folderId, setFolderId] = useState(DEFAULT_DRIVE_FOLDER_ID);
 
+  // Real-time cross-language sync state for Trilingual Poster Copy Bank
+  const [copySyncStatus, setCopySyncStatus] = useState<
+    "idle" | "syncing" | "synced" | "error"
+  >("idle");
+  const [copySyncMessage, setCopySyncMessage] = useState<string>("");
+  const [lastEditedCopyLang, setLastEditedCopyLang] =
+    useState<CopyBankLang>("en");
+  const syncedBaselineRef = useRef<Record<string, string>>(
+    createCopyBankBaseline(state.polishedCopy)
+  );
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSyncRef = useRef<{
+    lang: CopyBankLang;
+    fields: Set<CopyBankField>;
+  } | null>(null);
+  const syncSeqRef = useRef<number>(0);
+
+  const resetCopySyncBaseline = useCallback(
+    (draft: AnnouncementCopyDraft | null | undefined) => {
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      pendingSyncRef.current = null;
+      syncedBaselineRef.current = createCopyBankBaseline(draft);
+      setCopySyncStatus("idle");
+      setCopySyncMessage("");
+    },
+    []
+  );
+
   const todayStr = useMemo(() => getTodayDateYYYYMMDD(), []);
 
   const updateState = useCallback(
@@ -601,7 +646,11 @@ export function AnnouncementStudio({
 
             if (!hasUserWork) {
               // No custom prompt or generated posters yet -> auto-select nearest upcoming holiday
-              setState(createInitialAnnouncementState(holidayRec));
+              const freshState = createInitialAnnouncementState(holidayRec);
+              syncedBaselineRef.current = createCopyBankBaseline(
+                freshState.polishedCopy
+              );
+              setState(freshState);
             } else {
               const merged = {
                 ...createInitialAnnouncementState(holidayRec),
@@ -619,16 +668,27 @@ export function AnnouncementStudio({
               ) {
                 merged.illustrationTheme = "lunar-custom";
               }
+              syncedBaselineRef.current = createCopyBankBaseline(
+                merged.polishedCopy
+              );
               setState(merged);
             }
           }
         } else if (!cancelled) {
           // Fresh workspace -> auto-select the nearest upcoming holiday theme
-          setState(createInitialAnnouncementState(holidayRec));
+          const freshState = createInitialAnnouncementState(holidayRec);
+          syncedBaselineRef.current = createCopyBankBaseline(
+            freshState.polishedCopy
+          );
+          setState(freshState);
         }
       } catch {
         if (!cancelled) {
-          setState(createInitialAnnouncementState(holidayRec));
+          const fallbackState = createInitialAnnouncementState(holidayRec);
+          syncedBaselineRef.current = createCopyBankBaseline(
+            fallbackState.polishedCopy
+          );
+          setState(fallbackState);
         }
       } finally {
         if (!cancelled) setIsHydrated(true);
@@ -638,6 +698,10 @@ export function AnnouncementStudio({
 
     return () => {
       cancelled = true;
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
       for (const url of Object.values(blobUrlsRef.current)) {
         URL.revokeObjectURL(url);
       }
@@ -729,6 +793,11 @@ export function AnnouncementStudio({
     const isEditorial =
       themeCard.id === "orlando-vintage" ||
       themeCard.id === "hand-drawn-doodle";
+    const nextDraft = buildDraftFromTrilingual(
+      themeCard.sampleCopy,
+      themeCard.sampleCustomScene
+    );
+    resetCopySyncBaseline(nextDraft);
 
     updateState({
       illustrationTheme: themeCard.id,
@@ -746,16 +815,15 @@ export function AnnouncementStudio({
             textColorMode: "charcoal" as const,
           }
         : {}),
-      polishedCopy: buildDraftFromTrilingual(
-        themeCard.sampleCopy,
-        themeCard.sampleCustomScene
-      ),
+      polishedCopy: nextDraft,
     });
   };
 
   const handleApplyQuickHolidayChip = (chip: QuickHolidaySuggestion) => {
     const lang = normalizePosterLanguage(state.displayLanguage);
     const formatted = formatFieldsForLanguage(chip, lang);
+    const nextDraft = buildDraftFromTrilingual(chip, chip.customScene);
+    resetCopySyncBaseline(nextDraft);
     updateState({
       illustrationTheme: chip.themeId,
       customScenePrompt: chip.customScene,
@@ -764,7 +832,7 @@ export function AnnouncementStudio({
       ribbonNoticeInput: formatted.ribbonNoticeInput,
       detailsInput: formatted.detailsInput,
       footerInput: formatted.footerInput,
-      polishedCopy: buildDraftFromTrilingual(chip, chip.customScene),
+      polishedCopy: nextDraft,
     });
     onNotify(
       `Loaded upcoming holiday template: ${chip.labelZh} (${chip.labelEn} · ${chip.dateLabel})`
@@ -981,6 +1049,8 @@ export function AnnouncementStudio({
         lang
       );
 
+      resetCopySyncBaseline(data.polishedCopy);
+
       updateState({
         illustrationTheme: "lunar-custom",
         festiveHeadlineInput:
@@ -1098,6 +1168,7 @@ export function AnnouncementStudio({
         extractTrilingualFromCopyDraft(data),
         lang
       );
+      resetCopySyncBaseline(data);
       updateState({
         polishedCopy: data,
         festiveHeadlineInput: formatted.festiveHeadlineInput,
@@ -1117,6 +1188,245 @@ export function AnnouncementStudio({
       setIsPolishing(false);
     }
   };
+
+  const runTrilingualCopySync = useCallback(
+    async (
+      sourceLang: CopyBankLang,
+      candidateFields: CopyBankField[],
+      opts?: { forceAll?: boolean }
+    ) => {
+      const currentDraft = stateRef.current.polishedCopy;
+      if (!currentDraft) return;
+
+      const fieldsToSend: PartialCopyFieldMap = {};
+      for (const field of candidateFields) {
+        const currentVal = readCopyFieldFromDraft(
+          currentDraft,
+          sourceLang,
+          field
+        );
+        const baselineVal =
+          syncedBaselineRef.current[`${sourceLang}:${field}`] ?? "";
+        if (opts?.forceAll || currentVal.trim() !== baselineVal) {
+          fieldsToSend[field] = currentVal;
+        }
+      }
+
+      const keysToSync = Object.keys(fieldsToSend) as CopyBankField[];
+      if (keysToSync.length === 0) return;
+
+      const reqSeq = ++syncSeqRef.current;
+      const srcLabel = getCopyBankLangLabel(sourceLang);
+      const targetLabels = getTargetCopyLangs(sourceLang)
+        .map((l) => getCopyBankLangLabel(l).en)
+        .join(" & ");
+
+      setCopySyncStatus("syncing");
+      setCopySyncMessage(`Syncing from ${srcLabel.zh} → ${targetLabels}…`);
+
+      try {
+        const res = await fetch("/api/announcement/sync-copy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({
+            sourceLang,
+            fields: fieldsToSend,
+            context: readAllCopyFieldsForLang(currentDraft, sourceLang),
+          }),
+        });
+
+        if (!res.ok) {
+          throw new Error(await parseApiError(res));
+        }
+
+        const data = (await res.json()) as SyncAnnouncementCopyResponse;
+
+        // Drop stale responses if user triggered a newer edit/sync
+        if (reqSeq !== syncSeqRef.current) return;
+
+        updateState((prev) => {
+          if (!prev.polishedCopy) return prev;
+          const mergedCopy = applyTrilingualSyncToDraft(
+            prev.polishedCopy,
+            data
+          );
+          // Immediately update baseline for source + newly synced target fields to guarantee zero infinite loops
+          syncedBaselineRef.current = createCopyBankBaseline(mergedCopy);
+          const formatted = formatFieldsForLanguage(
+            extractTrilingualFromCopyDraft(mergedCopy),
+            prev.displayLanguage
+          );
+          return {
+            ...prev,
+            polishedCopy: mergedCopy,
+            ...formatted,
+            titleInput: formatted.festiveHeadlineInput,
+          };
+        });
+
+        setCopySyncStatus("synced");
+        setCopySyncMessage(`已三語同步 (${srcLabel.zh} → ${targetLabels})`);
+      } catch (err) {
+        if (reqSeq !== syncSeqRef.current) return;
+        setCopySyncStatus("error");
+        setCopySyncMessage(
+          err instanceof Error
+            ? err.message
+            : "Failed to sync trilingual translations."
+        );
+      }
+    },
+    [updateState]
+  );
+
+  const scheduleDebouncedCopySync = useCallback(
+    (lang: CopyBankLang, field: CopyBankField, nextVal: string) => {
+      setLastEditedCopyLang(lang);
+      const baselineKey = `${lang}:${field}`;
+      const baselineVal = syncedBaselineRef.current[baselineKey] ?? "";
+      const hasChanged = nextVal.trim() !== baselineVal;
+
+      if (!hasChanged) {
+        if (pendingSyncRef.current?.lang === lang) {
+          pendingSyncRef.current.fields.delete(field);
+          if (pendingSyncRef.current.fields.size === 0) {
+            pendingSyncRef.current = null;
+            if (syncTimerRef.current) {
+              clearTimeout(syncTimerRef.current);
+              syncTimerRef.current = null;
+            }
+          }
+        }
+        return;
+      }
+
+      if (
+        !pendingSyncRef.current ||
+        pendingSyncRef.current.lang !== lang
+      ) {
+        pendingSyncRef.current = { lang, fields: new Set([field]) };
+      } else {
+        pendingSyncRef.current.fields.add(field);
+      }
+
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+      }
+
+      // Auto-sync after 600ms of inactivity following any real field change
+      syncTimerRef.current = setTimeout(() => {
+        syncTimerRef.current = null;
+        const queued = pendingSyncRef.current;
+        if (!queued || queued.fields.size === 0) return;
+        const fieldsList = Array.from(queued.fields);
+        const queuedLang = queued.lang;
+        pendingSyncRef.current = null;
+        void runTrilingualCopySync(queuedLang, fieldsList);
+      }, 600);
+    },
+    [runTrilingualCopySync]
+  );
+
+  const handleCopyBankFieldChange = useCallback(
+    (lang: CopyBankLang, field: CopyBankField, nextVal: string) => {
+      updateState((prev) => {
+        if (!prev.polishedCopy) return prev;
+        const updatedCopy: AnnouncementCopyDraft = { ...prev.polishedCopy };
+        if (lang === "en") {
+          if (field === "headline") {
+            updatedCopy.festiveHeadlineEn = nextVal;
+            updatedCopy.titleEn = nextVal;
+          } else if (field === "ribbon") {
+            updatedCopy.ribbonNoticeEn = nextVal;
+          } else if (field === "details") {
+            updatedCopy.bodyEn = nextVal;
+          } else {
+            updatedCopy.footerEn = nextVal;
+          }
+        } else if (lang === "es") {
+          if (field === "headline") {
+            updatedCopy.festiveHeadlineEs = nextVal;
+            updatedCopy.titleEs = nextVal;
+          } else if (field === "ribbon") {
+            updatedCopy.ribbonNoticeEs = nextVal;
+          } else if (field === "details") {
+            updatedCopy.bodyEs = nextVal;
+          } else {
+            updatedCopy.footerEs = nextVal;
+          }
+        } else {
+          if (field === "headline") {
+            updatedCopy.festiveHeadlineZhTW = nextVal;
+            updatedCopy.titleZhTW = nextVal;
+          } else if (field === "ribbon") {
+            updatedCopy.ribbonNoticeZhTW = nextVal;
+          } else if (field === "details") {
+            updatedCopy.bodyZhTW = nextVal;
+          } else {
+            updatedCopy.footerZhTW = nextVal;
+          }
+        }
+
+        const formatted = formatFieldsForLanguage(
+          extractTrilingualFromCopyDraft(updatedCopy),
+          prev.displayLanguage
+        );
+        return {
+          ...prev,
+          polishedCopy: updatedCopy,
+          ...formatted,
+          titleInput: formatted.festiveHeadlineInput,
+        };
+      });
+
+      scheduleDebouncedCopySync(lang, field, nextVal);
+    },
+    [scheduleDebouncedCopySync, updateState]
+  );
+
+  const handleCopyBankFieldBlur = useCallback(
+    (lang: CopyBankLang, field: CopyBankField) => {
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      const fieldsSet = new Set<CopyBankField>([field]);
+      if (pendingSyncRef.current?.lang === lang) {
+        for (const f of pendingSyncRef.current.fields) {
+          fieldsSet.add(f);
+        }
+        pendingSyncRef.current = null;
+      }
+      void runTrilingualCopySync(lang, Array.from(fieldsSet));
+    },
+    [runTrilingualCopySync]
+  );
+
+  const handleUpperFieldBlur = useCallback(
+    (field: CopyBankField) => {
+      const mode = normalizePosterLanguage(stateRef.current.displayLanguage);
+      if (mode !== "en" && mode !== "es") return;
+      handleCopyBankFieldBlur(mode, field);
+    },
+    [handleCopyBankFieldBlur]
+  );
+
+  const handleManualSyncAllThreeLanguages = useCallback(
+    (explicitSource?: CopyBankLang) => {
+      if (syncTimerRef.current) {
+        clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      pendingSyncRef.current = null;
+      const sourceLang = explicitSource ?? lastEditedCopyLang;
+      setLastEditedCopyLang(sourceLang);
+      void runTrilingualCopySync(sourceLang, [...COPY_BANK_FIELDS], {
+        forceAll: true,
+      });
+    },
+    [lastEditedCopyLang, runTrilingualCopySync]
+  );
 
   type CompositeOverrides = Partial<
     Pick<
@@ -2454,6 +2764,7 @@ export function AnnouncementStudio({
                     onChange={(e) =>
                       applyManualFieldEdit("headline", e.target.value)
                     }
+                    onBlur={() => handleUpperFieldBlur("headline")}
                     placeholder="e.g., Merry Christmas! / ¡Feliz Navidad!"
                     className="bg-background font-semibold"
                   />
@@ -2472,6 +2783,7 @@ export function AnnouncementStudio({
                     onChange={(e) =>
                       applyManualFieldEdit("ribbon", e.target.value)
                     }
+                    onBlur={() => handleUpperFieldBlur("ribbon")}
                     placeholder="e.g., WE WILL BE CLOSED / ESTAREMOS CERRADOS"
                     className="bg-background font-medium"
                   />
@@ -2487,6 +2799,7 @@ export function AnnouncementStudio({
                     onChange={(e) =>
                       applyManualFieldEdit("footer", e.target.value)
                     }
+                    onBlur={() => handleUpperFieldBlur("footer")}
                     placeholder="e.g., GOTCHA Drinks & Dessert · Happy Holidays!"
                     className="bg-background"
                   />
@@ -2504,6 +2817,7 @@ export function AnnouncementStudio({
                   onChange={(e) =>
                     applyManualFieldEdit("details", e.target.value)
                   }
+                  onBlur={() => handleUpperFieldBlur("details")}
                   placeholder="e.g., Closed Dec 24 (Thu) – Dec 26 (Sat). Normal hours resume Dec 27 (Sun)..."
                   className="bg-background"
                 />
@@ -2560,344 +2874,288 @@ export function AnnouncementStudio({
           {/* Polished Trilingual Copy Inspector (English / Español / 繁體中文) */}
           {state.polishedCopy && (
             <div className="space-y-3 rounded-xl border border-[#4E8D7C]/30 bg-[#4E8D7C]/[0.04] p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-foreground">
-                  Trilingual Poster Copy Bank (英 / 西 / 繁中三語文案庫 · 隨時微調並即時切換語言版本)
-                </p>
-                <Badge variant="outline" className="font-mono text-[10px]">
-                  Active: {activeLanguageTag}
-                </Badge>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-semibold text-foreground">
+                      Trilingual Poster Copy Bank (英 / 西 / 繁中三語文案庫 · 修改任一語言自動同步翻譯)
+                    </p>
+                    {copySyncStatus === "syncing" && (
+                      <Badge className="gap-1 border border-amber-500/40 bg-amber-500/15 text-[10px] text-amber-800 hover:bg-amber-500/15 dark:text-amber-300">
+                        <Loader2 className="size-3 animate-spin" />
+                        Syncing translations… / 正在同步翻譯…
+                      </Badge>
+                    )}
+                    {copySyncStatus === "synced" && (
+                      <Badge className="gap-1 border border-emerald-500/40 bg-emerald-500/15 text-[10px] text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-300">
+                        <CheckCircle2 className="size-3" />
+                        {copySyncMessage || "已三語同步"}
+                      </Badge>
+                    )}
+                    {copySyncStatus === "error" && (
+                      <Badge
+                        variant="destructive"
+                        className="gap-1 text-[10px]"
+                        title={copySyncMessage}
+                      >
+                        <AlertCircle className="size-3" />
+                        Sync failed — click button to retry
+                      </Badge>
+                    )}
+                    {copySyncStatus === "idle" && (
+                      <Badge
+                        variant="outline"
+                        className="border-[#4E8D7C]/35 bg-background/80 text-[10px] text-muted-foreground"
+                      >
+                        Auto-Sync Ready (600ms / onBlur)
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    Edit any field in English, Español, or 繁體中文 — the other
+                    two columns automatically translate on blur or after 600ms.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    Active: {activeLanguageTag}
+                  </Badge>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={copySyncStatus === "syncing"}
+                    onClick={() => handleManualSyncAllThreeLanguages()}
+                    className="gap-1.5 bg-[#4E8D7C] text-xs text-white shadow-xs hover:bg-[#3f7566]"
+                  >
+                    {copySyncStatus === "syncing" ? (
+                      <>
+                        <Loader2 className="size-3.5 animate-spin" />
+                        Syncing Translations…
+                      </>
+                    ) : (
+                      <>
+                        <Languages className="size-3.5" />
+                        Sync &amp; Translate All 3 Languages (三語自動同步翻譯)
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
+
+              {copySyncStatus === "error" && copySyncMessage && (
+                <p className="rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-[11px] text-destructive">
+                  {copySyncMessage}
+                </p>
+              )}
+
               <div className="grid gap-3 lg:grid-cols-3">
                 {/* English */}
-                <div className="space-y-2">
-                  <Badge variant="outline" className="text-[11px]">
-                    English Poster Copy (US Primary)
-                  </Badge>
+                <div
+                  className={cn(
+                    "space-y-2 rounded-lg border p-2.5 transition-colors",
+                    lastEditedCopyLang === "en"
+                      ? "border-[#4E8D7C]/55 bg-background/70"
+                      : "border-transparent"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <Badge variant="outline" className="text-[11px]">
+                      English Poster Copy (US Primary)
+                    </Badge>
+                    <button
+                      type="button"
+                      disabled={copySyncStatus === "syncing"}
+                      onClick={() => handleManualSyncAllThreeLanguages("en")}
+                      className="text-[10px] font-medium text-[#4E8D7C] hover:underline disabled:opacity-50 cursor-pointer"
+                      title="Translate all 4 English fields to Español & 繁體中文"
+                    >
+                      {lastEditedCopyLang === "en" ? "Source · Sync →" : "Sync from EN →"}
+                    </button>
+                  </div>
                   <Input
                     value={
                       state.polishedCopy.festiveHeadlineEn ||
                       state.polishedCopy.titleEn
                     }
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          festiveHeadlineEn: nextVal,
-                          titleEn: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange("en", "headline", e.target.value)
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("en", "headline")}
                     placeholder="English Festive Headline"
                     className="bg-background text-sm font-semibold"
                   />
                   <Input
                     value={state.polishedCopy.ribbonNoticeEn || ""}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          ribbonNoticeEn: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange("en", "ribbon", e.target.value)
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("en", "ribbon")}
                     placeholder="English Ribbon (e.g., WE WILL BE CLOSED)"
                     className="bg-background text-xs font-medium"
                   />
                   <Textarea
                     rows={3}
                     value={state.polishedCopy.bodyEn}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          bodyEn: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange("en", "details", e.target.value)
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("en", "details")}
+                    placeholder="English dates, hours & details"
                     className="bg-background text-xs"
                   />
                   <Input
                     value={state.polishedCopy.footerEn || ""}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          footerEn: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange("en", "footer", e.target.value)
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("en", "footer")}
                     placeholder="English Footer Note"
                     className="bg-background text-xs"
                   />
                 </div>
 
                 {/* Español */}
-                <div className="space-y-2">
-                  <Badge variant="outline" className="text-[11px]">
-                    Español Poster Copy (Spanish)
-                  </Badge>
+                <div
+                  className={cn(
+                    "space-y-2 rounded-lg border p-2.5 transition-colors",
+                    lastEditedCopyLang === "es"
+                      ? "border-[#4E8D7C]/55 bg-background/70"
+                      : "border-transparent"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <Badge variant="outline" className="text-[11px]">
+                      Español Poster Copy (Spanish)
+                    </Badge>
+                    <button
+                      type="button"
+                      disabled={copySyncStatus === "syncing"}
+                      onClick={() => handleManualSyncAllThreeLanguages("es")}
+                      className="text-[10px] font-medium text-[#4E8D7C] hover:underline disabled:opacity-50 cursor-pointer"
+                      title="Translate all 4 Spanish fields to English & 繁體中文"
+                    >
+                      {lastEditedCopyLang === "es" ? "Source · Sync →" : "Sync from ES →"}
+                    </button>
+                  </div>
                   <Input
                     value={
                       state.polishedCopy.festiveHeadlineEs ||
                       state.polishedCopy.titleEs ||
                       ""
                     }
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          festiveHeadlineEs: nextVal,
-                          titleEs: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange("es", "headline", e.target.value)
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("es", "headline")}
                     placeholder="Título Festivo en Español"
                     className="bg-background text-sm font-semibold"
                   />
                   <Input
                     value={state.polishedCopy.ribbonNoticeEs || ""}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          ribbonNoticeEs: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange("es", "ribbon", e.target.value)
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("es", "ribbon")}
                     placeholder="Cinta en Español (ej. ESTAREMOS CERRADOS)"
                     className="bg-background text-xs font-medium"
                   />
                   <Textarea
                     rows={3}
                     value={state.polishedCopy.bodyEs || ""}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          bodyEs: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange("es", "details", e.target.value)
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("es", "details")}
+                    placeholder="Fechas, horarios y detalles en Español"
                     className="bg-background text-xs"
                   />
                   <Input
                     value={state.polishedCopy.footerEs || ""}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          footerEs: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange("es", "footer", e.target.value)
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("es", "footer")}
                     placeholder="Pie de página en Español"
                     className="bg-background text-xs"
                   />
                 </div>
 
                 {/* 繁體中文 */}
-                <div className="space-y-2">
-                  <Badge variant="outline" className="text-[11px]">
-                    繁體中文海報文案 (可微調)
-                  </Badge>
+                <div
+                  className={cn(
+                    "space-y-2 rounded-lg border p-2.5 transition-colors",
+                    lastEditedCopyLang === "zh-TW"
+                      ? "border-[#4E8D7C]/55 bg-background/70"
+                      : "border-transparent"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <Badge variant="outline" className="text-[11px]">
+                      繁體中文海報文案 (可微調)
+                    </Badge>
+                    <button
+                      type="button"
+                      disabled={copySyncStatus === "syncing"}
+                      onClick={() => handleManualSyncAllThreeLanguages("zh-TW")}
+                      className="text-[10px] font-medium text-[#4E8D7C] hover:underline disabled:opacity-50 cursor-pointer"
+                      title="以繁體中文為主翻譯同步英文與西班牙文"
+                    >
+                      {lastEditedCopyLang === "zh-TW" ? "來源 · 同步 →" : "從繁中同步 →"}
+                    </button>
+                  </div>
                   <Input
                     value={
                       state.polishedCopy.festiveHeadlineZhTW ||
                       state.polishedCopy.titleZhTW
                     }
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          festiveHeadlineZhTW: nextVal,
-                          titleZhTW: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange(
+                        "zh-TW",
+                        "headline",
+                        e.target.value
+                      )
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("zh-TW", "headline")}
                     placeholder="中文節日主標題"
                     className="bg-background text-sm font-semibold"
                   />
                   <Input
                     value={state.polishedCopy.ribbonNoticeZhTW || ""}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          ribbonNoticeZhTW: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
-                    placeholder="中文緞帶橫幅標語"
+                    onChange={(e) =>
+                      handleCopyBankFieldChange(
+                        "zh-TW",
+                        "ribbon",
+                        e.target.value
+                      )
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("zh-TW", "ribbon")}
+                    placeholder="中文緞帶橫幅標語（例：店休）"
                     className="bg-background text-xs font-medium"
                   />
                   <Textarea
                     rows={3}
                     value={state.polishedCopy.bodyZhTW}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          bodyZhTW: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange(
+                        "zh-TW",
+                        "details",
+                        e.target.value
+                      )
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("zh-TW", "details")}
+                    placeholder="中文日期、時間與詳細事項（例：12/23 - 12/26 店休）"
                     className="bg-background text-xs"
                   />
                   <Input
                     value={state.polishedCopy.footerZhTW || ""}
-                    onChange={(e) => {
-                      const nextVal = e.target.value;
-                      updateState((prev) => {
-                        if (!prev.polishedCopy) return prev;
-                        const updatedCopy: AnnouncementCopyDraft = {
-                          ...prev.polishedCopy,
-                          footerZhTW: nextVal,
-                        };
-                        const formatted = formatFieldsForLanguage(
-                          extractTrilingualFromCopyDraft(updatedCopy),
-                          prev.displayLanguage
-                        );
-                        return {
-                          ...prev,
-                          polishedCopy: updatedCopy,
-                          ...formatted,
-                          titleInput: formatted.festiveHeadlineInput,
-                        };
-                      });
-                    }}
+                    onChange={(e) =>
+                      handleCopyBankFieldChange(
+                        "zh-TW",
+                        "footer",
+                        e.target.value
+                      )
+                    }
+                    onBlur={() => handleCopyBankFieldBlur("zh-TW", "footer")}
                     placeholder="中文底部補充資訊"
                     className="bg-background text-xs"
                   />
