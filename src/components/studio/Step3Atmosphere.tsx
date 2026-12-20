@@ -25,6 +25,10 @@ import {
 } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  KAWAII_HYBRID_PRESET,
+  isKawaiiHybridStyleText,
+} from "@/lib/ai/prompts";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type { AtmosphereResponse, StudioTemperature } from "@/types/studio";
@@ -78,6 +82,24 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
   const ATMOSPHERE_PRESETS = isSnackMode
     ? SNACK_ATMOSPHERE_PRESETS
     : BEVERAGE_ATMOSPHERE_PRESETS;
+
+  const isKawaiiHybridActive =
+    isKawaiiHybridStyleText(state.atmospherePrompt?.en) ||
+    isKawaiiHybridStyleText(state.atmosphereInput);
+
+  const handleApplyKawaiiHybridPreset = () => {
+    updateState({
+      atmosphereInput: KAWAII_HYBRID_PRESET.promptZhTW,
+      atmospherePrompt: {
+        zhTW: KAWAII_HYBRID_PRESET.promptZhTW,
+        en: KAWAII_HYBRID_PRESET.promptEn,
+        reasoningZhTW:
+          "通用型日系手繪水彩混合實拍風格：適用於任何手搖飲品、雞蛋仔、蛋塔、港點或壽司。維持實物 100% 擬真誘人質感，並於 Step 5 自動生成 3 款日系手繪水彩公仔互動變體。",
+        reasoningEn:
+          "Universal Photo-Real Hero + Kawaii Japanese Watercolor Mascot Hybrid: adapts to any beverage or snack cutout, preserving 100% photo-realistic culinary textures while unlocking 3 curated Japanese watercolor/gouache mascot variations in Step 5.",
+      },
+    });
+  };
 
   const handleGenerateAtmosphere = async () => {
     setLoading(true);
@@ -191,8 +213,8 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
             Describe your desired mood in Traditional Chinese or English, choose
-            serving temperature, and let Gemini compose an appetizing commercial
-            photography scene calibrated to beverage &amp; culinary trends.
+            serving temperature, or pick a signature universal commercial style
+            preset below.
           </p>
         </div>
 
@@ -246,7 +268,7 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
           {/* Temperature Selector */}
           <div className="space-y-2.5">
             <Label className="text-sm font-medium">
-              Beverage Temperature（飲品冷熱狀態）
+              Product Temperature（商品冷熱狀態）
             </Label>
             <div className="grid gap-2.5 sm:grid-cols-3">
               {TEMPERATURE_OPTIONS.map((opt) => {
@@ -290,6 +312,64 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
             </div>
           </div>
 
+          {/* Featured Universal Hybrid Style Preset */}
+          <div className="space-y-2">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Featured Universal Style Preset（通用日系爆款風格 · 飲品與點心皆適用）
+            </Label>
+            <button
+              type="button"
+              onClick={handleApplyKawaiiHybridPreset}
+              className={cn(
+                "flex w-full flex-col gap-2 rounded-xl border bg-gradient-to-r from-pink-500/10 via-amber-500/10 to-emerald-500/10 p-3.5 text-left transition-all cursor-pointer",
+                isKawaiiHybridActive
+                  ? "border-[#4E8D7C] ring-2 ring-[#4E8D7C]/35 shadow-sm"
+                  : "border-pink-400/40 hover:border-[#4E8D7C]/70"
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-[#4E8D7C] text-white">
+                    <Sparkles className="size-3.5" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-foreground">
+                      {KAWAII_HYBRID_PRESET.labelEn}{" "}
+                      <span className="font-semibold text-[#2F6A5B] dark:text-emerald-300">
+                        ({KAWAII_HYBRID_PRESET.labelZh})
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      100% Photo-Realistic Hero Drink/Snack + Hand-Drawn Japanese
+                      Watercolor Bunny, Cat Chef &amp; Pearl Spirit Mascots
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline" className="text-[10px]">
+                    {KAWAII_HYBRID_PRESET.badgeText}
+                  </Badge>
+                  {isKawaiiHybridActive && (
+                    <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
+                      Active · Ready for Step 5
+                    </Badge>
+                  )}
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] text-muted-foreground">
+                <span className="rounded-md bg-background/80 px-2 py-0.5 border border-border/60">
+                  V1 暖陽櫻花街景＋公仔歡呼版
+                </span>
+                <span className="rounded-md bg-background/80 px-2 py-0.5 border border-border/60">
+                  V2 粉彩水彩茶屋＋珍珠精靈版 (#4E8D7C)
+                </span>
+                <span className="rounded-md bg-background/80 px-2 py-0.5 border border-border/60">
+                  V3 活力水粉慶典＋圍繞互動版
+                </span>
+              </div>
+            </button>
+          </div>
+
           {/* Custom Atmosphere Textarea */}
           <div className="space-y-2.5">
             <Label htmlFor="atmosphere-textarea" className="text-sm font-medium">
@@ -299,7 +379,7 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
               id="atmosphere-textarea"
               value={state.atmosphereInput}
               onChange={(e) => updateState({ atmosphereInput: e.target.value })}
-              placeholder="留空可直接交由 AI 依據杯身與配料智慧設計，或輸入您的想法，例如：夏日陽光午後、清爽葡萄柚果片點綴、天然淺灰石材與清新水霧光影..."
+              placeholder="留空可直接交由 AI 依據商品與配料智慧設計，或點擊上方通用日系風格 / 下方快選標籤..."
               className="min-h-24 resize-y text-sm leading-relaxed"
             />
             <div className="flex flex-wrap gap-1.5 pt-1">

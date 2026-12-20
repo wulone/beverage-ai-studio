@@ -43,6 +43,10 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
 import {
+  KAWAII_HYBRID_PRESET,
+  isKawaiiHybridStyleText,
+} from "@/lib/ai/prompts";
+import {
   PROMO_LANGUAGE_OPTIONS,
   getPromoLanguageTag,
   normalizePromoLanguage,
@@ -652,6 +656,28 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                 >
                   Auto-Translate → Clean 4K Cutout
                 </Badge>
+              </div>
+              {/* 1-Click Universal Style Preset Chip */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  1-Click Style:
+                </span>
+                <button
+                  type="button"
+                  disabled={isGenerating}
+                  onClick={() =>
+                    setAtmosphereDraftOverride(KAWAII_HYBRID_PRESET.promptEn)
+                  }
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer",
+                    isKawaiiHybridStyleText(atmosphereBoxValue)
+                      ? "border-[#4E8D7C] bg-[#4E8D7C] text-white shadow-xs"
+                      : "border-pink-400/50 bg-gradient-to-r from-pink-500/10 via-amber-500/10 to-emerald-500/10 text-foreground hover:border-[#4E8D7C]"
+                  )}
+                >
+                  <Sparkles className="size-3" />
+                  {KAWAII_HYBRID_PRESET.labelEn} ({KAWAII_HYBRID_PRESET.labelZh})
+                </button>
               </div>
               <Textarea
                 id="step5-atmosphere-editable"

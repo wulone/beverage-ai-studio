@@ -20,11 +20,13 @@ import {
 } from "@/lib/ai/gemini-client";
 import { resizeTo4kSquareMasterPng } from "@/lib/ai/image-utils";
 import {
+  KAWAII_HYBRID_MASTER_VARIANT_STYLES,
   buildEnglishNormalizationPrompt,
   buildMasterGraphicPrompt,
   buildMasterRevisionPrompt,
   buildRevisionDirectorPrompt,
   getMasterVariantStyles,
+  isKawaiiHybridStyleText,
   parseProductCategory,
   type MasterVariantStyleSpec,
 } from "@/lib/ai/prompts";
@@ -159,12 +161,9 @@ export async function POST(req: NextRequest) {
     let ingredientsEn = ingredients;
     let translatedRevisionEn: string | undefined;
     let negativeConstraintsEn: string | undefined;
-    let revisionVariantStyles: MasterVariantStyleSpec[] | null = null;
+    let revisionVariantStyles: readonly MasterVariantStyleSpec[] | null = null;
 
     if (mode === "revise") {
-      // CRITICAL FIX: Discard old Step 3 atmosphere/tabletop prompts completely and let
-      // Gemini Revision Creative Director design 3 fresh dynamic variant concepts + explicit
-      // negative constraints anchored 100% to the user's new revisionInstruction.
       const directorPrompt = buildRevisionDirectorPrompt({
         drinkName,
         ingredients,
@@ -196,21 +195,30 @@ export async function POST(req: NextRequest) {
         dirParsed.translatedRevisionEn.trim() || revisionInstruction;
       negativeConstraintsEn = dirParsed.negativeConstraintsEn.trim() || undefined;
 
-      const parsedVariants = dirParsed.variants ?? [];
-      revisionVariantStyles = ([1, 2, 3] as const).map((idx) => {
-        const matched =
-          parsedVariants.find((v) => v.variantIndex === idx) ??
-          parsedVariants[idx - 1];
-        const fallback = FALLBACK_REVISION_VARIANTS[idx - 1];
-        return {
-          variantIndex: idx,
-          styleLabel: matched?.styleLabel?.trim() || fallback.styleLabel,
-          styleLabelZhTW:
-            matched?.styleLabelZhTW?.trim() || fallback.styleLabelZhTW,
-          artDirectionEn:
-            matched?.artDirectionEn?.trim() || fallback.artDirectionEn,
-        };
-      });
+      // If the user activated the Kawaii Japanese Mascot & Photo-Real Hybrid preset,
+      // guarantee the 3 curated Japanese watercolor/gouache mascot variations!
+      if (
+        isKawaiiHybridStyleText(revisionInstruction) ||
+        isKawaiiHybridStyleText(translatedRevisionEn)
+      ) {
+        revisionVariantStyles = KAWAII_HYBRID_MASTER_VARIANT_STYLES;
+      } else {
+        const parsedVariants = dirParsed.variants ?? [];
+        revisionVariantStyles = ([1, 2, 3] as const).map((idx) => {
+          const matched =
+            parsedVariants.find((v) => v.variantIndex === idx) ??
+            parsedVariants[idx - 1];
+          const fallback = FALLBACK_REVISION_VARIANTS[idx - 1];
+          return {
+            variantIndex: idx,
+            styleLabel: matched?.styleLabel?.trim() || fallback.styleLabel,
+            styleLabelZhTW:
+              matched?.styleLabelZhTW?.trim() || fallback.styleLabelZhTW,
+            artDirectionEn:
+              matched?.artDirectionEn?.trim() || fallback.artDirectionEn,
+          };
+        });
+      }
     } else if (containsNonAscii(drinkName) || containsNonAscii(ingredients)) {
       const normPrompt = buildEnglishNormalizationPrompt({
         drinkName,
@@ -241,8 +249,6 @@ export async function POST(req: NextRequest) {
     }
 
     // CRITICAL FIX: ALWAYS generate from the clean, background-free 4K transparent cutout ONLY.
-    // Never pass a prior failed background variant (`baseVariantImage`) back into the image model,
-    // so zero old wooden tables, bamboo trays, stone counters, or dark shadows can bleed through!
     const cutoutData = await fileToInlineData(cutoutEntry, "cutoutImage");
 
     const imageModelCandidates = getImageModelCandidates();

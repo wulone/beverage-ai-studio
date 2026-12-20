@@ -429,10 +429,71 @@ export const SNACK_MASTER_VARIANT_STYLES: readonly MasterVariantStyleSpec[] = [
   },
 ] as const;
 
+export const KAWAII_HYBRID_PRESET = {
+  id: "kawaii-japanese-watercolor-hybrid",
+  labelEn: "Kawaii Japanese Mascot & Photo-Real Hybrid",
+  labelZh: "日系手繪公仔互動美食風",
+  badgeText: "Universal · Drink & Snack",
+  promptZhTW:
+    "混合實拍美食與日系手繪水彩插畫風：讓上傳的飲品或點心維持 100% 擬真誘人質感與光澤細節作為視覺焦點，無縫融入明亮溫暖的日系手繪水彩與水粉繪本背景；可愛的日系動物公仔（微笑小兔、貓咪小主廚與開心珍珠精靈）圍繞主角伸手互動與歡呼慶祝，背景為陽光粉彩日系咖啡街景、飄落櫻花花瓣、暖金陽光與夢幻光斑，嚴禁背景出現亂碼文字或變形商標。",
+  promptEn:
+    "A vibrant hybrid commercial food & beverage illustration: keep the uploaded hero drink or snack 100% photo-realistic with mouthwatering textures, glistening highlights, and crisp details as the central focal point, seamlessly blended into a bright, warm Japanese hand-drawn watercolor & gouache storybook illustration background. Cheerful kawaii Japanese animal mascots (cute bunny characters, little cat chefs, and smiling tapioca pearl spirits) joyfully interact around the hero product—reaching out, cheering, and celebrating—set against a sunny pastel Japanese cafe street scene with soft cherry blossoms, warm golden sunbeams, and sparkling bokeh. Strictly NO garbled AI text or distorted brand logos anywhere in the background.",
+} as const;
+
+export const KAWAII_HYBRID_MASTER_VARIANT_STYLES: readonly MasterVariantStyleSpec[] = [
+  {
+    variantIndex: 1,
+    styleLabel: "Sunny Sakura Cafe & Mascot Party",
+    styleLabelZhTW: "暖陽櫻花街景＋公仔歡呼版",
+    artDirectionEn:
+      "Bright golden morning sunlight streaming through a sunny pastel Japanese cafe street scene with drifting pink cherry blossom petals and sparkling bokeh. Adorable hand-drawn watercolor bunny characters and little cat chefs joyfully reach out and cheer around the 100% photo-realistic hero product, with an unbranded iced boba milk tea softly glowing in the sunlit background. Strictly NO garbled AI text, NO fake storefront lettering, and NO distorted brand logos anywhere in the background.",
+  },
+  {
+    variantIndex: 2,
+    styleLabel: "Pastel Watercolor Tea House & Pearl Spirits",
+    styleLabelZhTW: "粉彩水彩茶屋＋珍珠精靈版",
+    artDirectionEn:
+      "Soft warm cream and GOTCHA brand teal (#4E8D7C) hand-drawn Japanese watercolor & gouache wash backdrop inside an airy storybook tea house aesthetic. Playful smiling tapioca pearl spirits and charming little animal chefs proudly present and celebrate around the 100% photo-realistic hero product, accented by delicate watercolor botanical leaves, warm golden sunbeams, and soft luminous glow. Strictly NO garbled AI text or distorted brand logos anywhere in the background.",
+  },
+  {
+    variantIndex: 3,
+    styleLabel: "Vibrant Pop-Gouache Festival Frame",
+    styleLabelZhTW: "活力水粉慶典＋圍繞互動版",
+    artDirectionEn:
+      "Energetic, luminous Japanese pop-gouache storybook illustration frame bursting with joyful warmth: cute kawaii bunny mascots, little cat chefs, and smiling tapioca pearl characters peek cheerfully from the framing edges and celebrate the 100% photo-realistic hero product at center with sparkling golden stars, fluttering sakura petals, and warm commercial rim lighting. Strictly NO garbled AI text or distorted brand logos anywhere in the background.",
+  },
+] as const;
+
+export function isKawaiiHybridStyleText(text?: string | null): boolean {
+  if (!text) return false;
+  const lower = text.toLowerCase();
+  const strongSignals = [
+    "hybrid commercial food & beverage illustration",
+    "kawaii japanese mascot",
+    "photo-real hybrid",
+    "japanese hand-drawn watercolor & gouache",
+    "tapioca pearl spirits",
+    "sunny sakura cafe & mascot party",
+    "pastel watercolor tea house & pearl spirits",
+    "vibrant pop-gouache festival frame",
+    "日系手繪公仔互動美食風",
+    "珍珠精靈",
+  ];
+  if (strongSignals.some((s) => lower.includes(s))) return true;
+  const hasKawaiiJp =
+    (lower.includes("japanese") || lower.includes("日系") || lower.includes("kawaii")) &&
+    (lower.includes("watercolor") || lower.includes("gouache") || lower.includes("水彩") || lower.includes("手繪")) &&
+    (lower.includes("mascot") || lower.includes("bunny") || lower.includes("cat chef") || lower.includes("公仔") || lower.includes("吉祥物"));
+  return hasKawaiiJp;
+}
+
 export function getMasterVariantStyles(
   productCategory?: ProductCategory,
   contextText?: string
 ): readonly MasterVariantStyleSpec[] {
+  if (isKawaiiHybridStyleText(contextText)) {
+    return KAWAII_HYBRID_MASTER_VARIANT_STYLES;
+  }
   return resolveEffectiveCategory(productCategory, contextText) === "snack"
     ? SNACK_MASTER_VARIANT_STYLES
     : MASTER_VARIANT_STYLES;
@@ -630,6 +691,13 @@ const FOOD_CONTAINER_FREE_EXTRACTION_RULE = [
   "- Render ONLY the pure extracted food item floating dynamically in mid-air inside the vibrant new scene — strictly ZERO wicker basket, ZERO bamboo tray, ZERO paper liner, ZERO plate, ZERO bowl, ZERO container, and ZERO wooden/stone tabletop or countertop.",
 ].join("\n");
 
+const KAWAII_HYBRID_PHOTO_DIRECTION = [
+  "HYBRID PHOTO-REALISTIC HERO + JAPANESE WATERCOLOR STORYBOOK BENCHMARK (CRITICAL):",
+  "- HERO PRODUCT FIDELITY: Keep the uploaded hero drink or snack 100% PHOTO-REALISTIC with mouthwatering textures, glistening highlights, crisp commercial optics, and true-to-life culinary colors as the central focal point — DO NOT turn the uploaded hero food/drink itself into a flat cartoon!",
+  "- ILLUSTRATED MASCOT WORLD: Seamlessly blend the photo-realistic hero product into a bright, warm Japanese hand-drawn watercolor & gouache storybook illustration world where cheerful kawaii Japanese animal mascots (cute bunny characters, little cat chefs, and smiling tapioca pearl spirits) joyfully interact around the hero product — reaching out, cheering, and celebrating.",
+  "- ZERO GARBLED BACKGROUND TEXT: Strictly NO garbled AI text, NO fake Japanese/English shop signage lettering, and NO distorted or hallucinated brand logos anywhere in the background.",
+].join("\n");
+
 /**
  * Builds a strictly English-directed commercial prompt for generating one of the 3
  * 4K 1:1 Safe-Margin Master Graphic variants (supports Beverages & Snacks + EN/ES/Bilingual copy).
@@ -652,6 +720,10 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
       `${drinkNameEn} ${ingredientsEn} ${atmosphereEn}`
     ) === "snack";
 
+  const isKawaiiHybrid =
+    isKawaiiHybridStyleText(atmosphereEn) ||
+    isKawaiiHybridStyleText(variant.styleLabel) ||
+    isKawaiiHybridStyleText(variant.artDirectionEn);
   const stripContainers = requestsContainerRemoval(atmosphereEn);
 
   const isHot =
@@ -679,8 +751,8 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
           "- Do NOT translate, alter, or add any extra words, subtext, prices, badges, or watermarks beyond this exact provided copy.",
         ].join("\n")
       : isSnack
-        ? "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, logos, badges, or watermarks anywhere in the image. Keep the scene 100% pure editorial food photography."
-        : "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, badges, or watermarks anywhere in the image. The ONLY text visible must be the untouched original brand logo already printed on the beverage cup.";
+        ? "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, logos, badges, or watermarks anywhere in the image. Keep the background completely free of garbled text or signage."
+        : "NO ADDED TYPOGRAPHY: Do NOT add any marketing text, headlines, slogans, labels, logos, badges, or watermarks anywhere in the image. The ONLY text visible must be the untouched original brand logo already printed on the beverage cup.";
 
   const preservationRule = isSnack
     ? stripContainers
@@ -688,16 +760,18 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
       : FOOD_PRESERVATION_RULE
     : CUP_AND_LOGO_PRESERVATION_RULE;
 
-  const photoDirection = stripContainers
-    ? "PHOTOGRAPHY & LIGHTING BENCHMARK: Bright, vibrant, high-key commercial advertising photography with razor-sharp edge-to-edge clarity on the floating hero product, crisp specular highlights, and zero tabletops, baskets, trays, or dark heavy shadows."
-    : isSnack
-      ? SHARED_FOOD_PHOTOGRAPHY_DIRECTION
-      : SHARED_PHOTOGRAPHY_DIRECTION;
+  const photoDirection = isKawaiiHybrid
+    ? KAWAII_HYBRID_PHOTO_DIRECTION
+    : stripContainers
+      ? "PHOTOGRAPHY & LIGHTING BENCHMARK: Bright, vibrant, high-key commercial advertising photography with razor-sharp edge-to-edge clarity on the floating hero product, crisp specular highlights, and zero tabletops, baskets, trays, or dark heavy shadows."
+      : isSnack
+        ? SHARED_FOOD_PHOTOGRAPHY_DIRECTION
+        : SHARED_PHOTOGRAPHY_DIRECTION;
 
   return [
     `COMMERCIAL 4K MASTER CAMPAIGN GRAPHIC — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
     `HERO PRODUCT: ${drinkNameEn || (isSnack ? "Artisan specialty pastry / snack" : "Artisan specialty beverage")}${ingredientsEn ? ` featuring ${ingredientsEn}` : ""}.`,
-    stripContainers
+    stripContainers && !isKawaiiHybrid
       ? "FLOATING COMPOSITION OVERRIDE: Ignore any tabletop or wooden/stone surface directives; stage ONLY the pure extracted hero product floating dynamically in mid-air."
       : `VARIANT VISUAL STYLE: ${variant.artDirectionEn}`,
     atmosphereEn
@@ -710,7 +784,9 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
     SAFE_MARGIN_COMPOSITION_RULE,
     preservationRule,
     typographyBlock,
-    "ASPECT RATIO & FINISH: 1:1 square ultra-crisp commercial advertising master photograph, clean photorealistic color grading, zero AI artifacts, zero borders or frames.",
+    isKawaiiHybrid
+      ? "ASPECT RATIO & FINISH: 1:1 square ultra-crisp hybrid commercial campaign illustration + photo-realistic hero product, luminous warm watercolor & gouache finish, zero garbled AI text, zero distorted logos, zero borders or frames."
+      : "ASPECT RATIO & FINISH: 1:1 square ultra-crisp commercial advertising master photograph, clean photorealistic color grading, zero AI artifacts, zero borders or frames.",
   ].join("\n\n");
 }
 
@@ -756,6 +832,9 @@ export function buildMasterRevisionPrompt(
     ) === "snack";
 
   const combinedRev = `${translatedRevisionEn} ${negativeConstraintsEn ?? ""} ${variant.artDirectionEn}`;
+  const isKawaiiHybrid =
+    isKawaiiHybridStyleText(combinedRev) ||
+    isKawaiiHybridStyleText(variant.styleLabel);
   const stripContainers = requestsContainerRemoval(combinedRev);
   const isFloatingOrNoSurface =
     stripContainers || revisionRequestsNoSurfaceOrContainers(combinedRev);
@@ -797,14 +876,18 @@ export function buildMasterRevisionPrompt(
   const negativeBlock = [
     "STRICT NEGATIVE CONSTRAINTS (MUST OBEY 100%):",
     negativeConstraintsEn?.trim() ||
-      (isFloatingOrNoSurface
-        ? "Floating dynamic hero composition in a bright, luminous, colorful world — strictly NO wicker baskets, NO bamboo trays, NO paper liners, NO wooden tables, NO dark wood, NO stone/slate/marble countertops, NO plates, NO bowls, NO containers, NO dark gloomy shadows, NO rigid dark studio backdrops."
-        : "Strictly discard any previous unwanted tabletops, baskets, trays, paper liners, plates, dark backgrounds, or rigid studio clutter not requested in the revision instruction."),
+      (isKawaiiHybrid
+        ? "Strictly NO garbled AI text, NO fake storefront signage lettering, NO distorted brand logos, NO dark gloomy shadows, and NO cartoonizing the photo-realistic hero drink or snack."
+        : isFloatingOrNoSurface
+          ? "Floating dynamic hero composition in a bright, luminous, colorful world — strictly NO wicker baskets, NO bamboo trays, NO paper liners, NO wooden tables, NO dark wood, NO stone/slate/marble countertops, NO plates, NO bowls, NO containers, NO dark gloomy shadows, NO rigid dark studio backdrops."
+          : "Strictly discard any previous unwanted tabletops, baskets, trays, paper liners, plates, dark backgrounds, or rigid studio clutter not requested in the revision instruction."),
   ].join("\n");
 
-  const lightingAndFinish = isFloatingOrNoSurface
-    ? "LIGHTING & COMMERCIAL FINISH: Bright, luminous, joyful high-key commercial campaign lighting with crisp clean highlights on the floating hero product, rich harmonious vibrant colors, razor-sharp hero clarity, zero murky shadows, zero frames or borders."
-    : "LIGHTING & COMMERCIAL FINISH: High-end commercial advertising lighting tailored 100% to the user's revised creative direction, crisp edge-to-edge clarity on the hero product, balanced highlights, zero AI artifacts, zero borders or frames.";
+  const lightingAndFinish = isKawaiiHybrid
+    ? KAWAII_HYBRID_PHOTO_DIRECTION
+    : isFloatingOrNoSurface
+      ? "LIGHTING & COMMERCIAL FINISH: Bright, luminous, joyful high-key commercial campaign lighting with crisp clean highlights on the floating hero product, rich harmonious vibrant colors, razor-sharp hero clarity, zero murky shadows, zero frames or borders."
+      : "LIGHTING & COMMERCIAL FINISH: High-end commercial advertising lighting tailored 100% to the user's revised creative direction, crisp edge-to-edge clarity on the hero product, balanced highlights, zero AI artifacts, zero borders or frames.";
 
   return [
     `FRESH 4K MASTER GRAPHIC REDESIGN FROM CLEAN CUTOUT — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
