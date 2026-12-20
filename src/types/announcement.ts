@@ -2,6 +2,7 @@ import type {
   BilingualText,
   ExportedDriveSubfolder,
   ExportItemProgress,
+  GotchaIllustrationMotifId,
 } from "./studio";
 
 export type StudioMode = "beverage" | "announcement";
@@ -157,6 +158,7 @@ export interface AnnouncementWorkspaceState {
   projectId?: string;
   illustrationTheme: AnnouncementIllustrationTheme;
   customScenePrompt: string;
+  selectedBrandMotifs?: GotchaIllustrationMotifId[];
   category: AnnouncementCategory;
   tone: AnnouncementTone;
   festiveHeadlineInput: string;

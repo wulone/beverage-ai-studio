@@ -50,6 +50,7 @@ export function createInitialWorkspaceState(): StudioWorkspaceState {
     atmosphereInput: "",
     temperature: "auto",
     atmospherePrompt: null,
+    selectedBrandMotifs: [],
     includeMarketingCopy: false,
     posterLanguage: "en",
     copyInputZhTW: "",

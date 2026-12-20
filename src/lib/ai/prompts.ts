@@ -1,5 +1,6 @@
 import type {
   CopywritingRequest,
+  GotchaIllustrationMotifId,
   MasterVariantIndex,
   PosterCopyLanguage,
   ProductCategory,
@@ -7,6 +8,7 @@ import type {
   VideoAspectRatio,
   VideoMotionPreset,
 } from "@/types/studio";
+import { buildBrandMotifsPromptBlock } from "@/lib/brand/illustration-motifs";
 
 export function parseProductCategory(raw?: string | null): ProductCategory {
   const normalized = (raw ?? "auto").trim().toLowerCase();
@@ -509,6 +511,7 @@ export interface MasterGraphicPromptParams {
   copyLanguage?: PosterCopyLanguage;
   isHotDrink?: boolean;
   productCategory?: ProductCategory;
+  brandMotifs?: GotchaIllustrationMotifId[];
 }
 
 function describeCopyLanguageDirective(lang?: PosterCopyLanguage): string {
@@ -712,6 +715,7 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
     copyEn,
     copyLanguage,
     productCategory,
+    brandMotifs = [],
   } = params;
 
   const isSnack =
@@ -768,6 +772,11 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
         ? SHARED_FOOD_PHOTOGRAPHY_DIRECTION
         : SHARED_PHOTOGRAPHY_DIRECTION;
 
+  const brandMotifsBlock = buildBrandMotifsPromptBlock(brandMotifs, {
+    context: "promo",
+    styleHint: isKawaiiHybrid ? "kawaii-hybrid" : "editorial-photo",
+  });
+
   return [
     `COMMERCIAL 4K MASTER CAMPAIGN GRAPHIC — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
     `HERO PRODUCT: ${drinkNameEn || (isSnack ? "Artisan specialty pastry / snack" : "Artisan specialty beverage")}${ingredientsEn ? ` featuring ${ingredientsEn}` : ""}.`,
@@ -779,15 +788,18 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
       : isSnack
         ? "CUSTOM ATMOSPHERE & MOOD DIRECTION: Warm, appetizing, ultra-crisp artisan bakery / culinary editorial campaign mood."
         : "CUSTOM ATMOSPHERE & MOOD DIRECTION: Fresh, luminous, appetizing modern specialty beverage campaign mood.",
+    brandMotifsBlock,
     photoDirection,
     temperatureDetail,
     SAFE_MARGIN_COMPOSITION_RULE,
     preservationRule,
     typographyBlock,
-    isKawaiiHybrid
-      ? "ASPECT RATIO & FINISH: 1:1 square ultra-crisp hybrid commercial campaign illustration + photo-realistic hero product, luminous warm watercolor & gouache finish, zero garbled AI text, zero distorted logos, zero borders or frames."
+    isKawaiiHybrid || brandMotifs.length > 0
+      ? "ASPECT RATIO & FINISH: 1:1 square ultra-crisp hybrid commercial campaign artwork keeping the hero product 100% photo-realistic and appetizing, harmoniously blended with any selected GOTCHA illustration motifs, zero garbled AI text, zero distorted logos, zero borders or frames."
       : "ASPECT RATIO & FINISH: 1:1 square ultra-crisp commercial advertising master photograph, clean photorealistic color grading, zero AI artifacts, zero borders or frames.",
-  ].join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export interface MasterRevisionPromptParams {
@@ -800,6 +812,7 @@ export interface MasterRevisionPromptParams {
   copyEn: string;
   copyLanguage?: PosterCopyLanguage;
   productCategory?: ProductCategory;
+  brandMotifs?: GotchaIllustrationMotifId[];
 }
 
 /**
@@ -823,6 +836,7 @@ export function buildMasterRevisionPrompt(
     copyEn,
     copyLanguage,
     productCategory,
+    brandMotifs = [],
   } = params;
 
   const isSnack =
@@ -889,6 +903,11 @@ export function buildMasterRevisionPrompt(
       ? "LIGHTING & COMMERCIAL FINISH: Bright, luminous, joyful high-key commercial campaign lighting with crisp clean highlights on the floating hero product, rich harmonious vibrant colors, razor-sharp hero clarity, zero murky shadows, zero frames or borders."
       : "LIGHTING & COMMERCIAL FINISH: High-end commercial advertising lighting tailored 100% to the user's revised creative direction, crisp edge-to-edge clarity on the hero product, balanced highlights, zero AI artifacts, zero borders or frames.";
 
+  const brandMotifsBlock = buildBrandMotifsPromptBlock(brandMotifs, {
+    context: "promo",
+    styleHint: isKawaiiHybrid ? "kawaii-hybrid" : "editorial-photo",
+  });
+
   return [
     `FRESH 4K MASTER GRAPHIC REDESIGN FROM CLEAN CUTOUT — VARIANT ${variant.variantIndex}: ${variant.styleLabel.toUpperCase()}`,
     stripContainers
@@ -896,6 +915,7 @@ export function buildMasterRevisionPrompt(
       : "REFERENCE IMAGE RULE: The attached image is the clean, background-free 4K transparent product cutout. Build an ENTIRELY NEW background world from scratch around this exact cutout — ZERO carryover from any previous dark tabletop, tray, or old atmosphere.",
     `PRIMARY CREATIVE DIRECTION (100% OVERRIDE — HIGHEST PRIORITY): ${translatedRevisionEn}`,
     `VARIANT ${variant.variantIndex} ART DIRECTION (${variant.styleLabel}): ${variant.artDirectionEn}`,
+    brandMotifsBlock,
     `HERO PRODUCT: ${drinkNameEn || (isSnack ? "Artisan specialty snack / pastry" : "Artisan specialty beverage")}${ingredientsEn ? ` featuring ${ingredientsEn}` : ""}.`,
     negativeBlock,
     lightingAndFinish,

@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type { AtmosphereResponse, StudioTemperature } from "@/types/studio";
 import { BilingualPromptPanel } from "./BilingualPromptPanel";
+import { BrandMotifsSelector } from "./BrandMotifsSelector";
 import { parseApiError } from "./deliverables";
 
 interface Step3AtmosphereProps {
@@ -369,6 +370,14 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
               </div>
             </button>
           </div>
+
+          {/* Universal GOTCHA Brand Illustration Elements Multi-Select Bar */}
+          <BrandMotifsSelector
+            selected={state.selectedBrandMotifs ?? []}
+            onChange={(next) => updateState({ selectedBrandMotifs: next })}
+            disabled={loading}
+            accentTone="amber"
+          />
 
           {/* Custom Atmosphere Textarea */}
           <div className="space-y-2.5">

@@ -21,6 +21,11 @@ import {
 } from "@/lib/ai/gemini-client";
 import { resizeTo4kSquareMasterPng } from "@/lib/ai/image-utils";
 import { buildEnglishNormalizationPrompt } from "@/lib/ai/prompts";
+import {
+  buildBrandMotifsPromptBlock,
+  parseGotchaMotifs,
+  type GotchaIllustrationMotifId,
+} from "@/lib/brand/illustration-motifs";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -243,6 +248,7 @@ function buildIllustrationBgPrompt(params: {
   bgPromptEn: string;
   selectedPaletteHex: string;
   revisionInstructionEn?: string;
+  brandMotifs?: GotchaIllustrationMotifId[];
 }): string {
   const {
     theme,
@@ -254,10 +260,16 @@ function buildIllustrationBgPrompt(params: {
     bgPromptEn,
     selectedPaletteHex,
     revisionInstructionEn,
+    brandMotifs = [],
   } = params;
 
   const recipe = THEME_RECIPES[theme];
   const editorialCream = isEditorialCreamTheme(theme);
+  const motifsBlock = buildBrandMotifsPromptBlock(brandMotifs, {
+    context: "announcement",
+    styleHint: editorialCream ? "editorial-cream" : "storybook-3d",
+    activeTheme: theme,
+  });
 
   // For the two dedicated cream editorial/doodle presets (`orlando-vintage` & `hand-drawn-doodle`),
   // ALWAYS render the clean warm cream (#F7F4EB) editorial illustration aesthetic with top 65% clean
@@ -269,7 +281,8 @@ function buildIllustrationBgPrompt(params: {
         : "ART STYLE & VISUAL QUALITY (BOUTIQUE HAND-DRAWN EMOJI & TEA DOODLE POSTER): Charming, warm hand-drawn editorial stationery illustration on solid warm cream paper (#F7F4EB) with expressive fine dark-ink linework filled with soft sage green (#4E8D7C), dark forest green (#284B3E), warm terracotta orange (#D97A4A), and soft butter yellow. NO 3D CGI, NO dark backgrounds, NO photo mockups—pure 1:1 edge-to-edge cream editorial doodle artwork.",
       `PRIMARY EDITORIAL DESIGN (${recipe.labelEn}): ${recipe.charactersAndPropsEn}`,
       `COMPOSITION VARIANT: ${variant.compositionDirectiveEn}`,
-      "STRICT TOP-65% CLEAN CREAM CANVAS RULE (MANDATORY): Leave the ENTIRE TOP 65% CENTER AREA pure, flat, spotless warm cream (#F7F4EB) completely free of characters, banners, megaphones, lines, or solid illustrations—our lossless Sharp engine composites the exact official transparent GOTCHA PNG logo at top-center (top 4%) and sharp dark forest-green (#284B3E) & warm terracotta (#D97A4A) editorial serif typography directly onto that clean cream space! Keep all major Orlando landmarks or doodle mascot trios anchored cleanly in the BOTTOM 28%–30% band (leaving the very bottom 5% clean for our Sharp dark forest-green #284B3E footer bar).",
+      motifsBlock,
+      "STRICT TOP-65% CLEAN CREAM CANVAS RULE (MANDATORY): Leave the ENTIRE TOP 65% CENTER AREA pure, flat, spotless warm cream (#F7F4EB) completely free of characters, banners, megaphones, lines, or solid illustrations—our lossless Sharp engine composites the exact official transparent GOTCHA PNG logo at top-center (top 3.5%) and sharp dark forest-green (#284B3E) & warm terracotta (#D97A4A) editorial serif typography directly onto that clean cream space! Keep all major Orlando landmarks or doodle mascot trios anchored cleanly in the BOTTOM 28%–30% band (leaving the very bottom 5% clean for our Sharp dark forest-green #284B3E footer bar).",
       `COLOR PALETTE: ${recipe.paletteMoodEn}`,
       "STRICT ZERO-TEXT & ZERO-LOGO PROHIBITION (ABSOLUTE BRAND PROTECTION RULE): DO NOT draw, paint, write, or hallucinate ANY text, words, letters, numbers, dates, Chinese characters ('嗑茶' / '嚐茶'), brand names ('GOTCHA'), 'IMPORTANT ANNOUNCEMENT', 'ORLANDO FLORIDA', 'HI!', 'THANK YOU!', footer text, logos, emblems, or watermarks ANYWHERE in the image! Every park sign, speech bubble, boba cup, and top header must be 100% BLANK of text and logos—our server-side Sharp engine composites the exact verified transparent GOTCHA PNG logo and razor-sharp editorial typography separately with zero distortion.",
     ];
@@ -302,6 +315,7 @@ function buildIllustrationBgPrompt(params: {
     "ART STYLE & VISUAL QUALITY (COMMERCIAL 3D STORYBOOK POSTER): Vibrant 3D-inspired Pixar/Disney storybook gouache illustration, rich warm cinematic lighting, joyful expressive smiling characters, dynamic layered perspective (foreground corners, midground side framing, dreamy background sky), sparkling golden bokeh and festive atmosphere, commercial tea shop poster quality. Full-bleed 1:1 square artwork extending seamlessly to all four edges with zero white borders, zero mockups, and zero flat clip-art look.",
     primarySceneBlock,
     `COMPOSITION & LIGHTING VARIANT: ${variant.compositionDirectiveEn}`,
+    motifsBlock,
     "LIVELY PERIMETER FRAMING + CLEAN CENTER TEXT CANVAS (CRITICAL LAYOUT RULE): Limit the scene to 3–4 cohesive illustrated elements (never cram 8 objects into the middle!). Position ALL characters, boba mascots, sleighs, snowmen, and pine trees dynamically around the OUTER LEFT/RIGHT EDGES, BOTTOM CORNERS, and UPPER-LEFT / UPPER-RIGHT SKY CORNERS. Keep (1) the TOP-CENTER 18% HEADER AREA (for the GOTCHA logo) and (2) the CENTER 45% AREA completely clean, softly lit, and free of solid characters, tables, trees, or cluttered props—filled only with smooth glowing sky/atmosphere and gentle soft-focus bokeh so large overlaid announcement typography is crystal clear and effortless to read!",
     `COLOR HARMONY: ${paletteBlock} Harmonize naturally with GOTCHA brand palette anchors — Primary Teal ${GOTCHA_BRAND_PALETTE.primaryTeal.hex}, Charcoal ${GOTCHA_BRAND_PALETTE.charcoalGrey.hex}, and Crisp White ${GOTCHA_BRAND_PALETTE.pureWhite.hex} (preferred emphasis: ${selectedPaletteHex}).`,
     `POSTER CONTEXT: Commercial boba shop announcement ("${category}", mood "${tone}"). ${!hasCustomScene && bgPromptEn ? `Additional creative direction: ${bgPromptEn}` : ""}`,
@@ -320,9 +334,8 @@ function buildIllustrationBgPrompt(params: {
 /**
  * POST /api/announcement/generate-bg
  * Generates 3 lively, distinct 4K (3840x3840) full-bleed 3D-inspired Pixar/Disney
- * storybook commercial beverage poster backgrounds with 3–4 cohesive perimeter
- * elements, clean top-center 18% & center 45% text canvas, 100% custom prompt
- * priority, and ZERO AI-drawn logos or text.
+ * storybook or warm cream editorial commercial beverage poster backgrounds with
+ * optional blended GOTCHA brand illustration motifs and ZERO AI-drawn logos or text.
  */
 export async function POST(req: NextRequest): Promise<Response> {
   try {
@@ -334,6 +347,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     const customSceneRaw = String(
       formData.get("customScenePrompt") ?? ""
     ).trim();
+    const brandMotifs = parseGotchaMotifs(formData.get("brandMotifs"));
     const category = String(formData.get("category") ?? "holiday-hours").trim();
     const tone = String(formData.get("tone") ?? "festive-editorial").trim();
     const bgPromptEnInput = String(formData.get("bgPromptEn") ?? "").trim();
@@ -475,6 +489,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           bgPromptEn: resolvedBgPromptEn,
           selectedPaletteHex,
           revisionInstructionEn: translatedRevisionEn,
+          brandMotifs,
         });
 
         const parts: Array<

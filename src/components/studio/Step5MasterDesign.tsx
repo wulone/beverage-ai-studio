@@ -60,6 +60,7 @@ import type {
   GenerateMasterResponse,
   MasterVariant,
 } from "@/types/studio";
+import { BrandMotifsSelector } from "./BrandMotifsSelector";
 import { parseApiError } from "./deliverables";
 
 interface Step5MasterDesignProps {
@@ -371,6 +372,10 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         "copyEn",
         state.includeMarketingCopy ? activeMarketingCopy : ""
       );
+      formData.append(
+        "brandMotifs",
+        JSON.stringify(state.selectedBrandMotifs ?? [])
+      );
       formData.append("mode", effectiveMode);
 
       if (effectiveMode === "revise") {
@@ -679,6 +684,14 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   {KAWAII_HYBRID_PRESET.labelEn} ({KAWAII_HYBRID_PRESET.labelZh})
                 </button>
               </div>
+              {/* Universal GOTCHA Brand Illustration Elements Multi-Select Bar */}
+              <BrandMotifsSelector
+                compact
+                selected={state.selectedBrandMotifs ?? []}
+                onChange={(next) => updateState({ selectedBrandMotifs: next })}
+                disabled={isGenerating}
+                accentTone="amber"
+              />
               <Textarea
                 id="step5-atmosphere-editable"
                 rows={3}

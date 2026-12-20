@@ -87,6 +87,7 @@ import type {
   ExportStreamEvent,
 } from "@/types/studio";
 import { BilingualPromptPanel } from "./BilingualPromptPanel";
+import { BrandMotifsSelector } from "./BrandMotifsSelector";
 import {
   CLIENT_DELIVERABLE_SPECS,
   DEFAULT_DRIVE_FOLDER_ID,
@@ -441,6 +442,7 @@ function createInitialAnnouncementState(
   return {
     illustrationTheme: defaultTheme.id,
     customScenePrompt: scenePrompt,
+    selectedBrandMotifs: [],
     category: "holiday-hours",
     tone: "festive-editorial",
     festiveHeadlineInput: formatted.festiveHeadlineInput,
@@ -1508,6 +1510,10 @@ export function AnnouncementStudio({
       if (trimmedCustomScene) {
         formData.append("prioritizeCustomScene", "true");
       }
+      formData.append(
+        "brandMotifs",
+        JSON.stringify(state.selectedBrandMotifs ?? [])
+      );
       formData.append("category", state.category);
       formData.append("tone", state.tone);
       formData.append(
@@ -2264,6 +2270,15 @@ export function AnnouncementStudio({
               })}
             </div>
           </div>
+
+          {/* Universal GOTCHA Brand Illustration Elements Multi-Select Bar */}
+          <BrandMotifsSelector
+            selected={state.selectedBrandMotifs ?? []}
+            onChange={(next) => updateState({ selectedBrandMotifs: next })}
+            disabled={isGeneratingBg || isRevisingBg}
+            activeTheme={state.illustrationTheme}
+            accentTone="teal"
+          />
 
           {/* Custom Scene / Mascot Character Prompt Input */}
           <div className="space-y-2.5 rounded-xl border border-[#4E8D7C]/35 bg-[#4E8D7C]/[0.05] p-3.5">

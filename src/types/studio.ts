@@ -173,6 +173,13 @@ export type StudioStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type StudioTemperature = "cold" | "hot" | "auto";
 
+export type GotchaIllustrationMotifId =
+  | "pearls-tea-mascots"
+  | "boba-cup-doodles"
+  | "orlando-landmarks"
+  | "seasonal-holiday"
+  | "hearts-sparkles-bubbles";
+
 export interface StudioWorkspaceState {
   projectId?: string;
   projectCreatedAt?: string;
@@ -192,6 +199,7 @@ export interface StudioWorkspaceState {
   atmosphereInput: string;
   temperature: StudioTemperature;
   atmospherePrompt: BilingualText | null;
+  selectedBrandMotifs?: GotchaIllustrationMotifId[];
   includeMarketingCopy: boolean;
   posterLanguage?: PosterCopyLanguage;
   copyInputZhTW: string;

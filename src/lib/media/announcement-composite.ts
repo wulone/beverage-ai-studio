@@ -357,20 +357,15 @@ export async function compositeAnnouncementMaster4k(
     theme === "hand-drawn-doodle";
 
   // 2. Prepare exact uploaded GOTCHA PNG logo (strict aspect ratio, zero distortion)
-  // - Editorial Cream Themes: Vertical Stacked Logo = 18% of canvas height (~691px) at top 4%
-  // - 3D Storybook Themes: Vertical Stacked Logo = 19% (~730px) at top 3.5%
-  // - Horizontal Banner Logo: 36%–38% of canvas width
+  // - Vertical Stacked Logo: 19% of canvas height (~730px on 3840px) at top 3.5%
+  // - Horizontal Banner Logo: 38% of canvas width (~1460px on 3840px) at top 3.5%
   let preparedLogo: { buffer: Buffer; width: number; height: number } | null =
     null;
 
   if (logoBuffer && logoBuffer.byteLength > 0) {
-    const targetVerticalH = Math.round(
-      CANVAS_SIZE * (isEditorialCream ? 0.18 : 0.19)
-    );
+    const targetVerticalH = Math.round(CANVAS_SIZE * 0.19);
     const maxVerticalW = Math.round(CANVAS_SIZE * 0.46); // generous safety width cap
-    const targetHorizontalW = Math.round(
-      CANVAS_SIZE * (isEditorialCream ? 0.36 : 0.38)
-    );
+    const targetHorizontalW = Math.round(CANVAS_SIZE * 0.38);
     const maxHorizontalH = Math.round(CANVAS_SIZE * 0.24); // generous safety height cap
 
     const resizeBox =
@@ -519,9 +514,7 @@ export async function compositeAnnouncementMaster4k(
   const centerX = CANVAS_SIZE / 2;
   const safeTop = SAFE_ORIGIN;
   const safeBottom = SAFE_ORIGIN + SAFE_SIZE;
-  const logoEdgeMargin = Math.round(
-    CANVAS_SIZE * (isEditorialCream ? 0.04 : 0.035)
-  ); // 4% (154px) for editorial cream themes; 3.5% (134px) for 3D storybook
+  const logoEdgeMargin = Math.round(CANVAS_SIZE * 0.035); // 3.5% (134px on 3840px) across all themes
 
   const logoTopY =
     preparedLogo && logoPosition === "top-center"

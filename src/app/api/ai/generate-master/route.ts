@@ -30,6 +30,7 @@ import {
   parseProductCategory,
   type MasterVariantStyleSpec,
 } from "@/lib/ai/prompts";
+import { parseGotchaMotifs } from "@/lib/brand/illustration-motifs";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -125,6 +126,7 @@ export async function POST(req: NextRequest) {
       rawCopyLang === "es" || rawCopyLang === "en-es" || rawCopyLang === "en-zh"
         ? rawCopyLang
         : "en";
+    const brandMotifs = parseGotchaMotifs(formData.get("brandMotifs"));
 
     const rawMode = String(formData.get("mode") ?? "initial")
       .trim()
@@ -276,6 +278,7 @@ export async function POST(req: NextRequest) {
                 copyEn,
                 copyLanguage,
                 productCategory,
+                brandMotifs,
               })
             : buildMasterGraphicPrompt({
                 variant,
@@ -286,6 +289,7 @@ export async function POST(req: NextRequest) {
                 copyEn,
                 copyLanguage,
                 productCategory,
+                brandMotifs,
               });
 
         const parts: Array<
