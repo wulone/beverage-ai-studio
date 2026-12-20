@@ -63,6 +63,8 @@ export interface BrandAssetsListResponse {
 
 export type AnnouncementIllustrationTheme =
   | "classic-boba"
+  | "orlando-vintage"
+  | "hand-drawn-doodle"
   | "christmas-winter"
   | "thanksgiving-harvest"
   | "halloween-spooky"

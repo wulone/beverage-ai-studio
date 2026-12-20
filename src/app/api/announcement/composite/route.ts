@@ -18,6 +18,8 @@ export const maxDuration = 120;
 
 const VALID_THEMES: readonly AnnouncementIllustrationTheme[] = [
   "classic-boba",
+  "orlando-vintage",
+  "hand-drawn-doodle",
   "christmas-winter",
   "thanksgiving-harvest",
   "halloween-spooky",

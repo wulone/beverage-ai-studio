@@ -14,6 +14,7 @@ import {
   Ghost,
   Gift,
   ImagePlus,
+  Landmark,
   Layers,
   Leaf,
   Loader2,
@@ -22,6 +23,7 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
+  Smile,
   Sparkles,
   Trash2,
   Upload,
@@ -147,8 +149,71 @@ const ILLUSTRATION_THEMES: Array<{
   description: string;
   sampleCopy: TrilingualPosterFields;
   sampleCustomScene: string;
-  icon: "boba" | "christmas" | "thanksgiving" | "halloween" | "lunar";
+  icon:
+    | "boba"
+    | "orlando"
+    | "doodle"
+    | "christmas"
+    | "thanksgiving"
+    | "halloween"
+    | "lunar";
 }> = [
+  {
+    id: "orlando-vintage",
+    labelEn: "Orlando Vintage Line-Art",
+    labelZh: "奧蘭多在地復古手繪風",
+    accentBg: "from-[#F7F4EB] via-[#4E8D7C]/15 to-[#284B3E]/20",
+    description:
+      "Warm cream (#F7F4EB) double-bordered editorial poster with Lake Eola fountain, Ferris wheel, palms & #284B3E serif typography.",
+    sampleCopy: {
+      headlineEn: "IMPORTANT ANNOUNCEMENT",
+      headlineEs: "AVISO IMPORTANTE",
+      headlineZhTW: "重要營業公告",
+      ribbonEn: "Thank you for your continued support!",
+      ribbonEs: "¡Gracias por su continuo apoyo!",
+      ribbonZhTW: "感謝您一直以來的支持與喜愛！",
+      detailsEn:
+        "Please check the details below for our updated store hours and service information.",
+      detailsEs:
+        "Por favor consulte los detalles a continuación para conocer nuestro horario actualizado.",
+      detailsZhTW:
+        "請查閱下方最新門市營業時間與服務異動資訊，期待很快再為您奉上好茶。",
+      footerEn: "LOCAL TEA SHOP · ORLANDO, FL",
+      footerEs: "TIENDA DE TÉ LOCAL · ORLANDO, FL",
+      footerZhTW: "LOCAL TEA SHOP · ORLANDO, FL",
+    },
+    sampleCustomScene:
+      "暖奶油紙質 (#F7F4EB) 雙細框復古編輯風海報、茶葉枝枒點綴、底部奧蘭多地標手繪線條插畫（伊奧拉湖噴泉、摩天輪、棕櫚樹、天際線與微笑外帶珍奶杯）與深森林綠底欄",
+    icon: "orlando",
+  },
+  {
+    id: "hand-drawn-doodle",
+    labelEn: "Hand-Drawn Tea Doodle",
+    labelZh: "手繪 Emoji 可愛茶飲風",
+    accentBg: "from-[#F7F4EB] via-[#D97A4A]/15 to-[#4E8D7C]/20",
+    description:
+      "Warm cream (#F7F4EB) editorial stationery framed by smiling boba cups, cute pearl & tea leaf doodles, hearts & sparkles.",
+    sampleCopy: {
+      headlineEn: "IMPORTANT ANNOUNCEMENT",
+      headlineEs: "AVISO IMPORTANTE",
+      headlineZhTW: "門市重要公告",
+      ribbonEn: "Thank you for your continued support!",
+      ribbonEs: "¡Gracias por su continuo apoyo!",
+      ribbonZhTW: "感謝您一直以來的支持與喜愛！",
+      detailsEn:
+        "Please check the details below for our updated store hours and service information.",
+      detailsEs:
+        "Por favor consulte los detalles a continuación para conocer nuestro horario actualizado.",
+      detailsZhTW:
+        "請查閱下方最新門市營業時間與活動資訊，歡迎再來喝杯療癒好茶！",
+      footerEn: "GOOD TEA, GOOD TIME",
+      footerEs: "BUEN TÉ, BUEN MOMENTO",
+      footerZhTW: "GOOD TEA, GOOD TIME · 好茶好時光",
+    },
+    sampleCustomScene:
+      "暖奶油紙底 (#F7F4EB) 可愛手繪 Emoji 插畫風、表情豐富的微笑珍珠角色、珍奶杯與茶葉吉祥物、愛心、暖橘星芒與空白對話框、深森林綠底欄",
+    icon: "doodle",
+  },
   {
     id: "classic-boba",
     labelEn: "Classic Boba Mascot Everyday",
@@ -659,6 +724,10 @@ export function AnnouncementStudio({
   ) => {
     const lang = normalizePosterLanguage(state.displayLanguage);
     const formatted = formatFieldsForLanguage(themeCard.sampleCopy, lang);
+    const isEditorial =
+      themeCard.id === "orlando-vintage" ||
+      themeCard.id === "hand-drawn-doodle";
+
     updateState({
       illustrationTheme: themeCard.id,
       customScenePrompt: themeCard.sampleCustomScene,
@@ -667,6 +736,14 @@ export function AnnouncementStudio({
       ribbonNoticeInput: formatted.ribbonNoticeInput,
       detailsInput: formatted.detailsInput,
       footerInput: formatted.footerInput,
+      ...(isEditorial
+        ? {
+            logoVariant: "primary" as const,
+            logoLayout: "vertical" as const,
+            logoPosition: "top-center" as const,
+            textColorMode: "charcoal" as const,
+          }
+        : {}),
       polishedCopy: buildDraftFromTrilingual(
         themeCard.sampleCopy,
         themeCard.sampleCustomScene
@@ -2112,21 +2189,25 @@ export function AnnouncementStudio({
                 </div>
               )}
             </div>
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               {ILLUSTRATION_THEMES.map((themeCard) => {
                 const isSelected = state.illustrationTheme === themeCard.id;
                 const isCalendarRecommended =
                   calendarRec?.themeId === themeCard.id;
                 const ThemeIcon =
-                  themeCard.icon === "christmas"
-                    ? Gift
-                    : themeCard.icon === "thanksgiving"
-                      ? Leaf
-                      : themeCard.icon === "halloween"
-                        ? Ghost
-                        : themeCard.icon === "lunar"
-                          ? Sparkles
-                          : CupSoda;
+                  themeCard.icon === "orlando"
+                    ? Landmark
+                    : themeCard.icon === "doodle"
+                      ? Smile
+                      : themeCard.icon === "christmas"
+                        ? Gift
+                        : themeCard.icon === "thanksgiving"
+                          ? Leaf
+                          : themeCard.icon === "halloween"
+                            ? Ghost
+                            : themeCard.icon === "lunar"
+                              ? Sparkles
+                              : CupSoda;
                 return (
                   <button
                     key={themeCard.id}

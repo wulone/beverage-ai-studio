@@ -44,6 +44,22 @@ const THEME_RECIPES: Record<
     paletteMoodEn:
       "Warm creamy tea-shop storybook palette harmonized with GOTCHA signature teal green (#4E8D7C), toasted brown-sugar caramel, honey gold, soft sage, and sunlit milk cream.",
   },
+  "orlando-vintage": {
+    labelEn: "Orlando Vintage Line-Art",
+    labelZhTW: "奧蘭多在地復古手繪風",
+    charactersAndPropsEn:
+      "Warm cream (#F7F4EB) vintage editorial poster with a crisp double-line dark forest-green (#284B3E) ornamental inner frame with curved vintage corners, delicate hand-drawn sage-green tea leaf sprigs flanking the upper left and right margins, and a detailed vintage ink line-art + muted sage/terracotta watercolor wash illustration along the BOTTOM 30% depicting Orlando local landmarks: Lake Eola's iconic tiered fountain, the Orlando Ferris wheel, downtown skyline buildings, tropical palm trees, a cheering blank takeaway boba cup, and a dark forest-green wooden park signboard (100% BLANK of text).",
+    paletteMoodEn:
+      "Boutique editorial print palette on warm cream paper (#F7F4EB), accented with dark forest green (#284B3E), muted sage tea green (#4E8D7C), soft warm terracotta orange (#D97A4A), and fine charcoal-green ink linework.",
+  },
+  "hand-drawn-doodle": {
+    labelEn: "Hand-Drawn Tea Doodle",
+    labelZhTW: "手繪 Emoji 可愛茶飲插畫風",
+    charactersAndPropsEn:
+      "Warm cream (#F7F4EB) charming hand-drawn editorial poster framed along the outer left/right edges, upper corners, and BOTTOM 28% by expressive fine-ink doodles in sage green (#4E8D7C), dark forest green (#284B3E), and warm terracotta orange (#D97A4A): cute smiling boba milk tea cups with straws, a joyful waving round tapioca pearl character, a smiling green tea leaf mascot waving cheerfully, tiny terracotta hearts, golden 4-point sparkles, delicate botanical leaf sprigs, and cute blank speech bubbles (100% EMPTY of text).",
+    paletteMoodEn:
+      "Cheerful warm editorial stationery palette on soft warm cream (#F7F4EB), with sage green (#4E8D7C), dark forest green (#284B3E), terracotta orange (#D97A4A), warm butter yellow, and crisp hand-inked outlines.",
+  },
   "christmas-winter": {
     labelEn: "Christmas & Winter Holiday",
     labelZhTW: "聖誕節慶插畫風",
@@ -113,9 +129,69 @@ const BG_VARIANT_SPECS: readonly BgVariantSpec[] = [
   },
 ] as const;
 
+const ORLANDO_VINTAGE_BG_SPECS: readonly BgVariantSpec[] = [
+  {
+    variantIndex: 0,
+    styleLabel: "Lake Eola Fountain & Ferris Wheel Double-Border (Cream)",
+    styleLabelZhTW: "伊奧拉湖噴泉＋摩天輪雙框復古版 (奶油紙底)",
+    surfaceTone: "light",
+    compositionDirectiveEn:
+      "VARIANT 1 — CLASSIC ORLANDO DOUBLE-BORDER EDITORIAL: Flat warm cream paper (#F7F4EB) poster with an elegant thin dark forest-green (#284B3E) double-line inner border featuring curved vintage corners, delicate botanical tea leaf sprigs flanking the upper left and right sides, and a charming vintage ink line-art + soft sage/terracotta watercolor scene strictly along the BOTTOM 30% showing Lake Eola's tiered fountain at center, Orlando skyline & blank cheering boba cup on the left, and the iconic Ferris wheel, palm trees & a BLANK dark forest-green park sign on the right. Keep the entire TOP 65% pure flat spotless cream (#F7F4EB)!",
+  },
+  {
+    variantIndex: 1,
+    styleLabel: "Warm Terracotta Sunset & Orlando Palm Skyline (Cream)",
+    styleLabelZhTW: "暖橘微光與奧蘭多棕櫚天際線版 (奶油紙底)",
+    surfaceTone: "light",
+    compositionDirectiveEn:
+      "VARIANT 2 — PALM SUNSET EDITORIAL LINE-ART: Flat warm cream paper (#F7F4EB) poster with a refined vintage botanical border in dark forest green (#284B3E) and muted terracotta (#D97A4A) corner flourishes. Along the BOTTOM 30%, render delicate fine-pen vintage illustrations of Lake Eola fountain, swaying Florida palm trees, the Ferris wheel silhouetted against a whisper-soft peach-cream horizon, and two blank smiling boba cups clinking in the bottom corners. Keep the entire TOP 65% completely empty, flat, spotless warm cream (#F7F4EB)!",
+  },
+  {
+    variantIndex: 2,
+    styleLabel: "Minimalist Botanical Tea Sprigs & Lake Eola Vignette (Cream)",
+    styleLabelZhTW: "極簡茶葉枝枒與伊奧拉湖素描版 (奶油紙底)",
+    surfaceTone: "light",
+    compositionDirectiveEn:
+      "VARIANT 3 — AIRY BOTANICAL VINTAGE SKETCH: Ultra-clean warm cream (#F7F4EB) artisanal tea-shop print with delicate double-ruled forest-green border, graceful hand-drawn tea leaf sprigs tucking gently along the upper outer margins, and an airy fine-ink architectural sketch of Orlando's Lake Eola fountain, palm trees, Ferris wheel, and downtown skyline tucked neatly across the BOTTOM 28%. Keep the entire TOP 65% 100% spotless warm cream (#F7F4EB) for crisp editorial typography!",
+  },
+] as const;
+
+const HAND_DRAWN_DOODLE_BG_SPECS: readonly BgVariantSpec[] = [
+  {
+    variantIndex: 0,
+    styleLabel: "Mascot Trio & Playful Tea Doodles (Cream Editorial)",
+    styleLabelZhTW: "珍珠、珍奶杯與茶葉三人組手繪版 (奶油紙底)",
+    surfaceTone: "light",
+    compositionDirectiveEn:
+      "VARIANT 1 — KAWAII TEA MASCOT TRIO DOODLE: Clean flat warm cream (#F7F4EB) background with adorable hand-drawn ink & sage-green/terracotta (#4E8D7C / #D97A4A) editorial doodles: along the BOTTOM 28%, draw a cheerful waving round tapioca pearl buddy on the left, a happy smiling blank boba milk tea cup in the middle, and a joyful waving sage-green tea leaf mascot on the right; tuck tiny terracotta hearts, golden 4-point sparkles, dainty botanical tea leaf sprigs, a smiling yellow sun/emoji face, and 1–2 EMPTY blank speech bubbles along the far outer left/right edges and upper outer corners. Keep the ENTIRE TOP-CENTER 65% 100% spotless flat warm cream (#F7F4EB)!",
+  },
+  {
+    variantIndex: 1,
+    styleLabel: "Botanical Tea Leaf Garland & Boba Emoji Frame (Cream)",
+    styleLabelZhTW: "手繪茶葉花環與可愛 Emoji 邊框版 (奶油紙底)",
+    surfaceTone: "light",
+    compositionDirectiveEn:
+      "VARIANT 2 — WHIMSICAL EMOJI & BOTANICAL DOODLE FRAME: Clean flat warm cream (#F7F4EB) stationery poster framed strictly around the outer margins and bottom 28% with charming hand-drawn ink doodles in sage green (#4E8D7C), dark forest green (#284B3E), and terracotta orange (#D97A4A): cute smiling boba cups peeking from the bottom-left and bottom-right corners, dancing tapioca pearls, dainty tea leaf vines, floating terracotta hearts, golden sparkles, and cute blank speech bubbles. Keep the ENTIRE TOP-CENTER 65% completely clean, flat, empty warm cream (#F7F4EB)!",
+  },
+  {
+    variantIndex: 2,
+    styleLabel: "Warm Terracotta Sparkles & Cozy Cafe Doodles (Cream)",
+    styleLabelZhTW: "暖橘星芒與療癒茶飲插畫版 (奶油紙底)",
+    surfaceTone: "light",
+    compositionDirectiveEn:
+      "VARIANT 3 — WARM TERRACOTTA & SAGE CAFE DOODLE: Clean flat warm cream (#F7F4EB) poster decorated around the far outer edges and bottom 28% with lively hand-drawn ink illustrations: smiling iced boba milk tea cups, cheering tea leaf & tapioca pearl characters, playful terracotta-orange hearts and starbursts, sage tea leaf sprigs, and cute blank rounded speech bubbles (ZERO text inside bubbles). Keep the ENTIRE TOP-CENTER 65% pure flat spotless warm cream (#F7F4EB)!",
+  },
+] as const;
+
+function isEditorialCreamTheme(theme: AnnouncementIllustrationTheme): boolean {
+  return theme === "orlando-vintage" || theme === "hand-drawn-doodle";
+}
+
 function parseIllustrationTheme(raw: string): AnnouncementIllustrationTheme {
   const valid: AnnouncementIllustrationTheme[] = [
     "classic-boba",
+    "orlando-vintage",
+    "hand-drawn-doodle",
     "christmas-winter",
     "thanksgiving-harvest",
     "halloween-spooky",
@@ -132,13 +208,13 @@ function buildCustomSceneTranslationPrompt(params: {
   revisionInstruction: string;
 }): string {
   return [
-    "You are an elite Pixar/Disney-inspired commercial storybook art director for a modern boba tea brand.",
-    "Convert the user's custom scene description into a clean, focused, richly layered ENGLISH 3D-storybook illustration directive.",
+    "You are an elite commercial storybook & editorial illustration art director for a modern boba tea brand.",
+    "Convert the user's custom scene description into a clean, focused, ENGLISH illustration directive.",
     "CRITICAL RULES:",
-    "1. `visualSceneEn` MUST faithfully use ONLY the 3–4 cohesive characters, boba mascots, holiday props, and weather/trees the user asked for—DO NOT add extra unrelated clutter like banquet tables, turkey platters, or 8 random objects.",
-    "2. Explicitly arrange those 3–4 elements around the OUTER LEFT/RIGHT EDGES, BOTTOM CORNERS, and UPPER-LEFT / UPPER-RIGHT SKY CORNERS (e.g., flying Santa sleigh gliding through the upper sky corners, snow-dusted pine trees framing the far outer sides, smiling boba & tapioca mascots celebrating in the bottom-left and bottom-right corners) so the TOP-CENTER 18% and CENTER 45% stay completely open, softly lit, and uncluttered for overlaid logo and large announcement typography!",
-    "3. STRIP ALL TEXT, DATES, AND STORE NOTICES from `visualSceneEn` (remove phrases like '公告12/24-12/26店休', 'Closed Dec 24-26', store hours, or greeting text) so the image generator NEVER paints words, dates, or numbers.",
-    "4. `paletteMoodEn`: Craft a vibrant, cinematic storybook color palette matching the user's exact custom scene, harmonized with GOTCHA signature teal (#4E8D7C).",
+    "1. `visualSceneEn` MUST faithfully use ONLY the cohesive characters, landmarks, boba mascots, doodles, or holiday props the user asked for—DO NOT add extra unrelated clutter.",
+    "2. Explicitly arrange those elements around the OUTER LEFT/RIGHT EDGES, BOTTOM 28%–30% BAND, and UPPER-LEFT / UPPER-RIGHT CORNERS so the TOP-CENTER HEADER and CENTER TEXT CANVAS stay completely open and uncluttered for our overlaid official GOTCHA PNG logo and crisp typography!",
+    "3. STRIP ALL TEXT, DATES, SIGNS WITH WORDS, AND STORE NOTICES from `visualSceneEn` (remove phrases like '公告12/24-12/26店休', 'ORLANDO FLORIDA', 'HI!', 'THANK YOU!', 'GOTCHA', '嗑茶', dates, or store hours) so the image generator NEVER paints words, letters, or logos.",
+    "4. `paletteMoodEn`: Craft a cohesive color palette matching the user's exact custom scene, harmonized with GOTCHA signature teal (#4E8D7C), dark forest green (#284B3E), warm cream (#F7F4EB), or terracotta (#D97A4A).",
     "5. If `revisionInstruction` is provided in Chinese or English, translate it accurately into clear English visual art direction.",
     `User Custom Scene Input: ${JSON.stringify(params.customSceneRaw)}`,
     `Optional Extra Art Direction: ${JSON.stringify(params.bgPromptEnInput)}`,
@@ -181,9 +257,34 @@ function buildIllustrationBgPrompt(params: {
   } = params;
 
   const recipe = THEME_RECIPES[theme];
-  // STRICT PRIORITY RULE: Whenever the user provides ANY custom scene prompt,
-  // it is 100% the sole primary scene directive—NEVER override or pollute it
-  // with a preset theme's hardcoded characters.
+  const editorialCream = isEditorialCreamTheme(theme);
+
+  // For the two dedicated cream editorial/doodle presets (`orlando-vintage` & `hand-drawn-doodle`),
+  // ALWAYS render the clean warm cream (#F7F4EB) editorial illustration aesthetic with top 65% clean
+  // (never reverting to dark 3D Pixar storybook backgrounds).
+  if (editorialCream) {
+    const lines = [
+      theme === "orlando-vintage"
+        ? "ART STYLE & VISUAL QUALITY (BOUTIQUE EDITORIAL VINTAGE LINE-ART POSTER): Clean, refined flat-lay print editorial poster on solid warm cream paper (#F7F4EB) with delicate dark forest-green (#284B3E) fine-ink vintage line-art and muted sage-green (#4E8D7C) + soft warm terracotta (#D97A4A) watercolor washes. NO 3D CGI, NO dark backgrounds, NO photography mockups, NO paper shadows—pure 1:1 edge-to-edge cream editorial artwork."
+        : "ART STYLE & VISUAL QUALITY (BOUTIQUE HAND-DRAWN EMOJI & TEA DOODLE POSTER): Charming, warm hand-drawn editorial stationery illustration on solid warm cream paper (#F7F4EB) with expressive fine dark-ink linework filled with soft sage green (#4E8D7C), dark forest green (#284B3E), warm terracotta orange (#D97A4A), and soft butter yellow. NO 3D CGI, NO dark backgrounds, NO photo mockups—pure 1:1 edge-to-edge cream editorial doodle artwork.",
+      `PRIMARY EDITORIAL DESIGN (${recipe.labelEn}): ${recipe.charactersAndPropsEn}`,
+      `COMPOSITION VARIANT: ${variant.compositionDirectiveEn}`,
+      "STRICT TOP-65% CLEAN CREAM CANVAS RULE (MANDATORY): Leave the ENTIRE TOP 65% CENTER AREA pure, flat, spotless warm cream (#F7F4EB) completely free of characters, banners, megaphones, lines, or solid illustrations—our lossless Sharp engine composites the exact official transparent GOTCHA PNG logo at top-center (top 4%) and sharp dark forest-green (#284B3E) & warm terracotta (#D97A4A) editorial serif typography directly onto that clean cream space! Keep all major Orlando landmarks or doodle mascot trios anchored cleanly in the BOTTOM 28%–30% band (leaving the very bottom 5% clean for our Sharp dark forest-green #284B3E footer bar).",
+      `COLOR PALETTE: ${recipe.paletteMoodEn}`,
+      "STRICT ZERO-TEXT & ZERO-LOGO PROHIBITION (ABSOLUTE BRAND PROTECTION RULE): DO NOT draw, paint, write, or hallucinate ANY text, words, letters, numbers, dates, Chinese characters ('嗑茶' / '嚐茶'), brand names ('GOTCHA'), 'IMPORTANT ANNOUNCEMENT', 'ORLANDO FLORIDA', 'HI!', 'THANK YOU!', footer text, logos, emblems, or watermarks ANYWHERE in the image! Every park sign, speech bubble, boba cup, and top header must be 100% BLANK of text and logos—our server-side Sharp engine composites the exact verified transparent GOTCHA PNG logo and razor-sharp editorial typography separately with zero distortion.",
+    ];
+
+    if (revisionInstructionEn?.trim()) {
+      lines.push(
+        `USER ILLUSTRATION REVISION INSTRUCTION (HIGHEST PRIORITY): ${revisionInstructionEn.trim()}. Apply this exact adjustment while strictly preserving the warm cream (#F7F4EB) editorial illustration style, clean spotless top 65% canvas, and ZERO AI-drawn text or logos.`
+      );
+    }
+
+    return lines.filter(Boolean).join("\n\n");
+  }
+
+  // STRICT PRIORITY RULE for Storybook/Custom themes: Whenever the user provides
+  // ANY custom scene prompt, it is 100% the sole primary scene directive.
   const hasCustomScene = Boolean(customSceneEn.trim());
 
   const primarySceneBlock = hasCustomScene
@@ -346,14 +447,21 @@ export async function POST(req: NextRequest): Promise<Response> {
         ? await fileToInlineData(baseVariantImageEntry, "baseVariantImage")
         : null;
 
+    const activeBaseSpecs: readonly BgVariantSpec[] =
+      theme === "orlando-vintage"
+        ? ORLANDO_VINTAGE_BG_SPECS
+        : theme === "hand-drawn-doodle"
+          ? HAND_DRAWN_DOODLE_BG_SPECS
+          : BG_VARIANT_SPECS;
+
     const specsToGenerate: BgVariantSpec[] =
-      mode === "revise"
-        ? BG_VARIANT_SPECS.map((spec) => ({
+      mode === "revise" && !isEditorialCreamTheme(theme)
+        ? activeBaseSpecs.map((spec) => ({
             ...spec,
             surfaceTone:
               baseSurfaceToneRaw === "teal-dark" ? "teal-dark" : spec.surfaceTone,
           }))
-        : [...BG_VARIANT_SPECS];
+        : [...activeBaseSpecs];
 
     const variantPromises = specsToGenerate.map(
       async (spec): Promise<AnnouncementBgVariantDTO> => {
