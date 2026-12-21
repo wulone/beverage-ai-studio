@@ -282,14 +282,14 @@ function buildIllustrationBgPrompt(params: {
       `PRIMARY EDITORIAL DESIGN (${recipe.labelEn}): ${recipe.charactersAndPropsEn}`,
       `COMPOSITION VARIANT: ${variant.compositionDirectiveEn}`,
       motifsBlock,
-      "STRICT TOP-65% CLEAN CREAM CANVAS RULE (MANDATORY): Leave the ENTIRE TOP 65% CENTER AREA pure, flat, spotless warm cream (#F7F4EB) completely free of characters, banners, megaphones, lines, or solid illustrations—our lossless Sharp engine composites the exact official transparent GOTCHA PNG logo at top-center (top 3.5%) and sharp dark forest-green (#284B3E) & warm terracotta (#D97A4A) editorial serif typography directly onto that clean cream space! Keep all major Orlando landmarks or doodle mascot trios anchored cleanly in the BOTTOM 28%–30% band (leaving the very bottom 5% clean for our Sharp dark forest-green #284B3E footer bar).",
+      "STRICT TOP-65% CLEAN CREAM CANVAS & 15%+ TOP-CENTER LOGO SAFE MARGIN RULE (MANDATORY): Reserve at least the TOP 15%–24% TOP-CENTER HEADER completely clean and unobstructed without drawing any brand logo, and leave the ENTIRE TOP 65% CENTER AREA pure, flat, spotless warm cream (#F7F4EB) free of characters, banners, megaphones, lines, or solid illustrations—our lossless two-layer Sharp engine programmatically composites the exact transparent GOTCHA PNG logo at top-center (with >= 6% top padding on every resized aspect ratio) and sharp dark forest-green (#284B3E) & warm terracotta (#D97A4A) editorial serif typography directly onto that clean cream space! Keep all major Orlando landmarks or doodle mascot trios anchored cleanly in the BOTTOM 28%–30% band (leaving the very bottom 5% clean for our Sharp dark forest-green #284B3E footer bar).",
       `COLOR PALETTE: ${recipe.paletteMoodEn}`,
       "STRICT ZERO-TEXT & ZERO-LOGO PROHIBITION (ABSOLUTE BRAND PROTECTION RULE): DO NOT draw, paint, write, or hallucinate ANY text, words, letters, numbers, dates, Chinese characters ('嗑茶' / '嚐茶'), brand names ('GOTCHA'), 'IMPORTANT ANNOUNCEMENT', 'ORLANDO FLORIDA', 'HI!', 'THANK YOU!', footer text, logos, emblems, or watermarks ANYWHERE in the image! Every park sign, speech bubble, boba cup, and top header must be 100% BLANK of text and logos—our server-side Sharp engine composites the exact verified transparent GOTCHA PNG logo and razor-sharp editorial typography separately with zero distortion.",
     ];
 
     if (revisionInstructionEn?.trim()) {
       lines.push(
-        `USER ILLUSTRATION REVISION INSTRUCTION (HIGHEST PRIORITY): ${revisionInstructionEn.trim()}. Apply this exact adjustment while strictly preserving the warm cream (#F7F4EB) editorial illustration style, clean spotless top 65% canvas, and ZERO AI-drawn text or logos.`
+        `USER ILLUSTRATION REVISION INSTRUCTION (HIGHEST PRIORITY): ${revisionInstructionEn.trim()}. Apply this exact adjustment while strictly preserving the warm cream (#F7F4EB) editorial illustration style, clean spotless top 65% canvas (including 15%+ top-center logo safe margin), and ZERO AI-drawn text or logos.`
       );
     }
 
@@ -316,15 +316,15 @@ function buildIllustrationBgPrompt(params: {
     primarySceneBlock,
     `COMPOSITION & LIGHTING VARIANT: ${variant.compositionDirectiveEn}`,
     motifsBlock,
-    "LIVELY PERIMETER FRAMING + CLEAN CENTER TEXT CANVAS (CRITICAL LAYOUT RULE): Limit the scene to 3–4 cohesive illustrated elements (never cram 8 objects into the middle!). Position ALL characters, boba mascots, sleighs, snowmen, and pine trees dynamically around the OUTER LEFT/RIGHT EDGES, BOTTOM CORNERS, and UPPER-LEFT / UPPER-RIGHT SKY CORNERS. Keep (1) the TOP-CENTER 18% HEADER AREA (for the GOTCHA logo) and (2) the CENTER 45% AREA completely clean, softly lit, and free of solid characters, tables, trees, or cluttered props—filled only with smooth glowing sky/atmosphere and gentle soft-focus bokeh so large overlaid announcement typography is crystal clear and effortless to read!",
+    "LIVELY PERIMETER FRAMING + 15%+ TOP-CENTER LOGO SAFE MARGIN & CLEAN CENTER TEXT CANVAS (CRITICAL LAYOUT RULE): Limit the scene to 3–4 cohesive illustrated elements (never cram 8 objects into the middle!). Position ALL characters, boba mascots, sleighs, snowmen, and pine trees dynamically around the OUTER LEFT/RIGHT EDGES, BOTTOM CORNERS, and UPPER-LEFT / UPPER-RIGHT SKY CORNERS. Strictly reserve (1) a clean, uncluttered TOP-CENTER 15%–22% SAFE MARGIN without drawing any logo (our two-layer Sharp engine programmatically composites the exact transparent stacked white/primary GOTCHA PNG logo with >= 6% top padding on every resized aspect ratio) and (2) the CENTER 45% AREA completely clean, softly lit, and free of solid characters, tables, trees, or cluttered props—filled only with smooth glowing sky/atmosphere and gentle soft-focus bokeh so large overlaid announcement typography is crystal clear and effortless to read!",
     `COLOR HARMONY: ${paletteBlock} Harmonize naturally with GOTCHA brand palette anchors — Primary Teal ${GOTCHA_BRAND_PALETTE.primaryTeal.hex}, Charcoal ${GOTCHA_BRAND_PALETTE.charcoalGrey.hex}, and Crisp White ${GOTCHA_BRAND_PALETTE.pureWhite.hex} (preferred emphasis: ${selectedPaletteHex}).`,
     `POSTER CONTEXT: Commercial boba shop announcement ("${category}", mood "${tone}"). ${!hasCustomScene && bgPromptEn ? `Additional creative direction: ${bgPromptEn}` : ""}`,
-    "STRICT ZERO-TEXT & ZERO-LOGO PROHIBITION (ABSOLUTE RULE): DO NOT draw, paint, write, or hallucinate ANY text, words, greeting letters, numbers, dates, Chinese characters, brand logos, cup labels with words, signs with writing, watermarks, or seals ANYWHERE in the illustration. Every boba cup, sign, and banner must be 100% blank of text—our lossless Sharp engine composites the exact official GOTCHA PNG logo and bold festive display typography separately.",
+    "STRICT ZERO-TEXT & ZERO-LOGO PROHIBITION (ABSOLUTE RULE): DO NOT draw, paint, write, or hallucinate ANY text, words, greeting letters, numbers, dates, Chinese characters, brand logos, cup labels with words, signs with writing, watermarks, or seals ANYWHERE in the illustration. Every boba cup, sign, and banner must be 100% blank of text—our lossless two-layer Sharp engine composites the exact official GOTCHA PNG logo and bold festive display typography onto every final resized canvas separately.",
   ];
 
   if (revisionInstructionEn?.trim()) {
     lines.push(
-      `USER ILLUSTRATION REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revisionInstructionEn.trim()}. Apply this exact adjustment while keeping the vibrant 3D-inspired Pixar/Disney storybook style, 3–4 cohesive perimeter elements, clean unobstructed top-center 18% & center 45% text canvas, and ZERO AI-drawn text or logos.`
+      `USER ILLUSTRATION REVISION INSTRUCTION (HIGHEST PRIORITY FIX): ${revisionInstructionEn.trim()}. Apply this exact adjustment while keeping the vibrant 3D-inspired Pixar/Disney storybook style, 3–4 cohesive perimeter elements, clean unobstructed 15%+ top-center logo safe margin & center 45% text canvas, and ZERO AI-drawn text or logos.`
     );
   }
 

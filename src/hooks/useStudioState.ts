@@ -406,6 +406,11 @@ export function useStudioState() {
       const imageFiles = files.filter((f) => f.type.startsWith("image/"));
       if (imageFiles.length === 0) return [];
 
+      // Rule 2 Guardrail: Capture all previous project blob keys so stale previews,
+      // old cutouts, old master variants, and old videos are purged cleanly when a
+      // new image is uploaded.
+      const staleBlobKeys = collectReferencedBlobKeys(stateRef.current);
+
       const createdItems: UploadedBeverageItem[] = [];
 
       for (const file of imageFiles) {
@@ -425,19 +430,49 @@ export function useStudioState() {
         });
       }
 
-      updateState((prev) => {
-        const nextItems = [...prev.items, ...createdItems];
-        const nextActiveId = prev.activeItemId ?? createdItems[0]?.id ?? null;
-        return {
-          ...prev,
-          items: nextItems,
-          activeItemId: nextActiveId,
-        };
-      });
+      const freshKeys = new Set(createdItems.map((item) => item.rawBlobKey));
+
+      // Synchronously reset all previous project cached state (old drink names, old
+      // ingredient tags, old prompts, old variants, old video, old export progress)
+      // and immediately activate the newly uploaded image so Step 1 ACTIVE HERO BEVERAGE
+      // and Step 2 VISUAL REFERENCE update instantaneously.
+      const prevSnapshot = stateRef.current;
+      const cleanBase = createInitialWorkspaceState();
+      const nextFreshState: StudioWorkspaceState = {
+        ...cleanBase,
+        activeStep: prevSnapshot.activeStep,
+        productCategory: prevSnapshot.productCategory ?? "auto",
+        posterLanguage: prevSnapshot.posterLanguage ?? "en",
+        includeMarketingCopy: prevSnapshot.includeMarketingCopy,
+        selectedBrandMotifs: prevSnapshot.selectedBrandMotifs ?? [],
+        stampBrandLogo: prevSnapshot.stampBrandLogo ?? false,
+        brandLogoCorner: prevSnapshot.brandLogoCorner ?? "top-right",
+        brandLogoVariant: prevSnapshot.brandLogoVariant ?? "primary",
+        brandLogoLayout: prevSnapshot.brandLogoLayout ?? "vertical",
+        items: createdItems,
+        activeItemId: createdItems[0]?.id ?? null,
+        updatedAt: new Date().toISOString(),
+      };
+
+      stateRef.current = nextFreshState;
+      updateState(nextFreshState);
+
+      syncedBlobsRef.current = { projectId: null, keys: new Set<string>() };
+      setVpsSyncStatus("idle");
+      setVpsSyncError(null);
+
+      // Persist clean reset immediately to IndexedDB so reloading never resurrects old state
+      void saveWorkspaceState(nextFreshState);
+
+      // Purge stale blobs & revoke old object URLs in the background
+      const keysToPurge = staleBlobKeys.filter((k) => !freshKeys.has(k));
+      if (keysToPurge.length > 0) {
+        void Promise.all(keysToPurge.map((key) => removeBlob(key)));
+      }
 
       return createdItems;
     },
-    [storeBlob, updateState]
+    [removeBlob, storeBlob, updateState]
   );
 
   const updateItem = useCallback(

@@ -461,6 +461,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
               {previewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
+                  key={previewKey}
                   src={previewUrl}
                   alt={activeItem?.fileName || "Active beverage"}
                   className="max-h-full max-w-full object-contain p-2"
@@ -471,8 +472,16 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                 </span>
               )}
             </div>
+            {activeItem && (
+              <p
+                className="truncate rounded-md border border-border/60 bg-muted/40 px-2 py-1 font-mono text-[11px] text-foreground/85"
+                title={activeItem.fileName}
+              >
+                {activeItem.fileName}
+              </p>
+            )}
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Gemini analyzes this beverage cup alongside your toppings to craft
+              Gemini analyzes this hero photo alongside your toppings to craft
               authentic commercial naming options.
             </p>
           </CardContent>

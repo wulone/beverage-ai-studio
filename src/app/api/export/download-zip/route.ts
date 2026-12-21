@@ -8,6 +8,10 @@ import {
   sanitizeDrinkName,
 } from "@/lib/media/formats";
 import { renderDeliverableBuffer } from "@/lib/media/smart-crop";
+import {
+  parseAnnouncementExportContext,
+  renderAnnouncementDeliverableBuffer,
+} from "@/lib/media/announcement-export";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -25,8 +29,10 @@ function buildContentDisposition(fileName: string): string {
 
 /**
  * POST /api/export/download-zip
- * Renders all 11 sharp-cropped PNG deliverables + optional 5s HD MP4 video
- * with strict versioned filenames and bundles them into a single downloadable .ZIP.
+ * Renders all 11 PNG deliverables + optional 5s HD MP4 video with strict versioned
+ * filenames and bundles them into a single downloadable .ZIP.
+ * In announcement mode, uses Two-Layer Per-Canvas Logo Compositing so the GOTCHA
+ * logo is freshly composited with >= 6% top padding on EVERY resized canvas.
  */
 export async function POST(request: NextRequest): Promise<Response> {
   let formData: FormData;
@@ -78,15 +84,20 @@ export async function POST(request: NextRequest): Promise<Response> {
     Number.isFinite(parsedVersion) && parsedVersion >= 0 ? parsedVersion : 0;
 
   try {
-    const [masterArr, cutoutArr, videoArr] = await Promise.all([
-      masterEntry.arrayBuffer(),
-      cutoutEntry instanceof File && cutoutEntry.size > 0
-        ? cutoutEntry.arrayBuffer()
-        : Promise.resolve(null),
-      videoEntry instanceof File && videoEntry.size > 0
-        ? videoEntry.arrayBuffer()
-        : Promise.resolve(null),
-    ]);
+    const [masterArr, cutoutArr, videoArr, announcementCtx] = await Promise.all(
+      [
+        masterEntry.arrayBuffer(),
+        cutoutEntry instanceof File && cutoutEntry.size > 0
+          ? cutoutEntry.arrayBuffer()
+          : Promise.resolve(null),
+        videoEntry instanceof File && videoEntry.size > 0
+          ? videoEntry.arrayBuffer()
+          : Promise.resolve(null),
+        isAnnouncementMode
+          ? parseAnnouncementExportContext(formData)
+          : Promise.resolve(null),
+      ]
+    );
 
     const masterBuffer = Buffer.from(masterArr);
     const cutoutBuffer = cutoutArr ? Buffer.from(cutoutArr) : masterBuffer;
@@ -112,11 +123,19 @@ export async function POST(request: NextRequest): Promise<Response> {
           ? baseFileName.replace(" - 4K去背圖檔 - ", " - 4K背景底圖 - ")
           : baseFileName;
 
-      const { buffer } = await renderDeliverableBuffer(spec, {
-        cutoutBuffer,
-        masterBuffer,
-        videoBuffer,
-      });
+      // Rule 1 Guardrail: Two-Layer Per-Canvas Logo Compositing for Announcements
+      const { buffer } =
+        isAnnouncementMode && announcementCtx
+          ? await renderAnnouncementDeliverableBuffer(
+              spec,
+              cutoutBuffer,
+              announcementCtx
+            )
+          : await renderDeliverableBuffer(spec, {
+              cutoutBuffer,
+              masterBuffer,
+              videoBuffer,
+            });
 
       // PNG and MP4 are already compressed formats — STORE keeps 4K ZIP bundling fast and crisp.
       zip.file(fileName, buffer, { compression: "STORE" });

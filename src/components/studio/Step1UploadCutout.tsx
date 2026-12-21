@@ -137,6 +137,9 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
   const handleFilesSelected = useCallback(
     async (fileList: FileList | File[]) => {
       setGlobalError(null);
+      setRefineInstruction("");
+      setRefineErrorState(null);
+      setAdoptedNoticeState(null);
       const files = Array.from(fileList);
       if (files.length === 0) return;
       try {
@@ -145,6 +148,10 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
         setGlobalError(
           err instanceof Error ? err.message : "Failed to cache uploaded files."
         );
+      } finally {
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
       }
     },
     [addUploadedFiles]

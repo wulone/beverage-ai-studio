@@ -1991,6 +1991,49 @@ export function AnnouncementStudio({
     }
   };
 
+  const buildAnnouncementCompositeExportConfig = useCallback(() => {
+    const copy = state.polishedCopy;
+    const effLogoVariant: BrandLogoVariant =
+      selectedBg?.usedLogoSlot
+        ? selectedBg.usedLogoSlot.startsWith("white-")
+          ? "white"
+          : "primary"
+        : selectedBg?.surfaceTone === "teal-dark"
+          ? "white"
+          : state.logoVariant;
+    return JSON.stringify({
+      logoVariant: effLogoVariant,
+      logoLayout: state.logoLayout,
+      logoPosition: state.logoPosition,
+      illustrationTheme: state.illustrationTheme,
+      ribbonAccent: state.ribbonAccent,
+      surfaceTone: selectedBg?.surfaceTone ?? "light",
+      textColorMode: state.textColorMode,
+      displayLanguage: normalizePosterLanguage(state.displayLanguage),
+      showTextPanel: state.showTextPanel,
+      festiveHeadlineEn:
+        copy?.festiveHeadlineEn || copy?.titleEn || state.festiveHeadlineInput,
+      festiveHeadlineEs:
+        copy?.festiveHeadlineEs || copy?.titleEs || state.festiveHeadlineInput,
+      festiveHeadlineZhTW:
+        copy?.festiveHeadlineZhTW ||
+        copy?.titleZhTW ||
+        state.festiveHeadlineInput,
+      ribbonNoticeEn: copy?.ribbonNoticeEn || state.ribbonNoticeInput,
+      ribbonNoticeEs: copy?.ribbonNoticeEs || state.ribbonNoticeInput,
+      ribbonNoticeZhTW: copy?.ribbonNoticeZhTW || state.ribbonNoticeInput,
+      subtitleEn: copy?.subtitleEn || "",
+      subtitleEs: copy?.subtitleEs || "",
+      subtitleZhTW: copy?.subtitleZhTW || "",
+      bodyEn: copy?.bodyEn || state.detailsInput,
+      bodyEs: copy?.bodyEs || state.detailsInput,
+      bodyZhTW: copy?.bodyZhTW || state.detailsInput,
+      footerEn: copy?.footerEn || state.footerInput,
+      footerEs: copy?.footerEs || state.footerInput,
+      footerZhTW: copy?.footerZhTW || state.footerInput,
+    });
+  }, [selectedBg, state]);
+
   const handleUploadToDriveSubfolder = async () => {
     if (!state.compositedMasterBlobKey) return;
     setIsExportingDrive(true);
@@ -2022,6 +2065,12 @@ export function AnnouncementStudio({
         formData.append(
           "cutoutImage",
           new File([bgBlob], "announcement_bg_4k.png", { type: "image/png" })
+        );
+        // Rule 1 Guardrail: Pass structured two-layer compositing config so EVERY resized
+        // export canvas composites the exact transparent GOTCHA PNG logo with >= 6% top padding.
+        formData.append(
+          "announcementCompositeConfig",
+          buildAnnouncementCompositeExportConfig()
         );
       }
       formData.append("drinkName", announcementTitleForFiles);
@@ -2140,6 +2189,11 @@ export function AnnouncementStudio({
         formData.append(
           "cutoutImage",
           new File([bgBlob], "announcement_bg_4k.png", { type: "image/png" })
+        );
+        // Rule 1 Guardrail: Two-layer per-canvas logo compositing on every format inside .ZIP
+        formData.append(
+          "announcementCompositeConfig",
+          buildAnnouncementCompositeExportConfig()
         );
       }
       formData.append("drinkName", announcementTitleForFiles);

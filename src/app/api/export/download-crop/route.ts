@@ -8,6 +8,10 @@ import {
   sanitizeDrinkName,
 } from "@/lib/media/formats";
 import { renderDeliverableBuffer } from "@/lib/media/smart-crop";
+import {
+  parseAnnouncementExportContext,
+  renderAnnouncementDeliverableBuffer,
+} from "@/lib/media/announcement-export";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -30,6 +34,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   const cutoutEntry = formData.get("cutoutImage");
   const drinkNameEntry = formData.get("drinkName");
   const dateStrEntry = formData.get("dateStr");
+  const isAnnouncementMode =
+    String(formData.get("mode") ?? "beverage").trim() === "announcement";
 
   if (typeof keyEntry !== "string" || !isDeliverableKey(keyEntry)) {
     return NextResponse.json<ApiErrorResponse>(
@@ -65,7 +71,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     );
   }
 
-  if ((spec.kind === "master" || spec.kind === "crop") && !hasMaster) {
+  if ((spec.kind === "master" || spec.kind === "crop") && !hasMaster && !hasCutout) {
     return NextResponse.json<ApiErrorResponse>(
       {
         error: `Missing required file: masterImage for "${spec.key}".`,
@@ -75,17 +81,29 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   try {
-    const cutoutBuffer = hasCutout
-      ? Buffer.from(await cutoutEntry.arrayBuffer())
-      : undefined;
-    const masterBuffer = hasMaster
-      ? Buffer.from(await masterEntry.arrayBuffer())
-      : undefined;
+    const [cutoutBuffer, masterBuffer, announcementCtx] = await Promise.all([
+      hasCutout
+        ? cutoutEntry.arrayBuffer().then((a) => Buffer.from(a))
+        : Promise.resolve(undefined),
+      hasMaster
+        ? masterEntry.arrayBuffer().then((a) => Buffer.from(a))
+        : Promise.resolve(undefined),
+      isAnnouncementMode
+        ? parseAnnouncementExportContext(formData)
+        : Promise.resolve(null),
+    ]);
 
-    const { buffer, mimeType } = await renderDeliverableBuffer(spec, {
-      cutoutBuffer,
-      masterBuffer,
-    });
+    const { buffer, mimeType } =
+      isAnnouncementMode && announcementCtx && (cutoutBuffer || masterBuffer)
+        ? await renderAnnouncementDeliverableBuffer(
+            spec,
+            (cutoutBuffer ?? masterBuffer) as Buffer,
+            announcementCtx,
+          )
+        : await renderDeliverableBuffer(spec, {
+            cutoutBuffer,
+            masterBuffer,
+          });
 
     const rawDateStr =
       typeof dateStrEntry === "string" ? dateStrEntry.trim() : "";

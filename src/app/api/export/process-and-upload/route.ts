@@ -11,6 +11,10 @@ import {
 } from "@/lib/media/formats";
 import { renderDeliverableBuffer } from "@/lib/media/smart-crop";
 import {
+  parseAnnouncementExportContext,
+  renderAnnouncementDeliverableBuffer,
+} from "@/lib/media/announcement-export";
+import {
   createDriveClient,
   createVersionedExportSubfolder,
   normalizeDriveFolderId,
@@ -137,21 +141,27 @@ export async function POST(request: NextRequest): Promise<Response> {
   let cutoutBuffer: Buffer;
   let masterBuffer: Buffer;
   let videoBuffer: Buffer | undefined;
+  let announcementCtx = null;
 
   try {
-    const [cutoutArr, masterArr, videoArr] = await Promise.all([
-      cutoutEntry instanceof File && cutoutEntry.size > 0
-        ? cutoutEntry.arrayBuffer()
-        : Promise.resolve(null),
-      masterEntry.arrayBuffer(),
-      videoEntry instanceof File && videoEntry.size > 0
-        ? videoEntry.arrayBuffer()
-        : Promise.resolve(null),
-    ]);
+    const [cutoutArr, masterArr, videoArr, parsedAnnouncementCtx] =
+      await Promise.all([
+        cutoutEntry instanceof File && cutoutEntry.size > 0
+          ? cutoutEntry.arrayBuffer()
+          : Promise.resolve(null),
+        masterEntry.arrayBuffer(),
+        videoEntry instanceof File && videoEntry.size > 0
+          ? videoEntry.arrayBuffer()
+          : Promise.resolve(null),
+        isAnnouncementMode
+          ? parseAnnouncementExportContext(formData)
+          : Promise.resolve(null),
+      ]);
 
     masterBuffer = Buffer.from(masterArr);
     cutoutBuffer = cutoutArr ? Buffer.from(cutoutArr) : masterBuffer;
     videoBuffer = videoArr ? Buffer.from(videoArr) : undefined;
+    announcementCtx = parsedAnnouncementCtx;
   } catch (err) {
     return NextResponse.json<ApiErrorResponse>(
       {
@@ -233,11 +243,21 @@ export async function POST(request: NextRequest): Promise<Response> {
               },
             });
 
-            const { buffer, mimeType } = await renderDeliverableBuffer(spec, {
-              cutoutBuffer,
-              masterBuffer,
-              videoBuffer,
-            });
+            // Rule 1 Guardrail: For Announcements, NEVER blind center-crop an image that already
+            // contains the GOTCHA logo. Composite the transparent GOTCHA PNG freshly onto each
+            // final resized aspect-ratio canvas with >= 6% top padding!
+            const { buffer, mimeType } =
+              isAnnouncementMode && announcementCtx
+                ? await renderAnnouncementDeliverableBuffer(
+                    spec,
+                    cutoutBuffer,
+                    announcementCtx,
+                  )
+                : await renderDeliverableBuffer(spec, {
+                    cutoutBuffer,
+                    masterBuffer,
+                    videoBuffer,
+                  });
 
             emit({
               type: "progress",
