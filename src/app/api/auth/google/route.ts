@@ -23,6 +23,10 @@ function getPublicOrigin(req: NextRequest): string {
 export async function GET(req: NextRequest) {
   const origin = getPublicOrigin(req);
   const fallbackRedirectUri = `${origin}/api/auth/google/callback`;
+  const modeParam =
+    req.nextUrl.searchParams.get("mode") === "announcement"
+      ? "announcement"
+      : "beverage";
 
   try {
     const oauth2Client = createGoogleOAuth2Client(fallbackRedirectUri);
@@ -31,6 +35,7 @@ export async function GET(req: NextRequest) {
       prompt: "consent",
       scope: GOOGLE_OAUTH_SCOPES,
       include_granted_scopes: true,
+      state: modeParam,
     });
 
     return NextResponse.redirect(authUrl);
@@ -38,7 +43,11 @@ export async function GET(req: NextRequest) {
     const message =
       err instanceof Error ? err.message : "Google OAuth 2.0 is not configured.";
     const redirectBack = new URL("/", origin);
-    redirectBack.searchParams.set("step", "7");
+    if (modeParam === "announcement") {
+      redirectBack.searchParams.set("mode", "announcement");
+    } else {
+      redirectBack.searchParams.set("step", "7");
+    }
     redirectBack.searchParams.set("drive_error", message);
     return NextResponse.redirect(redirectBack);
   }

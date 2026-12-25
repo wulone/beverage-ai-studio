@@ -32,10 +32,15 @@ export async function GET(req: NextRequest) {
   const appOrigin = resolveAppOrigin(req);
   const errorParam = req.nextUrl.searchParams.get("error");
   const code = req.nextUrl.searchParams.get("code");
+  const isAnnouncement = req.nextUrl.searchParams.get("state") === "announcement";
 
   const redirectWithError = (message: string) => {
     const target = new URL("/", appOrigin);
-    target.searchParams.set("step", "7");
+    if (isAnnouncement) {
+      target.searchParams.set("mode", "announcement");
+    } else {
+      target.searchParams.set("step", "7");
+    }
     target.searchParams.set("drive_error", message);
     return NextResponse.redirect(target);
   };
@@ -66,7 +71,11 @@ export async function GET(req: NextRequest) {
     upsertEnvLocalValue("GOOGLE_REFRESH_TOKEN", refreshToken);
 
     const successUrl = new URL("/", appOrigin);
-    successUrl.searchParams.set("step", "7");
+    if (isAnnouncement) {
+      successUrl.searchParams.set("mode", "announcement");
+    } else {
+      successUrl.searchParams.set("step", "7");
+    }
     successUrl.searchParams.set("drive_connected", "true");
     return NextResponse.redirect(successUrl);
   } catch (err) {

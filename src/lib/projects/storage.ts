@@ -253,22 +253,38 @@ export async function saveProjectToDisk(
 
   // 2. Active Hero 4K Cutout
   if (files.cutoutImage4K && files.cutoutImage4K.buffer.length > 0) {
-    const fileName = "cutout-4k.png";
+    const ext = extFromMime(files.cutoutImage4K.mimeType, "png");
+    const fileName = `cutout-4k.${ext}`;
     await writeFileAtomic(
       path.join(projectDir, fileName),
       files.cutoutImage4K.buffer
     );
+    if (
+      assets.cutoutImage4KFile &&
+      assets.cutoutImage4KFile !== fileName &&
+      isValidAssetFileName(assets.cutoutImage4KFile)
+    ) {
+      await fs.unlink(path.join(projectDir, assets.cutoutImage4KFile)).catch(() => {});
+    }
     assets.cutoutImage4KFile = fileName;
     thumbSourceBuffer = files.cutoutImage4K.buffer;
   }
 
   // 3. Selected / Locked 4K Master Graphic
   if (files.masterGraphic4K && files.masterGraphic4K.buffer.length > 0) {
-    const fileName = "master-4k.png";
+    const ext = extFromMime(files.masterGraphic4K.mimeType, "png");
+    const fileName = `master-4k.${ext}`;
     await writeFileAtomic(
       path.join(projectDir, fileName),
       files.masterGraphic4K.buffer
     );
+    if (
+      assets.masterGraphic4KFile &&
+      assets.masterGraphic4KFile !== fileName &&
+      isValidAssetFileName(assets.masterGraphic4KFile)
+    ) {
+      await fs.unlink(path.join(projectDir, assets.masterGraphic4KFile)).catch(() => {});
+    }
     assets.masterGraphic4KFile = fileName;
     thumbSourceBuffer = files.masterGraphic4K.buffer;
   }

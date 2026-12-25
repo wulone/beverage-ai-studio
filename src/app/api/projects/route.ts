@@ -14,6 +14,52 @@ import {
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
+function inferMimeTypeFromFile(fileName: string, buffer: Buffer): string {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".mp4")) return "video/mp4";
+  if (lower.endsWith(".webm")) return "video/webm";
+
+  // Sniff magic bytes for common image/video containers (mobile browsers sometimes omit File.type)
+  if (
+    buffer.length >= 12 &&
+    buffer[0] === 0x52 &&
+    buffer[1] === 0x49 &&
+    buffer[2] === 0x46 &&
+    buffer[3] === 0x46 &&
+    buffer[8] === 0x57 &&
+    buffer[9] === 0x45 &&
+    buffer[10] === 0x42 &&
+    buffer[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return "image/png";
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer[4] === 0x66 &&
+    buffer[5] === 0x74 &&
+    buffer[6] === 0x79 &&
+    buffer[7] === 0x70
+  ) {
+    return "video/mp4";
+  }
+  return "application/octet-stream";
+}
+
 async function fileEntryToBuffer(
   entry: FormDataEntryValue | null
 ): Promise<{ buffer: Buffer; mimeType: string } | undefined> {
@@ -21,9 +67,14 @@ async function fileEntryToBuffer(
   const ab = await entry.arrayBuffer();
   const buffer = Buffer.from(ab);
   if (buffer.length === 0) return undefined;
+  const rawType = (entry.type || "").toLowerCase().split(";")[0].trim();
+  const mimeType =
+    rawType && rawType !== "application/octet-stream"
+      ? rawType
+      : inferMimeTypeFromFile(entry.name || "", buffer);
   return {
     buffer,
-    mimeType: entry.type || "application/octet-stream",
+    mimeType,
   };
 }
 

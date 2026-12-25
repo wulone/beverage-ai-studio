@@ -151,7 +151,13 @@ export async function parseApiError(res: Response): Promise<string> {
       return data.details ? `${data.error} (${data.details})` : data.error;
     }
   } catch {
-    // Non-JSON response
+    // Non-JSON response (e.g. Nginx HTML error page for 413/502/504)
+  }
+  if (res.status === 413) {
+    return "HTTP 413 Payload Too Large: Server/Nginx rejected the upload size. Try again after refreshing (compact upload mode enabled) or raise Nginx client_max_body_size.";
+  }
+  if (res.status === 502 || res.status === 504) {
+    return `HTTP ${res.status} Gateway Timeout: Server proxy timed out while processing 4K images. Please retry or check VPS pm2/Nginx proxy_read_timeout.`;
   }
   return `Request failed with HTTP ${res.status}`;
 }

@@ -18,6 +18,7 @@ import {
   Languages,
   Layers,
   Leaf,
+  Link2,
   Loader2,
   Megaphone,
   Palette,
@@ -515,6 +516,115 @@ function createInitialAnnouncementState(
   };
 }
 
+interface DriveAuthStatusDTO {
+  oauthConfigured: boolean;
+  personalConnected: boolean;
+  serviceAccountAvailable: boolean;
+  activeMode: "personal_oauth" | "service_account" | "none";
+  redirectUri: string | null;
+}
+
+/**
+ * Compresses large opaque 4K PNG plates (often 18–30 MB each) into compact,
+ * visually crisp 3840px WebP/JPEG (~1.5–3 MB) before multipart upload so
+ * mobile cellular uploads and Nginx reverse proxies never hit 413 Payload Too
+ * Large or timeout. The server's Sharp compositor still renders all 11 final
+ * deliverables at full target resolution as crisp PNGs with the lossless
+ * transparent GOTCHA PNG logo from the VPS Logo Vault.
+ */
+async function compressOpaquePlateForUpload(
+  blob: Blob,
+  baseName: string,
+  maxBytes = 4 * 1024 * 1024
+): Promise<File> {
+  const fallbackExt = blob.type === "image/webp" ? "webp" : blob.type === "image/jpeg" ? "jpg" : "png";
+  if (typeof window === "undefined" || blob.size <= maxBytes) {
+    return new File([blob], `${baseName}.${fallbackExt}`, {
+      type: blob.type || "image/png",
+    });
+  }
+
+  const encodeAtMaxDim = async (maxDim: number): Promise<File | null> => {
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Image decode failed"));
+        el.src = objectUrl;
+      });
+
+      const srcW = img.naturalWidth || img.width;
+      const srcH = img.naturalHeight || img.height;
+      if (!srcW || !srcH) return null;
+
+      const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
+      const dstW = Math.max(1, Math.round(srcW * scale));
+      const dstH = Math.max(1, Math.round(srcH * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = dstW;
+      canvas.height = dstH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        canvas.width = 0;
+        canvas.height = 0;
+        return null;
+      }
+
+      ctx.drawImage(img, 0, 0, dstW, dstH);
+
+      const toBlobAsync = (mime: string, quality: number) =>
+        new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), mime, quality)
+        );
+
+      let encoded = await toBlobAsync("image/webp", 0.92);
+      let ext = "webp";
+      let mime = "image/webp";
+      if (!encoded || encoded.size === 0 || encoded.type !== "image/webp") {
+        encoded = await toBlobAsync("image/jpeg", 0.92);
+        ext = "jpg";
+        mime = "image/jpeg";
+      }
+
+      // Free GPU/RAM immediately on mobile browsers
+      canvas.width = 0;
+      canvas.height = 0;
+
+      if (encoded && encoded.size > 0 && encoded.size < blob.size) {
+        return new File([encoded], `${baseName}.${ext}`, { type: mime });
+      }
+      return null;
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  };
+
+  try {
+    const full4k = await encodeAtMaxDim(3840);
+    if (full4k && full4k.size <= 8 * 1024 * 1024) {
+      return full4k;
+    }
+    const mobileSafe = await encodeAtMaxDim(2560);
+    if (mobileSafe) {
+      return mobileSafe;
+    }
+    if (full4k) return full4k;
+  } catch {
+    try {
+      const mobileSafe = await encodeAtMaxDim(2560);
+      if (mobileSafe) return mobileSafe;
+    } catch {
+      // Fall back to original blob below
+    }
+  }
+
+  return new File([blob], `${baseName}.${fallbackExt}`, {
+    type: blob.type || "image/png",
+  });
+}
+
 export function AnnouncementStudio({
   onRefreshProjects,
   onNotify,
@@ -556,6 +666,12 @@ export function AnnouncementStudio({
   const [isZipping, setIsZipping] = useState(false);
   const [isSavingVps, setIsSavingVps] = useState(false);
   const [studioError, setStudioError] = useState<string | null>(null);
+  const [exportSectionError, setExportSectionError] = useState<string | null>(
+    null
+  );
+  const [vpsSectionNotice, setVpsSectionNotice] = useState<string | null>(null);
+  const [vpsSectionError, setVpsSectionError] = useState<string | null>(null);
+  const [driveAuth, setDriveAuth] = useState<DriveAuthStatusDTO | null>(null);
   const [folderId, setFolderId] = useState(DEFAULT_DRIVE_FOLDER_ID);
 
   // Real-time cross-language sync state for Trilingual Poster Copy Bank
@@ -620,15 +736,18 @@ export function AnnouncementStudio({
     return nextUrl;
   }, []);
 
-  // Load Brand Logo Vault from VPS + detect upcoming holiday + hydrate IndexedDB state on mount
+  // Load Brand Logo Vault from VPS + Drive OAuth status + detect upcoming holiday + hydrate IndexedDB state on mount
   useEffect(() => {
     let cancelled = false;
     const holidayRec = detectUpcomingHoliday(new Date());
 
     async function init() {
       try {
-        const [logoRes, saved] = await Promise.all([
+        const [logoRes, driveStatusRes, saved] = await Promise.all([
           fetch("/api/brand-assets", { cache: "no-store" }),
+          fetch("/api/auth/google/status", { cache: "no-store" }).catch(
+            () => null
+          ),
           loadAnnouncementState(),
         ]);
 
@@ -639,6 +758,11 @@ export function AnnouncementStudio({
         if (!cancelled && logoRes.ok) {
           const data = (await logoRes.json()) as BrandAssetsListResponse;
           setBrandLogos(data.logos ?? {});
+        }
+
+        if (!cancelled && driveStatusRes?.ok) {
+          const authData = (await driveStatusRes.json()) as DriveAuthStatusDTO;
+          setDriveAuth(authData);
         }
 
         if (!cancelled && saved) {
@@ -1959,18 +2083,34 @@ export function AnnouncementStudio({
     await runSharpComposite(variant, { logoVariant: autoLogoVariant });
   };
 
-  const handleSaveToVpsProjects = async () => {
+  const handleSaveToVpsProjects = async (opts?: { silent?: boolean }) => {
     if (!state.compositedMasterBlobKey) return;
     setIsSavingVps(true);
-    setStudioError(null);
+    if (!opts?.silent) {
+      setStudioError(null);
+      setVpsSectionNotice(null);
+      setVpsSectionError(null);
+    }
     try {
       const masterBlob = await loadMediaBlob(state.compositedMasterBlobKey);
       if (!masterBlob) {
-        throw new Error("Composited 4K announcement master not found.");
+        throw new Error(
+          tx(
+            "找不到已合成的 4K 公告主圖，請先點擊「套用並重新合成 4K 主圖」。",
+            "Composited 4K announcement master not found. Please re-composite first."
+          )
+        );
       }
       const bgBlob = selectedBg
         ? await loadMediaBlob(selectedBg.imageBlobKey)
         : null;
+
+      const [compactMaster, compactBg] = await Promise.all([
+        compressOpaquePlateForUpload(masterBlob, "announcement_master_4k"),
+        bgBlob
+          ? compressOpaquePlateForUpload(bgBlob, "announcement_bg_4k")
+          : Promise.resolve(null),
+      ]);
 
       const formData = new FormData();
       const metadata = {
@@ -1978,6 +2118,7 @@ export function AnnouncementStudio({
         drinkName: `[公告] ${announcementTitleForFiles}`,
         ingredients: `${state.illustrationTheme} · GOTCHA Illustrated Announcement`,
         activeStep: 7,
+        masterLocked: true,
         atmosphereInput: state.customScenePrompt,
         atmospherePrompt: state.polishedCopy?.bilingualBgPrompt ?? null,
         marketingCopy: {
@@ -1987,18 +2128,10 @@ export function AnnouncementStudio({
         exportProgress: state.exportProgress,
       };
       formData.append("metadata", JSON.stringify(metadata));
-      formData.append("trigger", "manual");
-      formData.append(
-        "masterGraphic4K",
-        new File([masterBlob], "announcement_master_4k.png", {
-          type: "image/png",
-        })
-      );
-      if (bgBlob) {
-        formData.append(
-          "cutoutImage4K",
-          new File([bgBlob], "announcement_bg_4k.png", { type: "image/png" })
-        );
+      formData.append("trigger", opts?.silent ? "step7_export" : "manual");
+      formData.append("masterGraphic4K", compactMaster);
+      if (compactBg) {
+        formData.append("cutoutImage4K", compactBg);
       }
 
       const res = await fetch("/api/projects", {
@@ -2008,16 +2141,31 @@ export function AnnouncementStudio({
       if (!res.ok) {
         throw new Error(await parseApiError(res));
       }
-      const saved = (await res.json()) as { project: { id: string } };
+      const saved = (await res.json()) as {
+        project: { id: string; drinkName: string };
+        versionNumber?: number;
+      };
       updateState({ projectId: saved.project.id });
       await onRefreshProjects();
-      onNotify(
-        `Saved Business Announcement "${announcementTitleForFiles}" to VPS Saved Projects archive.`
+      const verTag = saved.versionNumber ? ` (v${saved.versionNumber})` : "";
+      const successMsg = tx(
+        `已成功將公告「${announcementTitleForFiles}」${verTag} 儲存至 VPS 歷史專案庫。`,
+        `Saved Business Announcement "${announcementTitleForFiles}"${verTag} to VPS Saved Projects archive.`
       );
+      setVpsSectionNotice(successMsg);
+      setVpsSectionError(null);
+      if (!opts?.silent) {
+        onNotify(successMsg);
+      }
     } catch (err) {
-      setStudioError(
-        err instanceof Error ? err.message : "Failed to save to VPS archive."
-      );
+      const message =
+        err instanceof Error
+          ? err.message
+          : tx("儲存至 VPS 專案庫失敗。", "Failed to save to VPS archive.");
+      setVpsSectionError(message);
+      if (!opts?.silent) {
+        setStudioError(message);
+      }
     } finally {
       setIsSavingVps(false);
     }
@@ -2067,9 +2215,10 @@ export function AnnouncementStudio({
   }, [selectedBg, state]);
 
   const handleUploadToDriveSubfolder = async () => {
-    if (!state.compositedMasterBlobKey) return;
+    if (!state.compositedMasterBlobKey && !selectedBg?.imageBlobKey) return;
     setIsExportingDrive(true);
     setStudioError(null);
+    setExportSectionError(null);
 
     const initial: ExportItemProgress[] = ANNOUNCEMENT_DELIVERABLES.map(
       (s) => ({ key: s.key, status: "pending" })
@@ -2077,34 +2226,46 @@ export function AnnouncementStudio({
     updateState({ exportProgress: initial, lastExportedFolder: null });
 
     try {
-      const masterBlob = await loadMediaBlob(state.compositedMasterBlobKey);
-      if (!masterBlob) {
-        throw new Error("Composited 4K announcement master not found.");
-      }
       const bgBlob = selectedBg
         ? await loadMediaBlob(selectedBg.imageBlobKey)
         : null;
+      const masterBlob = state.compositedMasterBlobKey
+        ? await loadMediaBlob(state.compositedMasterBlobKey)
+        : null;
+
+      if (!bgBlob && !masterBlob) {
+        throw new Error(
+          tx(
+            "在本機 IndexedDB 找不到 4K 公告圖檔，請重新生成或合成海報後再試。",
+            "4K announcement image plate was not found in IndexedDB. Please re-composite and try again."
+          )
+        );
+      }
 
       const formData = new FormData();
       formData.append("mode", "announcement");
-      formData.append(
-        "masterImage",
-        new File([masterBlob], "announcement_master_4k.png", {
-          type: "image/png",
-        })
-      );
+
       if (bgBlob) {
-        formData.append(
-          "cutoutImage",
-          new File([bgBlob], "announcement_bg_4k.png", { type: "image/png" })
+        // Rule 1 Guardrail + Mobile Optimization: Send ONLY the single compact 4K
+        // background plate + compositing config (~1.5-3MB instead of ~50MB).
+        // The server freshly composites all 11 formats with the lossless GOTCHA PNG logo!
+        const compactBgFile = await compressOpaquePlateForUpload(
+          bgBlob,
+          "announcement_bg_4k"
         );
-        // Rule 1 Guardrail: Pass structured two-layer compositing config so EVERY resized
-        // export canvas composites the exact transparent GOTCHA PNG logo with >= 6% top padding.
+        formData.append("cutoutImage", compactBgFile);
         formData.append(
           "announcementCompositeConfig",
           buildAnnouncementCompositeExportConfig()
         );
+      } else if (masterBlob) {
+        const compactMasterFile = await compressOpaquePlateForUpload(
+          masterBlob,
+          "announcement_master_4k"
+        );
+        formData.append("masterImage", compactMasterFile);
       }
+
       formData.append("drinkName", announcementTitleForFiles);
       formData.append("folderId", folderId.trim() || DEFAULT_DRIVE_FOLDER_ID);
       formData.append("dateStr", todayStr);
@@ -2112,6 +2273,7 @@ export function AnnouncementStudio({
       const res = await fetch("/api/drive/upload", {
         method: "POST",
         body: formData,
+        cache: "no-store",
       });
       if (!res.ok) {
         throw new Error(await parseApiError(res));
@@ -2123,6 +2285,9 @@ export function AnnouncementStudio({
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let receivedComplete = false;
+      let receivedError: string | null = null;
+      let completedItems: ExportItemProgress[] = [];
 
       const applyEvent = (event: ExportStreamEvent) => {
         if (event.type === "folder") {
@@ -2142,6 +2307,8 @@ export function AnnouncementStudio({
             };
           });
         } else if (event.type === "complete") {
+          receivedComplete = true;
+          completedItems = event.items;
           const finalFolder: ExportedDriveSubfolder | undefined =
             event.folderId && event.folderName
               ? {
@@ -2155,8 +2322,10 @@ export function AnnouncementStudio({
             exportProgress: event.items,
             ...(finalFolder ? { lastExportedFolder: finalFolder } : {}),
           });
-          void handleSaveToVpsProjects();
+          void handleSaveToVpsProjects({ silent: true });
         } else if (event.type === "error") {
+          receivedError = event.message;
+          setExportSectionError(event.message);
           setStudioError(event.message);
         }
       };
@@ -2173,7 +2342,7 @@ export function AnnouncementStudio({
           try {
             applyEvent(JSON.parse(trimmed) as ExportStreamEvent);
           } catch {
-            // ignore fragment
+            // ignore partial JSON fragment
           }
         }
       }
@@ -2184,50 +2353,85 @@ export function AnnouncementStudio({
           // ignore
         }
       }
+
+      if (!receivedComplete && !receivedError) {
+        throw new Error(
+          tx(
+            "伺服器上傳串流提前中斷（尚未完成 11 檔上傳），可能是手機網路波動或反向代理逾時，請點擊重試。",
+            "Upload stream ended before completion (possibly a mobile network drop or proxy timeout). Please retry."
+          )
+        );
+      }
+
+      if (receivedComplete) {
+        const failedItems = completedItems.filter((i) => i.status === "error");
+        if (failedItems.length > 0 && failedItems.length === completedItems.length) {
+          const firstErr =
+            failedItems[0]?.error || "All 11 uploads failed.";
+          setExportSectionError(firstErr);
+          setStudioError(firstErr);
+        }
+      }
     } catch (err) {
-      setStudioError(
+      const msg =
         err instanceof Error
           ? err.message
-          : "Google Drive subfolder export failed."
-      );
+          : tx(
+              "Google Drive 子資料夾匯出失敗。",
+              "Google Drive subfolder export failed."
+            );
+      setExportSectionError(msg);
+      setStudioError(msg);
     } finally {
       setIsExportingDrive(false);
     }
   };
 
   const handleDownloadAllZip = async () => {
-    if (!state.compositedMasterBlobKey) return;
+    if (!state.compositedMasterBlobKey && !selectedBg?.imageBlobKey) return;
     setIsZipping(true);
     setStudioError(null);
+    setExportSectionError(null);
     try {
-      const masterBlob = await loadMediaBlob(state.compositedMasterBlobKey);
-      if (!masterBlob) {
-        throw new Error("Composited 4K announcement master not found.");
-      }
       const bgBlob = selectedBg
         ? await loadMediaBlob(selectedBg.imageBlobKey)
         : null;
+      const masterBlob = state.compositedMasterBlobKey
+        ? await loadMediaBlob(state.compositedMasterBlobKey)
+        : null;
+
+      if (!bgBlob && !masterBlob) {
+        throw new Error(
+          tx(
+            "找不到 4K 公告圖檔，請先重新合成海報。",
+            "4K announcement plate not found. Please re-composite first."
+          )
+        );
+      }
 
       const version = state.lastExportedFolder?.version ?? 0;
       const formData = new FormData();
       formData.append("mode", "announcement");
-      formData.append(
-        "masterImage",
-        new File([masterBlob], "announcement_master_4k.png", {
-          type: "image/png",
-        })
-      );
+
       if (bgBlob) {
-        formData.append(
-          "cutoutImage",
-          new File([bgBlob], "announcement_bg_4k.png", { type: "image/png" })
+        const compactBgFile = await compressOpaquePlateForUpload(
+          bgBlob,
+          "announcement_bg_4k"
         );
+        formData.append("cutoutImage", compactBgFile);
         // Rule 1 Guardrail: Two-layer per-canvas logo compositing on every format inside .ZIP
         formData.append(
           "announcementCompositeConfig",
           buildAnnouncementCompositeExportConfig()
         );
+      } else if (masterBlob) {
+        const compactMasterFile = await compressOpaquePlateForUpload(
+          masterBlob,
+          "announcement_master_4k"
+        );
+        formData.append("masterImage", compactMasterFile);
       }
+
       formData.append("drinkName", announcementTitleForFiles);
       formData.append("dateStr", todayStr);
       formData.append("version", String(version));
@@ -2235,6 +2439,7 @@ export function AnnouncementStudio({
       const res = await fetch("/api/export/download-zip", {
         method: "POST",
         body: formData,
+        cache: "no-store",
       });
       if (!res.ok) {
         throw new Error(await parseApiError(res));
@@ -2250,9 +2455,12 @@ export function AnnouncementStudio({
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (err) {
-      setStudioError(
-        err instanceof Error ? err.message : "Failed to package .ZIP."
-      );
+      const msg =
+        err instanceof Error
+          ? err.message
+          : tx("打包 .ZIP 失敗。", "Failed to package .ZIP.");
+      setExportSectionError(msg);
+      setStudioError(msg);
     } finally {
       setIsZipping(false);
     }
@@ -3961,7 +4169,7 @@ export function AnnouncementStudio({
       )}
 
       {/* Step 5: 11-Format Export, Versioned Google Drive Subfolder & VPS Archive */}
-      {state.compositedMasterBlobKey && (
+      {(state.compositedMasterBlobKey || selectedBg) && (
         <Card className="border-emerald-500/35 bg-card/95 shadow-xs">
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -3989,7 +4197,7 @@ export function AnnouncementStudio({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={isSavingVps}
+                  disabled={isSavingVps || !state.compositedMasterBlobKey}
                   onClick={() => void handleSaveToVpsProjects()}
                   className="gap-1.5"
                 >
@@ -3998,7 +4206,9 @@ export function AnnouncementStudio({
                   ) : (
                     <Save className="size-4" />
                   )}
-                  {tx("同步儲存至 VPS 專案庫", "Save to VPS Projects")}
+                  {isSavingVps
+                    ? tx("正在儲存至 VPS…", "Saving to VPS…")
+                    : tx("同步儲存至 VPS 專案庫", "Save to VPS Projects")}
                 </Button>
                 <Button
                   type="button"
@@ -4012,7 +4222,9 @@ export function AnnouncementStudio({
                   ) : (
                     <Archive className="size-4" />
                   )}
-                  {tx("下載全部 11 款 (.ZIP)", "Download All 11 (.ZIP)")}
+                  {isZipping
+                    ? tx("打包 11 款中…", "Packaging 11…")
+                    : tx("下載全部 11 款 (.ZIP)", "Download All 11 (.ZIP)")}
                 </Button>
                 <Button
                   type="button"
@@ -4037,6 +4249,116 @@ export function AnnouncementStudio({
           </CardHeader>
 
           <CardContent className="space-y-4">
+            {/* Inline Section 5 VPS Save Feedback (Always visible on mobile right below button) */}
+            {vpsSectionNotice && (
+              <Alert className="border-emerald-500/45 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200">
+                <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                <AlertTitle className="text-xs font-semibold">
+                  {tx("VPS 專案庫儲存成功", "Saved to VPS Projects")}
+                </AlertTitle>
+                <AlertDescription className="text-xs">
+                  {vpsSectionNotice}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {vpsSectionError && (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4" />
+                <AlertTitle className="text-xs font-semibold">
+                  {tx("儲存至 VPS 專案庫失敗", "Save to VPS Projects Failed")}
+                </AlertTitle>
+                <AlertDescription className="text-xs">
+                  {vpsSectionError}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* Inline Section 5 Drive Upload / ZIP Error (Always visible on mobile) */}
+            {exportSectionError && (
+              <Alert variant="destructive">
+                <AlertCircle className="size-4" />
+                <AlertTitle className="text-xs font-semibold">
+                  {tx("Google Drive 上傳／匯出失敗", "Google Drive Upload / Export Failed")}
+                </AlertTitle>
+                <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="break-words">{exportSectionError}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      asChild
+                      size="sm"
+                      variant="outline"
+                      className="h-7 gap-1 border-destructive/40 bg-background text-[11px] text-foreground"
+                    >
+                      <a href="/api/auth/google?mode=announcement">
+                        <Link2 className="size-3" />
+                        {tx("重新連結個人 Drive", "Reconnect Personal Drive")}
+                      </a>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={isExportingDrive}
+                      onClick={() => void handleUploadToDriveSubfolder()}
+                      className="h-7 gap-1 bg-background text-[11px] text-foreground"
+                    >
+                      <RefreshCw className="size-3" />
+                      {tx("重試上傳", "Retry Upload")}
+                    </Button>
+                  </div>
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {/* Personal Google Drive OAuth 2.0 Status Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border/80 bg-muted/35 p-3">
+              <div className="space-y-0.5 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold text-foreground">
+                    {tx("個人 Google Drive 連線狀態", "Personal Google Drive Connection")}
+                  </span>
+                  {driveAuth?.personalConnected ? (
+                    <Badge className="gap-1 bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
+                      <ShieldCheck className="size-3" />
+                      {tx("已連結 (OAuth 2.0)", "Connected (OAuth 2.0)")}
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className="border-amber-500/45 text-[10px] text-amber-700 dark:text-amber-300"
+                    >
+                      {tx("尚未連結個人 Drive", "Not Connected")}
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  {driveAuth?.personalConnected
+                    ? tx(
+                        "已啟用個人 Google 帳號上傳配額，手機端自動壓縮底圖傳輸（約 2MB）後由伺服器無損合成 11 款高畫質 PNG。",
+                        "Personal Google Drive OAuth active. Compact mobile plate upload (~2MB) rendered server-side into 11 crisp PNGs."
+                      )
+                    : tx(
+                        "若上傳失敗或出現配額／權限錯誤，請先點擊右側連結您的個人 Google Drive 帳號。",
+                        "Connect your personal Google Drive account so uploads use your personal My Drive quota."
+                      )}
+                </p>
+              </div>
+              <Button
+                asChild
+                size="sm"
+                variant={driveAuth?.personalConnected ? "outline" : "default"}
+                className="gap-1.5 text-xs"
+              >
+                <a href="/api/auth/google?mode=announcement">
+                  <Link2 className="size-3.5" />
+                  {driveAuth?.personalConnected
+                    ? tx("重新授權 Drive", "Reconnect Drive")
+                    : tx("連結個人 Google Drive", "Connect Personal Drive")}
+                </a>
+              </Button>
+            </div>
+
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[260px] flex-1 space-y-1">
                 <Label htmlFor="ann-folder-id" className="text-xs font-medium">
@@ -4121,41 +4443,48 @@ export function AnnouncementStudio({
                 return (
                   <div
                     key={spec.key}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs"
+                    className="flex flex-col gap-1 rounded-lg border border-border/70 bg-background/70 px-3 py-2 text-xs"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{label}</p>
-                      <p className="font-mono text-[10px] text-muted-foreground">
-                        {spec.width && spec.height
-                          ? `${spec.width}×${spec.height}`
-                          : "3840×3840"}{" "}
-                        · {spec.aspectLabel}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{label}</p>
+                        <p className="font-mono text-[10px] text-muted-foreground">
+                          {spec.width && spec.height
+                            ? `${spec.width}×${spec.height}`
+                            : "3840×3840"}{" "}
+                          · {spec.aspectLabel}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {prog?.status === "done" && prog.webViewLink ? (
+                          <a
+                            href={prog.webViewLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                          >
+                            Drive
+                            <ExternalLink className="size-2.5" />
+                          </a>
+                        ) : prog?.status === "uploading" ||
+                          prog?.status === "processing" ? (
+                          <Loader2 className="size-3.5 animate-spin text-amber-500" />
+                        ) : prog?.status === "error" ? (
+                          <Badge variant="destructive" className="text-[10px]">
+                            {tx("失敗", "Error")}
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-[10px]">
+                            {tx("就緒", "Ready")}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    {prog?.status === "error" && prog.error && (
+                      <p className="line-clamp-2 text-[10px] text-destructive">
+                        {prog.error}
                       </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {prog?.status === "done" && prog.webViewLink ? (
-                        <a
-                          href={prog.webViewLink}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-                        >
-                          Drive
-                          <ExternalLink className="size-2.5" />
-                        </a>
-                      ) : prog?.status === "uploading" ||
-                        prog?.status === "processing" ? (
-                        <Loader2 className="size-3.5 animate-spin text-amber-500" />
-                      ) : prog?.status === "error" ? (
-                        <Badge variant="destructive" className="text-[10px]">
-                          {tx("失敗", "Error")}
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-[10px]">
-                          {tx("就緒", "Ready")}
-                        </Badge>
-                      )}
-                    </div>
+                    )}
                   </div>
                 );
               })}

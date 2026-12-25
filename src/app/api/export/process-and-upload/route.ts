@@ -93,10 +93,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   const modeEntry = String(formData.get("mode") ?? "beverage").trim();
   const isAnnouncementMode = modeEntry === "announcement";
 
-  if (
-    !isAnnouncementMode &&
-    (!(cutoutEntry instanceof File) || cutoutEntry.size === 0)
-  ) {
+  const hasCutoutFile = cutoutEntry instanceof File && cutoutEntry.size > 0;
+  const hasMasterFile = masterEntry instanceof File && masterEntry.size > 0;
+
+  if (!isAnnouncementMode && !hasCutoutFile) {
     return NextResponse.json<ApiErrorResponse>(
       {
         error: "Missing required file: cutoutImage",
@@ -106,13 +106,22 @@ export async function POST(request: NextRequest): Promise<Response> {
     );
   }
 
-  if (!(masterEntry instanceof File) || masterEntry.size === 0) {
+  if (!isAnnouncementMode && !hasMasterFile) {
     return NextResponse.json<ApiErrorResponse>(
       {
         error: "Missing required file: masterImage",
-        details: isAnnouncementMode
-          ? "Provide the composited 4K announcement master graphic."
-          : "Provide the locked 4K master graphic from Step 5.",
+        details: "Provide the locked 4K master graphic from Step 5.",
+      },
+      { status: 400 },
+    );
+  }
+
+  if (isAnnouncementMode && !hasCutoutFile && !hasMasterFile) {
+    return NextResponse.json<ApiErrorResponse>(
+      {
+        error: "Missing announcement image plate",
+        details:
+          "Provide either the 4K announcement background plate (cutoutImage) or composited master (masterImage).",
       },
       { status: 400 },
     );
@@ -146,10 +155,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   try {
     const [cutoutArr, masterArr, videoArr, parsedAnnouncementCtx] =
       await Promise.all([
-        cutoutEntry instanceof File && cutoutEntry.size > 0
-          ? cutoutEntry.arrayBuffer()
-          : Promise.resolve(null),
-        masterEntry.arrayBuffer(),
+        hasCutoutFile ? cutoutEntry.arrayBuffer() : Promise.resolve(null),
+        hasMasterFile ? masterEntry.arrayBuffer() : Promise.resolve(null),
         videoEntry instanceof File && videoEntry.size > 0
           ? videoEntry.arrayBuffer()
           : Promise.resolve(null),
@@ -158,8 +165,15 @@ export async function POST(request: NextRequest): Promise<Response> {
           : Promise.resolve(null),
       ]);
 
-    masterBuffer = Buffer.from(masterArr);
-    cutoutBuffer = cutoutArr ? Buffer.from(cutoutArr) : masterBuffer;
+    const rawCutoutBuf = cutoutArr ? Buffer.from(cutoutArr) : null;
+    const rawMasterBuf = masterArr ? Buffer.from(masterArr) : null;
+
+    if (!rawMasterBuf && !rawCutoutBuf) {
+      throw new Error("Uploaded image buffer was empty.");
+    }
+
+    masterBuffer = rawMasterBuf ?? rawCutoutBuf!;
+    cutoutBuffer = rawCutoutBuf ?? rawMasterBuf!;
     videoBuffer = videoArr ? Buffer.from(videoArr) : undefined;
     announcementCtx = parsedAnnouncementCtx;
   } catch (err) {

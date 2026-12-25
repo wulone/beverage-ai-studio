@@ -57,11 +57,25 @@ export async function POST(request: NextRequest): Promise<Response> {
   const isAnnouncementMode =
     String(formData.get("mode") ?? "beverage").trim() === "announcement";
 
-  if (!(masterEntry instanceof File) || masterEntry.size === 0) {
+  const hasCutoutFile = cutoutEntry instanceof File && cutoutEntry.size > 0;
+  const hasMasterFile = masterEntry instanceof File && masterEntry.size > 0;
+
+  if (!isAnnouncementMode && !hasMasterFile) {
     return NextResponse.json<ApiErrorResponse>(
       {
         error: "Missing required file: masterImage",
         details: "Provide the locked 4K master graphic.",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (isAnnouncementMode && !hasCutoutFile && !hasMasterFile) {
+    return NextResponse.json<ApiErrorResponse>(
+      {
+        error: "Missing announcement image plate",
+        details:
+          "Provide either the 4K announcement background plate (cutoutImage) or composited master (masterImage).",
       },
       { status: 400 }
     );
@@ -86,10 +100,8 @@ export async function POST(request: NextRequest): Promise<Response> {
   try {
     const [masterArr, cutoutArr, videoArr, announcementCtx] = await Promise.all(
       [
-        masterEntry.arrayBuffer(),
-        cutoutEntry instanceof File && cutoutEntry.size > 0
-          ? cutoutEntry.arrayBuffer()
-          : Promise.resolve(null),
+        hasMasterFile ? masterEntry.arrayBuffer() : Promise.resolve(null),
+        hasCutoutFile ? cutoutEntry.arrayBuffer() : Promise.resolve(null),
         videoEntry instanceof File && videoEntry.size > 0
           ? videoEntry.arrayBuffer()
           : Promise.resolve(null),
@@ -99,8 +111,15 @@ export async function POST(request: NextRequest): Promise<Response> {
       ]
     );
 
-    const masterBuffer = Buffer.from(masterArr);
-    const cutoutBuffer = cutoutArr ? Buffer.from(cutoutArr) : masterBuffer;
+    const rawMasterBuf = masterArr ? Buffer.from(masterArr) : null;
+    const rawCutoutBuf = cutoutArr ? Buffer.from(cutoutArr) : null;
+
+    if (!rawMasterBuf && !rawCutoutBuf) {
+      throw new Error("Uploaded image buffer was empty.");
+    }
+
+    const masterBuffer = rawMasterBuf ?? rawCutoutBuf!;
+    const cutoutBuffer = rawCutoutBuf ?? rawMasterBuf!;
     const videoBuffer = videoArr ? Buffer.from(videoArr) : undefined;
 
     const zip = new JSZip();
