@@ -4351,10 +4351,25 @@ export function AnnouncementStudio({
               <Alert variant="destructive">
                 <AlertCircle className="size-4" />
                 <AlertTitle className="text-xs font-semibold">
-                  {tx("Google Drive 上傳／匯出失敗", "Google Drive Upload / Export Failed")}
+                  {exportSectionError.toLowerCase().includes("invalid_grant")
+                    ? tx(
+                        "Google Drive 授權已過期（需要重新登入一次）",
+                        "Google Drive Authorization Expired (Sign-In Required)"
+                      )
+                    : tx(
+                        "Google Drive 上傳／匯出失敗",
+                        "Google Drive Upload / Export Failed"
+                      )}
                 </AlertTitle>
                 <AlertDescription className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="break-words">{exportSectionError}</span>
+                  <span className="break-words">
+                    {exportSectionError.toLowerCase().includes("invalid_grant")
+                      ? tx(
+                          "Google 已撤銷或過期原本的 OAuth 授權憑證（invalid_grant）。請點擊下方綠色「重新連結個人 Drive」按鈕重新登入您的 Google 帳號一次，系統會自動返回此頁並立即恢復上傳。（永久避免每 7 天過期：請至 Google Cloud Console → OAuth 同意畫面點擊「發布應用程式 / Publish App」）",
+                          exportSectionError
+                        )
+                      : exportSectionError}
+                  </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       asChild
@@ -4364,7 +4379,7 @@ export function AnnouncementStudio({
                     >
                       <a href="/api/auth/google?mode=announcement">
                         <Link2 className="size-3" />
-                        {tx("重新連結個人 Drive", "Reconnect Personal Drive")}
+                        {tx("立即重新連結個人 Drive", "Reconnect Personal Drive Now")}
                       </a>
                     </Button>
                     <Button

@@ -7,8 +7,12 @@ import {
 export const runtime = "nodejs";
 
 function getPublicOrigin(req: NextRequest): string {
-  const forwardedHost = req.headers.get("x-forwarded-host");
-  const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
+  const forwardedHost = req.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const forwardedProto =
+    req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https";
   if (forwardedHost) {
     return `${forwardedProto}://${forwardedHost}`;
   }

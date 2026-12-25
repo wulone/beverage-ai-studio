@@ -18,22 +18,24 @@ export function readEnvLocalValue(key: string): string | undefined {
     if (!fs.existsSync(envPath)) return undefined;
     const raw = fs.readFileSync(envPath, "utf8");
     const lines = raw.split(/\r?\n/);
-    const prefix = `${key}=`;
+    const keyRegex = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*)$`);
+    let found: string | undefined;
     for (const line of lines) {
       const trimmed = line.trim();
       if (!trimmed || trimmed.startsWith("#")) continue;
-      if (trimmed.startsWith(prefix)) {
-        let value = trimmed.slice(prefix.length).trim();
+      const match = trimmed.match(keyRegex);
+      if (match) {
+        let value = (match[1] || "").trim();
         if (
           (value.startsWith('"') && value.endsWith('"')) ||
           (value.startsWith("'") && value.endsWith("'"))
         ) {
           value = value.slice(1, -1);
         }
-        return value || undefined;
+        if (value) found = value;
       }
     }
-    return undefined;
+    return found;
   } catch {
     return undefined;
   }
@@ -74,7 +76,8 @@ export function getRuntimeEnv(key: string): string | undefined {
 
 /**
  * Safely writes or updates a single `KEY=VALUE` entry in `.env.local` on disk
- * AND updates `process.env[key]` immediately in memory so no server restart is needed.
+ * (deduplicating any older duplicate lines for the same key) AND updates
+ * `process.env[key]` immediately in memory so no server restart is needed.
  *
  * Security: Never logs the value.
  */
@@ -88,17 +91,15 @@ export function upsertEnvLocalValue(key: string, value: string): void {
     existingContent = fs.readFileSync(envPath, "utf8");
   }
 
-  const lineRegex = new RegExp(`^\\s*${key}\\s*=.*$`, "m");
+  const removeRegex = new RegExp(
+    `^\\s*(?:export\\s+)?${key}\\s*=.*(?:\\r?\\n)?`,
+    "gm"
+  );
+  const cleanedContent = existingContent.replace(removeRegex, "");
   const replacementLine = `${key}=${sanitizedValue}`;
-
-  let nextContent: string;
-  if (lineRegex.test(existingContent)) {
-    nextContent = existingContent.replace(lineRegex, replacementLine);
-  } else {
-    const needsNewline =
-      existingContent.length > 0 && !existingContent.endsWith("\n");
-    nextContent = `${existingContent}${needsNewline ? "\n" : ""}${replacementLine}\n`;
-  }
+  const needsNewline =
+    cleanedContent.length > 0 && !cleanedContent.endsWith("\n");
+  const nextContent = `${cleanedContent}${needsNewline ? "\n" : ""}${replacementLine}\n`;
 
   const tmpPath = `${envPath}.tmp`;
   fs.writeFileSync(tmpPath, nextContent, { encoding: "utf8", mode: 0o600 });
