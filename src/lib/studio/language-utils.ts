@@ -8,6 +8,7 @@ import { sanitizeDrinkNameClient } from "@/components/studio/deliverables";
 export interface PromoLanguageOption {
   id: PosterCopyLanguage;
   labelEn: string;
+  labelZh: string;
   labelSub: string;
   shortLabel: string;
   exportTag: string;
@@ -17,6 +18,7 @@ export const PROMO_LANGUAGE_OPTIONS: PromoLanguageOption[] = [
   {
     id: "en",
     labelEn: "English Only",
+    labelZh: "純英文 (預設)",
     labelSub: "純英文 · Default",
     shortLabel: "English",
     exportTag: "[EN]",
@@ -24,6 +26,7 @@ export const PROMO_LANGUAGE_OPTIONS: PromoLanguageOption[] = [
   {
     id: "es",
     labelEn: "Español Only",
+    labelZh: "純西班牙文",
     labelSub: "純西班牙文",
     shortLabel: "Español",
     exportTag: "[ES]",
@@ -31,6 +34,7 @@ export const PROMO_LANGUAGE_OPTIONS: PromoLanguageOption[] = [
   {
     id: "en-es",
     labelEn: "English + Español",
+    labelZh: "英西雙語並列",
     labelSub: "英西雙語並列",
     shortLabel: "EN + ES",
     exportTag: "[EN-ES]",
@@ -38,6 +42,7 @@ export const PROMO_LANGUAGE_OPTIONS: PromoLanguageOption[] = [
   {
     id: "en-zh",
     labelEn: "English + 繁體中文",
+    labelZh: "英中雙語並列",
     labelSub: "英中雙語並列",
     shortLabel: "EN + 繁中",
     exportTag: "[EN-ZH]",

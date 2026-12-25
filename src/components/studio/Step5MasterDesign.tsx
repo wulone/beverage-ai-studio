@@ -42,6 +42,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import {
   KAWAII_HYBRID_PRESET,
   isKawaiiHybridStyleText,
@@ -78,18 +79,19 @@ const LOGO_CORNER_OPTIONS: Array<{
   { id: "bottom-right", labelEn: "Bottom Right", labelZh: "右下角" },
 ];
 
-const PHOTOGRAPHY_DIRECTIVES = [
-  "Suzanne Clements",
-  "Joe Pellegrini",
-  "Trust",
-  "WENYAstudio",
-  "Backlit Rim Light",
-  "Macro Texture & Steam/Droplets",
-  "Natural Stone / Wood / Terrazzo",
-  "60% Safe Zone / 20% Bleed",
+const PHOTOGRAPHY_DIRECTIVES: Array<{ en: string; zh: string }> = [
+  { en: "Suzanne Clements", zh: "Suzanne Clements 商業攝影" },
+  { en: "Joe Pellegrini", zh: "Joe Pellegrini 飲品光影" },
+  { en: "Trust Commercial", zh: "Trust 商業視覺風格" },
+  { en: "WENYAstudio", zh: "WENYAstudio 質感構圖" },
+  { en: "Backlit Rim Light", zh: "逆光透光輪廓光" },
+  { en: "Macro Texture & Steam/Droplets", zh: "微距凝結水珠與蒸氣質感" },
+  { en: "Natural Stone / Wood / Terrazzo", zh: "天然石材／原木／水磨石質感" },
+  { en: "60% Safe Zone / 20% Bleed", zh: "中央 60% 安全區／20% 出血邊" },
 ];
 
 function SafeZoneGuidesOverlay() {
+  const { tx } = useUiLocale();
   return (
     <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden select-none">
       {/* Outer 20% Bleed Shading (4 strips) */}
@@ -101,33 +103,34 @@ function SafeZoneGuidesOverlay() {
       {/* 16:9 Landscape Crop Guide (height = 56.25% => 21.875% top & bottom) */}
       <div className="absolute inset-x-0 top-[21.875%] bottom-[21.875%] border-y border-dashed border-sky-400/90">
         <span className="absolute top-1 left-1.5 rounded bg-sky-500/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white">
-          16:9 Crop
+          {tx("16:9 裁切線", "16:9 Crop")}
         </span>
       </div>
 
       {/* 9:16 Portrait Crop Guide (width = 56.25% => 21.875% left & right) */}
       <div className="absolute inset-y-0 right-[21.875%] left-[21.875%] border-x border-dashed border-violet-400/90">
         <span className="absolute top-1 right-1.5 rounded bg-violet-500/85 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-white">
-          9:16 Crop
+          {tx("9:16 裁切線", "9:16 Crop")}
         </span>
       </div>
 
       {/* Central 60% Safe Zone Box */}
       <div className="absolute inset-[20%] border-2 border-dashed border-emerald-400 shadow-[0_0_0_1px_rgba(0,0,0,0.45)]">
         <span className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-emerald-600/95 px-2 py-0.5 font-mono text-[10px] font-semibold text-white shadow">
-          60% Safe Zone
+          {tx("中央 60% 安全區", "60% Safe Zone")}
         </span>
       </div>
 
       {/* 20% Bleed Label */}
       <span className="absolute right-2 bottom-1.5 rounded bg-black/70 px-1.5 py-0.5 font-mono text-[9px] text-white/90">
-        20% Bleed Margin
+        {tx("20% 延伸出血區", "20% Bleed Margin")}
       </span>
     </div>
   );
 }
 
 export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
+  const { isZh, tx } = useUiLocale();
   const {
     state,
     activeItem,
@@ -504,17 +507,17 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
               STEP 05
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-              4K 3840×3840 · 60% Safe Zone Composition
+              {tx("4K 3840×3840 · 中央 60% 安全區構圖", "4K 3840×3840 · 60% Safe Zone Composition")}
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
-            4K Master Variants (3× Gallery) &amp; Revision Loop
+            {tx("4K 商業母圖生成（3 款比較）與修改循環", "4K Master Variants (3× Gallery) & Revision Loop")}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Generate 3 distinct 4K 1:1 commercial visual variants with strict
-            60% Safe Zone framing and 20% extendable bleed margins so all 11
-            downstream formats smart-crop cleanly without clipping logos or
-            text.
+            {tx(
+              "一次生成 3 款不同風格的 4K 1:1 商業視覺母圖，嚴格鎖定中央 60% 安全區與四周 20% 延伸出血邊，讓後續 11 種社群、POS、列印與外送平台尺寸智慧裁切時絕不切到商品、Logo 或文字。",
+              "Generate 3 distinct 4K 1:1 commercial visual variants with strict 60% Safe Zone framing and 20% extendable bleed margins so all 11 downstream formats smart-crop cleanly without clipping logos or text."
+            )}
           </p>
         </div>
 
@@ -527,12 +530,12 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           {generatingMode === "initial" ? (
             <>
               <Loader2 className="size-4 animate-spin" />
-              Generating 3× 4K Variants…
+              {tx("正在生成 3 款 4K 母圖…", "Generating 3× 4K Variants…")}
             </>
           ) : (
             <>
               <Sparkles className="size-4" />
-              Generate 3 Master Variants (4K 3840×3840)
+              {tx("生成 3 款 4K 母圖 (3840×3840)", "Generate 3 Master Variants (4K 3840×3840)")}
             </>
           )}
         </Button>
@@ -544,21 +547,27 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           <AlertCircle className="size-4 text-amber-600 dark:text-amber-400" />
           <AlertTitle>
             {activeItem
-              ? "4K Cutout Recommended Before Generating"
-              : "No Beverage Uploaded Yet"}
+              ? tx("建議先在步驟 1 完成 4K 去背", "4K Cutout Recommended Before Generating")
+              : tx("尚未上傳商品照片", "No Product Photo Uploaded Yet")}
           </AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             <span>
               {activeItem
-                ? "Your active beverage photo does not have a 4K transparent cutout yet. You can still generate from the raw photo, or run Step 1 background removal first for cleanest results."
-                : "Upload a beverage photo and run 4K background removal in Step 1 first."}
+                ? tx(
+                    "目前主商品尚未產出 4K 透明去背圖。您仍可直接從原圖生成，但先執行步驟 1 去背能獲得最乾淨的商業合成效果。",
+                    "Your active product photo does not have a 4K transparent cutout yet. You can still generate from the raw photo, or run Step 1 background removal first for cleanest results."
+                  )
+                : tx(
+                    "請先前往步驟 1 上傳商品照片並執行 4K 去背。",
+                    "Upload a product photo and run 4K background removal in Step 1 first."
+                  )}
             </span>
             <Button
               size="sm"
               variant="outline"
               onClick={() => setActiveStep(1)}
             >
-              Go to Step 1
+              {tx("前往步驟 1", "Go to Step 1")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -567,7 +576,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
       {error && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertTitle>Master Generation Failed</AlertTitle>
+          <AlertTitle>{tx("4K 母圖生成失敗", "Master Generation Failed")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button
@@ -577,7 +586,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
               className="gap-1.5"
             >
               <RefreshCw className="size-3.5" />
-              Retry
+              {tx("重試", "Retry")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -589,14 +598,15 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2 text-sm">
               <ShieldCheck className="size-4 text-emerald-500" />
-              Active Prompt Payload &amp; Poster Copy Language Mode
+              {tx("目前生圖指令與海報文案語言模式", "Active Prompt Payload & Poster Copy Language Mode")}
             </CardTitle>
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge className="border border-amber-500/40 bg-amber-500/15 font-mono text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-                Poster Copy: {activeLanguageTag}
+                {tx("海報語言：", "Poster Copy: ")}
+                {activeLanguageTag}
               </Badge>
               <Badge variant="outline" className="text-[11px]">
-                English Art Direction → Nano Banana
+                {tx("英文美術指令 → Nano Banana", "English Art Direction → Nano Banana")}
               </Badge>
             </div>
           </div>
@@ -606,10 +616,14 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           <div className="space-y-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.04] p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-foreground">
-                Poster Copy Language Mode（切換語言即可分別生成英文 / 西文 / 雙語 4K 主圖）
+                {tx(
+                  "海報文案語言模式（切換即可分別生成英文／西文／雙語 4K 主圖）",
+                  "Poster Copy Language Mode (Switch to generate EN / ES / Bilingual 4K Masters)"
+                )}
               </span>
               <span className="font-mono text-[10px] text-muted-foreground">
-                Step 7 Folder Tag: {activeLanguageTag}
+                {tx("步驟 7 資料夾標籤：", "Step 7 Folder Tag: ")}
+                {activeLanguageTag}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
@@ -628,7 +642,9 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                         : "border-border/80 bg-background text-foreground hover:border-amber-500/50 hover:bg-amber-500/5"
                     )}
                   >
-                    <span className="truncate">{opt.labelEn}</span>
+                    <span className="truncate">
+                      {isZh ? opt.labelZh : opt.labelEn}
+                    </span>
                     <span
                       className={cn(
                         "rounded px-1 py-0.5 font-mono text-[9px] font-semibold",
@@ -653,19 +669,22 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   htmlFor="step5-atmosphere-editable"
                   className="text-[11px] font-bold uppercase tracking-wider text-foreground"
                 >
-                  Atmosphere Direction (可直接編輯場景 · 支援繁體中文或英文)
+                  {tx(
+                    "場景氛圍指令（可直接編輯 · 支援繁體中文或英文）",
+                    "Atmosphere Direction (Editable · Chinese or English)"
+                  )}
                 </Label>
                 <Badge
                   variant="outline"
                   className="border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
                 >
-                  Auto-Translate → Clean 4K Cutout
+                  {tx("自動翻譯 → 從 4K 去背圖全新重繪", "Auto-Translate → Clean 4K Cutout")}
                 </Badge>
               </div>
               {/* 1-Click Universal Style Preset Chip */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  1-Click Style:
+                  {tx("一鍵套用風格：", "1-Click Style:")}
                 </span>
                 <button
                   type="button"
@@ -681,7 +700,9 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   )}
                 >
                   <Sparkles className="size-3" />
-                  {KAWAII_HYBRID_PRESET.labelEn} ({KAWAII_HYBRID_PRESET.labelZh})
+                  {isZh
+                    ? KAWAII_HYBRID_PRESET.labelZh
+                    : KAWAII_HYBRID_PRESET.labelEn}
                 </button>
               </div>
               {/* Universal GOTCHA Brand Illustration Elements Multi-Select Bar */}
@@ -698,14 +719,22 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                 disabled={isGenerating}
                 value={atmosphereBoxValue}
                 onChange={(e) => setAtmosphereDraftOverride(e.target.value)}
-                placeholder="例如：不要容器、不要檯面，只保留金黃色雞蛋仔懸浮在空中，搭配明亮繽紛的日系卡通珍珠吉祥物世界與陽光粉彩光暈..."
+                placeholder={tx(
+                  "例如：不要容器、不要檯面，只保留金黃色雞蛋仔懸浮在空中，搭配明亮繽紛的日系卡通珍珠吉祥物世界與陽光粉彩光暈...",
+                  "e.g., No container, no tabletop — float the golden snack dynamically in a bright Japanese pastel mascot world with glowing sunbeams..."
+                )}
                 className="bg-background font-mono text-xs leading-relaxed"
               />
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                 <p className="text-[11px] text-muted-foreground">
-                  Tip: Type <code className="font-mono text-[10px]">不要容器、不要檯面</code>{" "}
-                  or <code className="font-mono text-[10px]">no basket / no tabletop</code>{" "}
-                  to strip trays/baskets &amp; float the pure food item dynamically.
+                  {tx("小提示：輸入 ", "Tip: Type ")}
+                  <code className="font-mono text-[10px]">
+                    {tx("不要容器、不要檯面", "no basket / no tabletop")}
+                  </code>
+                  {tx(
+                    " 即可自動移除原有籃子／桌面，讓純粹食物主角懸浮呈現。",
+                    " to strip trays/baskets & float the pure food item dynamically."
+                  )}
                 </p>
                 <Button
                   type="button"
@@ -723,12 +752,12 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   {isGenerating ? (
                     <>
                       <Loader2 className="size-3.5 animate-spin" />
-                      Regenerating 3 Variants…
+                      {tx("正在重新生成 3 款…", "Regenerating 3 Variants…")}
                     </>
                   ) : (
                     <>
                       <RefreshCw className="size-3.5" />
-                      Apply &amp; Regenerate 3 Variants (套用新場景並重新生成)
+                      {tx("套用新場景並重新生成 3 款", "Apply & Regenerate 3 Variants")}
                     </>
                   )}
                 </Button>
@@ -738,13 +767,19 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
             <div className="flex flex-col justify-between rounded-xl border border-border/70 bg-muted/35 p-3.5 md:col-span-4">
               <div className="space-y-1">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Marketing Copy ({activeLanguageTag})
+                  {tx("行銷文案", "Marketing Copy")} ({activeLanguageTag})
                 </p>
                 <p className="line-clamp-4 whitespace-pre-line font-mono text-xs leading-relaxed text-foreground/90">
                   {state.includeMarketingCopy
                     ? activeMarketingCopy ||
-                      "(Marketing copy enabled — generate EN/ES/繁中 copy in Step 4)"
-                    : "Disabled — Pure photographic composition (no text overlay)"}
+                      tx(
+                        "（已開啟行銷文案 — 請於步驟 4 填寫或生成三語文案）",
+                        "(Marketing copy enabled — generate EN/ES/zh-TW copy in Step 4)"
+                      )
+                    : tx(
+                        "已關閉 — 純商業攝影構圖（畫面不疊加文字）",
+                        "Disabled — Pure photographic composition (no text overlay)"
+                      )}
                 </p>
               </div>
               <button
@@ -752,7 +787,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                 onClick={() => setActiveStep(4)}
                 className="mt-2 self-start text-[11px] font-medium text-amber-600 hover:underline dark:text-amber-400 cursor-pointer"
               >
-                Edit copy in Step 4 →
+                {tx("前往步驟 4 編輯文案 →", "Edit copy in Step 4 →")}
               </button>
             </div>
           </div>
@@ -760,16 +795,19 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           {/* Embedded Photography & Lighting Directives Pill Strip */}
           <div className="space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Automatically Injected Art Direction &amp; Lighting Stack
+              {tx(
+                "自動注入商業攝影與光影指導參數",
+                "Automatically Injected Art Direction & Lighting Stack"
+              )}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {PHOTOGRAPHY_DIRECTIVES.map((pill) => (
                 <Badge
-                  key={pill}
+                  key={pill.en}
                   variant="secondary"
                   className="border border-border/80 bg-background/80 px-2.5 py-1 text-[11px] font-medium"
                 >
-                  {pill}
+                  {isZh ? pill.zh : pill.en}
                 </Badge>
               ))}
             </div>
@@ -782,12 +820,12 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         <div className="flex items-center gap-2">
           <Layers className="size-4 text-amber-500" />
           <h3 className="text-sm font-semibold">
-            3-Variant 4K Comparison Gallery
+            {tx("3 款 4K 母圖比較畫廊", "3-Variant 4K Comparison Gallery")}
           </h3>
           {state.masterLocked && (
             <Badge className="bg-emerald-600 text-white hover:bg-emerald-600">
               <Lock className="size-3" />
-              Master Locked
+              {tx("已鎖定母圖", "Master Locked")}
             </Badge>
           )}
         </div>
@@ -804,7 +842,10 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           )}
         >
           <Grid2X2 className="size-3.5" />
-          60% Safe Zone &amp; Ratio Guides: {showGuides ? "ON" : "OFF"}
+          {tx(
+            `60% 安全區與比例參考線：${showGuides ? "開啟" : "關閉"}`,
+            `60% Safe Zone & Ratio Guides: ${showGuides ? "ON" : "OFF"}`
+          )}
         </Button>
       </div>
 
@@ -818,14 +859,20 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
             <div className="max-w-md space-y-1.5">
               <p className="text-base font-semibold">
                 {generatingMode === "revise"
-                  ? "Translating Revision & Rendering 3 Revised 4K Variants…"
-                  : "Rendering 3 Commercial 4K Master Variants (3840×3840)…"}
+                  ? tx(
+                      "正在轉譯新場景指令並從 4K 去背圖重繪 3 款母圖…",
+                      "Translating Revision & Rendering 3 Revised 4K Variants…"
+                    )
+                  : tx(
+                      "正在生成 3 款商業 4K 母圖 (3840×3840)…",
+                      "Rendering 3 Commercial 4K Master Variants (3840×3840)…"
+                    )}
               </p>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                Crafting Editorial Sunlit Stone, Moody Backlit Terrazzo, and
-                Artisan Raw Wood compositions with strict logo preservation and
-                central 60% Safe Zone geometry. This typically takes 20–45
-                seconds.
+                {tx(
+                  "系統正以 100% Logo 鎖定與中央 60% 安全區構圖生成 3 種不同光影與氛圍版本，約需 20–45 秒。",
+                  "Crafting 3 distinct lighting & styling compositions with strict logo preservation and central 60% Safe Zone geometry. This typically takes 20–45 seconds."
+                )}
               </p>
             </div>
           </CardContent>
@@ -871,7 +918,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                       />
                     ) : (
                       <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
-                        Loading 4K preview…
+                        {tx("載入 4K 預覽中…", "Loading 4K preview…")}
                       </div>
                     )}
 
@@ -880,11 +927,11 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                     {/* Top badges */}
                     <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5">
                       <Badge className="bg-background/90 text-foreground border border-border/70 backdrop-blur-sm font-mono text-[10px]">
-                        Variant {variant.variantIndex} · 4K
+                        {tx(`版本 ${variant.variantIndex} · 4K`, `Variant ${variant.variantIndex} · 4K`)}
                       </Badge>
                       {variant.revisionNote && (
                         <Badge className="bg-violet-600/90 text-white text-[10px] backdrop-blur-sm">
-                          Revised
+                          {tx("已修訂", "Revised")}
                         </Badge>
                       )}
                     </div>
@@ -897,7 +944,10 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                         setLightboxVariant(variant);
                       }}
                       className="absolute top-2.5 right-2.5 z-20 flex size-8 items-center justify-center rounded-lg border border-border/70 bg-background/85 text-foreground opacity-85 shadow-sm backdrop-blur-sm transition-opacity hover:opacity-100 cursor-pointer"
-                      aria-label={`Inspect Variant ${variant.variantIndex} full size`}
+                      aria-label={tx(
+                        `放大檢視版本 ${variant.variantIndex}`,
+                        `Inspect Variant ${variant.variantIndex} full size`
+                      )}
                     >
                       <Expand className="size-3.5" />
                     </button>
@@ -916,12 +966,12 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                           {isLockedWinner ? (
                             <>
                               <Lock className="size-3" />
-                              Locked Master
+                              {tx("已鎖定母圖", "Locked Master")}
                             </>
                           ) : (
                             <>
                               <Check className="size-3" />
-                              Selected
+                              {tx("已選取", "Selected")}
                             </>
                           )}
                         </Badge>
@@ -933,10 +983,10 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold">
-                        {variant.styleLabelZhTW}
+                        {isZh ? variant.styleLabelZhTW : variant.styleLabel}
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {variant.styleLabel}
+                        {isZh ? variant.styleLabel : variant.styleLabelZhTW}
                       </p>
                     </div>
                     <Button
@@ -954,10 +1004,10 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                       )}
                     >
                       {isLockedWinner
-                        ? "Locked"
+                        ? tx("已鎖定", "Locked")
                         : isSelected
-                          ? "Selected"
-                          : "Select"}
+                          ? tx("已選取", "Selected")
+                          : tx("選取", "Select")}
                     </Button>
                   </div>
                 </CardContent>
@@ -973,15 +1023,17 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
             </div>
             <div className="max-w-md space-y-1">
               <p className="text-sm font-semibold">
-                No 4K Master Variants Generated Yet
+                {tx("尚未生成 4K 母圖", "No 4K Master Variants Generated Yet")}
               </p>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                Click{" "}
+                {tx("點擊上方「", "Click ")}
                 <span className="font-medium text-foreground">
-                  Generate 3 Master Variants (4K 3840×3840)
-                </span>{" "}
-                above to create 3 commercial hero designs cached directly into
-                IndexedDB.
+                  {tx("生成 3 款 4K 母圖 (3840×3840)", "Generate 3 Master Variants (4K 3840×3840)")}
+                </span>
+                {tx(
+                  "」即可一次生成 3 款商業視覺母圖並自動快取至本機 IndexedDB。",
+                  " above to create 3 commercial hero designs cached directly into IndexedDB."
+                )}
               </p>
             </div>
           </CardContent>
@@ -1003,19 +1055,20 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                       htmlFor="step5-stamp-logo-switch"
                       className="text-sm font-semibold cursor-pointer"
                     >
-                      Optional GOTCHA Brand Logo Corner Stamp (選配：加上 GOTCHA 品牌 Logo)
+                      {tx("選配：加上 GOTCHA 品牌角落 Logo", "Optional GOTCHA Brand Logo Corner Stamp")}
                     </Label>
                     {selectedVariant.stampedLogoCorner && (
                       <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
-                        Stamped · {selectedVariant.stampedLogoCorner}
+                        {tx("已壓印 · ", "Stamped · ")}
+                        {selectedVariant.stampedLogoCorner}
                       </Badge>
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Losslessly stamps your saved transparent GOTCHA PNG logo
-                    from the VPS Logo Vault inside a safe-zone corner (strictly
-                    aspect-locked, zero AI distortion) so it exports cleanly
-                    across all 11 sizes &amp; 5s video.
+                    {tx(
+                      "透過無損 Sharp 引擎將 VPS 品牌 Logo 庫的透明 GOTCHA PNG 鎖定比例壓印在安全區角落（絕不由 AI 重繪變形），完整輸出至 11 種尺寸與 5 秒影音。",
+                      "Losslessly stamps your saved transparent GOTCHA PNG logo from the VPS Logo Vault inside a safe-zone corner (strictly aspect-locked, zero AI distortion) so it exports cleanly across all 11 sizes & 5s video."
+                    )}
                   </p>
                 </div>
               </div>
@@ -1024,7 +1077,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                 {isStampingLogo && (
                   <span className="inline-flex items-center gap-1.5 text-xs text-[#4E8D7C]">
                     <Loader2 className="size-3.5 animate-spin" />
-                    Stamping…
+                    {tx("合成中…", "Stamping…")}
                   </span>
                 )}
                 <Switch
@@ -1051,7 +1104,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
               <div className="grid gap-3 border-t border-border/70 pt-3 md:grid-cols-3">
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-semibold text-muted-foreground">
-                    Corner Position (安全區角落位置)
+                    {tx("安全區角落位置", "Corner Position")}
                   </Label>
                   <div className="grid grid-cols-2 gap-1.5">
                     {LOGO_CORNER_OPTIONS.map((opt) => {
@@ -1076,7 +1129,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                               "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                           )}
                         >
-                          {opt.labelZh}
+                          {isZh ? opt.labelZh : opt.labelEn}
                         </Button>
                       );
                     })}
@@ -1085,13 +1138,13 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
 
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-semibold text-muted-foreground">
-                    Logo Color (Logo 色彩)
+                    {tx("Logo 色彩", "Logo Color")}
                   </Label>
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
-                        { id: "primary", label: "Green 綠灰主色" },
-                        { id: "white", label: "White 純白反白" },
+                        { id: "primary", labelZh: "綠灰主色", labelEn: "Green / Charcoal" },
+                        { id: "white", labelZh: "純白反白", labelEn: "Pure White" },
                       ] as const
                     ).map((opt) => {
                       const active =
@@ -1115,7 +1168,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                               "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                           )}
                         >
-                          {opt.label}
+                          {isZh ? opt.labelZh : opt.labelEn}
                         </Button>
                       );
                     })}
@@ -1124,13 +1177,13 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
 
                 <div className="space-y-1.5">
                   <Label className="text-[11px] font-semibold text-muted-foreground">
-                    Logo Layout (Logo 版型)
+                    {tx("Logo 版型", "Logo Layout")}
                   </Label>
                   <div className="grid grid-cols-2 gap-1.5">
                     {(
                       [
-                        { id: "vertical", label: "直式 Stacked" },
-                        { id: "horizontal", label: "橫式 Banner" },
+                        { id: "vertical", labelZh: "直式疊排", labelEn: "Stacked" },
+                        { id: "horizontal", labelZh: "橫式橫幅", labelEn: "Banner" },
                       ] as const
                     ).map((opt) => {
                       const active =
@@ -1154,7 +1207,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                               "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                           )}
                         >
-                          {opt.label}
+                          {isZh ? opt.labelZh : opt.labelEn}
                         </Button>
                       );
                     })}
@@ -1166,7 +1219,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         </Card>
       )}
 
-      {/* Review & Revision Loop Panel (Shown when 1 of the 3 variants is selected) */}
+      {/* Review & Revision Loop Panel */}
       {selectedVariant && (
         <Card
           className={cn(
@@ -1183,21 +1236,28 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   {state.masterLocked ? (
                     <>
                       <CheckCircle2 className="size-5 text-emerald-500" />
-                      4K Master Graphic Locked — Ready for Video &amp; 12-Format
-                      Export
+                      {tx(
+                        "已鎖定 4K 商業母圖 — 可進入 5 秒影音與 12 格式匯出",
+                        "4K Master Graphic Locked — Ready for Video & 12-Format Export"
+                      )}
                     </>
                   ) : (
                     <>
                       <Sparkles className="size-5 text-amber-500" />
-                      Satisfied or Request Revisions?（滿意這張 4K 母圖，或需要細節調整？）
+                      {tx(
+                        "滿意這張 4K 母圖，或需要細節調整？",
+                        "Satisfied or Request Revisions?"
+                      )}
                     </>
                   )}
                 </CardTitle>
                 <CardDescription>
-                  Selected:{" "}
+                  {tx("目前選擇：", "Selected: ")}
                   <span className="font-semibold text-foreground">
-                    Variant {selectedVariant.variantIndex} ·{" "}
-                    {selectedVariant.styleLabelZhTW} ({selectedVariant.styleLabel})
+                    {tx(`版本 ${selectedVariant.variantIndex}`, `Variant ${selectedVariant.variantIndex}`)} ·{" "}
+                    {isZh
+                      ? selectedVariant.styleLabelZhTW
+                      : selectedVariant.styleLabel}
                   </span>
                 </CardDescription>
               </div>
@@ -1211,7 +1271,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   className="gap-1.5"
                 >
                   <LockOpen className="size-3.5" />
-                  Unlock &amp; Re-select
+                  {tx("解鎖並重選", "Unlock & Re-select")}
                 </Button>
               )}
             </div>
@@ -1226,7 +1286,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   className="gap-2 bg-amber-600 text-white hover:bg-amber-700"
                 >
                   <Film className="size-4" />
-                  Proceed to Step 6: 5s HD Video (Veo)
+                  {tx("前往步驟 6：5 秒 HD 動態影音", "Proceed to Step 6: 5s HD Video")}
                   <ArrowRight className="size-4" />
                 </Button>
                 <Button
@@ -1236,7 +1296,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   className="gap-2"
                 >
                   <CloudUpload className="size-4" />
-                  Skip to Step 7: Smart Crop &amp; Drive Upload
+                  {tx("直接前往步驟 7：12 格式裁切與雲端上傳", "Skip to Step 7: Smart Crop & Drive Upload")}
                 </Button>
               </div>
             ) : (
@@ -1249,7 +1309,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                     className="gap-2 bg-emerald-600 text-white hover:bg-emerald-700"
                   >
                     <Lock className="size-4" />
-                    Satisfied — Lock 4K Master
+                    {tx("滿意 — 鎖定此 4K 母圖", "Satisfied — Lock 4K Master")}
                   </Button>
                   <Button
                     type="button"
@@ -1259,7 +1319,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                     className="gap-2"
                   >
                     <MessageSquarePlus className="size-4" />
-                    Request Revisions
+                    {tx("輸入修改指示重新生成", "Request Revisions")}
                   </Button>
                 </div>
 
@@ -1271,13 +1331,16 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                           htmlFor="revision-instruction-textarea"
                           className="text-sm font-medium"
                         >
-                          Revision Instructions（修改指示 — 100% 覆寫舊背景，從乾淨 4K 去背圖全新生成 3 款）
+                          {tx(
+                            "修改指示（100% 覆寫舊背景，從乾淨 4K 去背圖全新生成 3 款）",
+                            "Revision Instructions (Overrides old background — regenerates fresh from 4K Cutout)"
+                          )}
                         </Label>
                         <Badge
                           variant="outline"
                           className="border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
                         >
-                          Fresh from 4K Cutout · Zero Old Tabletop Carryover
+                          {tx("從去背圖全新繪製 · 絕不殘留舊檯面", "Fresh from 4K Cutout · Zero Old Tabletop Carryover")}
                         </Badge>
                       </div>
                       <Textarea
@@ -1286,7 +1349,10 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                         onChange={(e) =>
                           updateState({ revisionInput: e.target.value })
                         }
-                        placeholder="例如：移除僵硬深色木桌與容器檯面，重新設計明亮活潑的日系卡通珍珠吉祥物世界、粉彩漸層光暈與繽紛氛圍..."
+                        placeholder={tx(
+                          "例如：移除僵硬深色木桌與容器檯面，重新設計明亮活潑的日系卡通珍珠吉祥物世界、粉彩漸層光暈與繽紛氛圍...",
+                          "e.g., Remove the dark wooden table and containers, redesign a vibrant pastel Japanese mascot world with sparkling sunbeams..."
+                        )}
                         className="min-h-20 bg-background text-sm"
                       />
                     </div>
@@ -1294,7 +1360,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                     {translatedRevisionEn && (
                       <div className="rounded-lg border border-amber-500/30 bg-amber-500/[0.06] px-3 py-2 text-xs">
                         <span className="font-semibold text-amber-700 dark:text-amber-300">
-                          Auto-Translated English Creative Direction Sent:{" "}
+                          {tx("已自動轉譯英文創意指令：", "Auto-Translated English Creative Direction Sent: ")}
                         </span>
                         <span className="font-mono text-foreground/90">
                           {translatedRevisionEn}
@@ -1309,7 +1375,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                         size="sm"
                         onClick={() => setShowRevisionForm(false)}
                       >
-                        Cancel
+                        {tx("取消", "Cancel")}
                       </Button>
                       <Button
                         type="button"
@@ -1322,7 +1388,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                         ) : (
                           <RefreshCw className="size-4" />
                         )}
-                        Regenerate Fresh from 4K Cutout (以去背圖重繪 3 款)
+                        {tx("以去背圖重新生成 3 款", "Regenerate Fresh from 4K Cutout")}
                       </Button>
                     </div>
                   </div>
@@ -1343,14 +1409,18 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
             <>
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
-                  Variant {lightboxVariant.variantIndex} ·{" "}
-                  {lightboxVariant.styleLabelZhTW}
+                  {tx(`版本 ${lightboxVariant.variantIndex}`, `Variant ${lightboxVariant.variantIndex}`)} ·{" "}
+                  {isZh
+                    ? lightboxVariant.styleLabelZhTW
+                    : lightboxVariant.styleLabel}
                   <Badge variant="outline" className="font-mono text-xs">
                     3840×3840px
                   </Badge>
                 </DialogTitle>
                 <DialogDescription>
-                  {lightboxVariant.styleLabel}
+                  {isZh
+                    ? lightboxVariant.styleLabel
+                    : lightboxVariant.styleLabelZhTW}
                 </DialogDescription>
               </DialogHeader>
               <div className="relative mx-auto aspect-square w-full max-w-[600px] overflow-hidden rounded-xl border border-border">
@@ -1373,14 +1443,16 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
                   className="gap-1.5"
                 >
                   <Grid2X2 className="size-3.5" />
-                  {showGuides ? "Hide Safe Zone Guides" : "Show Safe Zone Guides"}
+                  {showGuides
+                    ? tx("隱藏安全區參考線", "Hide Safe Zone Guides")
+                    : tx("顯示安全區參考線", "Show Safe Zone Guides")}
                 </Button>
                 <Button
                   type="button"
                   size="sm"
                   onClick={() => setLightboxVariant(null)}
                 >
-                  Close Preview
+                  {tx("關閉預覽", "Close Preview")}
                 </Button>
               </div>
             </>
@@ -1396,7 +1468,7 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           className="gap-2"
         >
           <ArrowLeft className="size-4" />
-          Back to Step 4
+          {tx("返回步驟 4", "Back to Step 4")}
         </Button>
         <Button
           size="lg"
@@ -1405,8 +1477,8 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
           className="gap-2"
         >
           {state.masterLocked
-            ? "Next: Step 6 · 5s HD Video (Veo)"
-            : "Lock a 4K Master Variant to Continue"}
+            ? tx("下一步：步驟 6 · 5 秒 HD 動態影音", "Next: Step 6 · 5s HD Video")
+            : tx("請先鎖定一款 4K 母圖以繼續", "Lock a 4K Master Variant to Continue")}
           <ArrowRight className="size-4" />
         </Button>
       </div>

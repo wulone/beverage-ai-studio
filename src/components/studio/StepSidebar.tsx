@@ -18,6 +18,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import type {
   StudioStep,
@@ -27,7 +28,9 @@ import type {
 
 interface StepConfig {
   step: StudioStep;
-  title: string;
+  titleEn: string;
+  titleZh: string;
+  subtitleEn: string;
   subtitleZh: string;
   icon: React.ComponentType<{ className?: string }>;
 }
@@ -35,44 +38,58 @@ interface StepConfig {
 const STUDIO_STEPS: StepConfig[] = [
   {
     step: 1,
-    title: "Upload & 4K Cutout",
-    subtitleZh: "批次上傳與 4K 去背",
+    titleEn: "Upload & 4K Cutout",
+    titleZh: "批次上傳與 4K 去背",
+    subtitleEn: "Batch upload & transparent PNG",
+    subtitleZh: "保留商標與透明去背",
     icon: ImagePlus,
   },
   {
     step: 2,
-    title: "Product Name & Ingredients",
-    subtitleZh: "品名與配料設定",
+    titleEn: "Product Name & Ingredients",
+    titleZh: "品名與配料設定",
+    subtitleEn: "Trilingual AI naming & tags",
+    subtitleZh: "AI 三語品名與配料標籤",
     icon: Tag,
   },
   {
     step: 3,
-    title: "Atmosphere & Visuals",
-    subtitleZh: "風格氛圍與光影",
+    titleEn: "Atmosphere & Visuals",
+    titleZh: "風格氛圍與光影",
+    subtitleEn: "Mood, temperature & style",
+    subtitleZh: "冷熱狀態與場景設計",
     icon: Palette,
   },
   {
     step: 4,
-    title: "Marketing Copy",
-    subtitleZh: "行銷文案規劃",
+    titleEn: "Marketing Copy",
+    titleZh: "行銷文案規劃",
+    subtitleEn: "EN / ES / ZH poster copy",
+    subtitleZh: "英 / 西 / 繁中海報文案",
     icon: Type,
   },
   {
     step: 5,
-    title: "4K Master Variants (3x)",
-    subtitleZh: "4K 母圖設計三選一",
+    titleEn: "4K Master Variants (3x)",
+    titleZh: "4K 母圖設計三選一",
+    subtitleEn: "60% safe-zone master studio",
+    subtitleZh: "60% 安全區商業海報變體",
     icon: Layers,
   },
   {
     step: 6,
-    title: "5s HD Video (Veo)",
-    subtitleZh: "5 秒動態影音生成",
+    titleEn: "5s HD Video (Veo)",
+    titleZh: "5 秒動態影音生成",
+    subtitleEn: "1080p commercial motion clip",
+    subtitleZh: "1080p 商業動態短影音",
     icon: Film,
   },
   {
     step: 7,
-    title: "Smart Crop & Drive Upload",
-    subtitleZh: "智慧裁切與雲端歸檔",
+    titleEn: "Smart Crop & Drive Upload",
+    titleZh: "智慧裁切與雲端歸檔",
+    subtitleEn: "12 formats ZIP & Drive sync",
+    subtitleZh: "12 規格一鍵下載與上傳",
     icon: CloudUpload,
   },
 ];
@@ -118,6 +135,8 @@ export function StepSidebar({
   blobUrls,
   onSelectStep,
 }: StepSidebarProps) {
+  const { isZh, tx } = useUiLocale();
+
   const activeThumbKey =
     activeItem?.cutoutStatus === "done" && activeItem.cutoutBlobKey
       ? activeItem.cutoutBlobKey
@@ -131,7 +150,7 @@ export function StepSidebar({
     <>
       {/* Mobile & Tablet horizontal stepper */}
       <nav
-        aria-label="Studio Pipeline Steps"
+        aria-label={tx("工作室流程步驟", "Studio Pipeline Steps")}
         className="border-b border-border/80 bg-card/60 px-3 py-2.5 backdrop-blur-sm lg:hidden"
       >
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -173,8 +192,8 @@ export function StepSidebar({
                     item.step
                   )}
                 </span>
-                <span className="font-medium whitespace-nowrap">
-                  {item.title}
+                <span className="whitespace-nowrap font-medium">
+                  {isZh ? item.titleZh : item.titleEn}
                 </span>
               </button>
             );
@@ -187,10 +206,10 @@ export function StepSidebar({
         <div className="p-4">
           <div className="mb-3 flex items-center justify-between px-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              7-Step Production Pipeline
+              {tx("7 步驟製作流程", "7-Step Production Pipeline")}
             </span>
             <Badge variant="outline" className="font-mono text-[10px]">
-              Step {state.activeStep}/7
+              {tx(`步驟 ${state.activeStep}/7`, `Step ${state.activeStep}/7`)}
             </Badge>
           </div>
 
@@ -244,14 +263,14 @@ export function StepSidebar({
                           isActive ? "text-foreground" : ""
                         )}
                       >
-                        {item.step}. {item.title}
+                        {item.step}. {isZh ? item.titleZh : item.titleEn}
                       </span>
                       {isDone && isActive && (
                         <Check className="size-3.5 shrink-0 text-emerald-500" />
                       )}
                     </div>
                     <p className="truncate text-[11px] text-muted-foreground">
-                      {item.subtitleZh}
+                      {isZh ? item.subtitleZh : item.subtitleEn}
                     </p>
                   </div>
                 </button>
@@ -265,8 +284,10 @@ export function StepSidebar({
                         <div className="w-full">{buttonNode}</div>
                       </TooltipTrigger>
                       <TooltipContent side="right">
-                        Lock a 4K Master Variant in Step 5 to unlock Step{" "}
-                        {item.step}
+                        {tx(
+                          `請先於步驟 5 鎖定一款 4K 母圖以解鎖步驟 ${item.step}`,
+                          `Lock a 4K Master Variant in Step 5 to unlock Step ${item.step}`
+                        )}
                       </TooltipContent>
                     </Tooltip>
                   ) : (
@@ -283,18 +304,18 @@ export function StepSidebar({
           <div className="rounded-xl border border-border/80 bg-background/90 p-3 shadow-2xs">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Active Hero Beverage
+                {tx("目前主角商品", "Active Hero Beverage")}
               </span>
               {state.masterLocked ? (
                 <Badge className="bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
-                  4K Master Locked
+                  {tx("已鎖定 4K 母圖", "4K Master Locked")}
                 </Badge>
               ) : activeItem?.cutoutStatus === "done" ? (
                 <Badge
                   variant="secondary"
                   className="text-[10px] text-emerald-600 dark:text-emerald-400"
                 >
-                  4K Cutout Ready
+                  {tx("4K 去背完成", "4K Cutout Ready")}
                 </Badge>
               ) : null}
             </div>
@@ -309,6 +330,7 @@ export function StepSidebar({
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
+                    key={activeThumbKey}
                     src={activeThumbUrl}
                     alt={state.drinkName || activeItem.fileName}
                     className="size-full object-contain p-0.5"
@@ -316,21 +338,29 @@ export function StepSidebar({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold">
-                    {state.drinkName.trim() || "Untitled Drink"}
+                    {state.drinkName.trim() ||
+                      tx("未命名商品", "Untitled Product")}
                   </p>
                   <p className="truncate font-mono text-[11px] text-muted-foreground">
                     {activeItem.fileName}
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {state.items.length} photo
-                    {state.items.length === 1 ? "" : "s"} in batch
+                    {tx(
+                      `本批次共 ${state.items.length} 張圖片`,
+                      `${state.items.length} photo${state.items.length === 1 ? "" : "s"} in batch`
+                    )}
                   </p>
                 </div>
               </div>
             ) : (
               <div className="flex items-center gap-2.5 rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
                 <Sparkles className="size-4 shrink-0 text-amber-500" />
-                <span>Upload beverage photos in Step 1 to begin.</span>
+                <span>
+                  {tx(
+                    "請於步驟 1 上傳飲品或點心圖片開始製作。",
+                    "Upload beverage or snack photos in Step 1 to begin."
+                  )}
+                </span>
               </div>
             )}
           </div>

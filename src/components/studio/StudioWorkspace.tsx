@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useStudioState } from "@/hooks/useStudioState";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import type { StudioMode } from "@/types/announcement";
 import { AnnouncementStudio } from "./AnnouncementStudio";
 import { SavedProjectsDrawer } from "./SavedProjectsDrawer";
@@ -21,6 +22,7 @@ import { StudioHeader } from "./StudioHeader";
 
 export function StudioWorkspace() {
   const studio = useStudioState();
+  const { tx } = useUiLocale();
   const {
     state,
     blobUrls,
@@ -73,7 +75,10 @@ export function StudioWorkspace() {
       if (driveConnected === "true") {
         setOauthErrorNotice(null);
         setBannerNotice(
-          "Personal Google Drive connected! Your OAuth 2.0 refresh token has been saved to .env.local and activated immediately."
+          tx(
+            "個人 Google Drive 連線成功！OAuth 2.0 Refresh Token 已寫入 .env.local 並立即生效。",
+            "Personal Google Drive connected! Your OAuth 2.0 refresh token has been saved to .env.local and activated immediately."
+          )
         );
       } else if (driveError) {
         setOauthErrorNotice(driveError);
@@ -83,7 +88,7 @@ export function StudioWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, [isRestoring, setActiveStep]);
+  }, [isRestoring, setActiveStep, tx]);
 
   const canSyncToVps = Boolean(
     state.items.length > 0 ||
@@ -96,7 +101,10 @@ export function StudioWorkspace() {
     const saved = await syncProjectToVps("manual");
     if (saved) {
       setBannerNotice(
-        `Saved "${saved.project.drinkName}" (v${saved.versionNumber}) to VPS local project archive.`
+        tx(
+          `已將「${saved.project.drinkName}」(v${saved.versionNumber}) 同步儲存至 VPS 本機專案庫。`,
+          `Saved "${saved.project.drinkName}" (v${saved.versionNumber}) to VPS local project archive.`
+        )
       );
     }
   };
@@ -151,7 +159,10 @@ export function StudioWorkspace() {
           onProjectLoaded={(drinkName) => {
             setStudioMode("beverage");
             setBannerNotice(
-              `Loaded "${drinkName}" from VPS archive into IndexedDB — ready to edit prompts, regenerate variants, or export a new version.`
+              tx(
+                `已從 VPS 專案庫載入「${drinkName}」至工作區，現在可直接微調提示詞、重新生成變體或匯出新版本。`,
+                `Loaded "${drinkName}" from VPS archive into IndexedDB — ready to edit prompts, regenerate variants, or export a new version.`
+              )
             );
           }}
         />
@@ -178,14 +189,14 @@ export function StudioWorkspace() {
                 <Alert className="border-emerald-500/40 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200">
                   <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
                   <AlertTitle className="flex items-center justify-between gap-2">
-                    <span>Studio Notification</span>
+                    <span>{tx("工作室通知", "Studio Notification")}</span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
                       className="size-6"
                       onClick={() => setBannerNotice(null)}
-                      aria-label="Dismiss notice"
+                      aria-label={tx("關閉通知", "Dismiss notice")}
                     >
                       <X className="size-3.5" />
                     </Button>
@@ -198,14 +209,16 @@ export function StudioWorkspace() {
                 <Alert variant="destructive">
                   <AlertCircle className="size-4" />
                   <AlertTitle className="flex items-center justify-between gap-2">
-                    <span>Google Drive Authorization Error</span>
+                    <span>
+                      {tx("Google Drive 授權錯誤", "Google Drive Authorization Error")}
+                    </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
                       className="size-6"
                       onClick={() => setOauthErrorNotice(null)}
-                      aria-label="Dismiss OAuth error"
+                      aria-label={tx("關閉錯誤通知", "Dismiss OAuth error")}
                     >
                       <X className="size-3.5" />
                     </Button>
@@ -217,7 +230,7 @@ export function StudioWorkspace() {
               {vpsSyncError && (
                 <Alert variant="destructive">
                   <AlertCircle className="size-4" />
-                  <AlertTitle>VPS Sync Failed</AlertTitle>
+                  <AlertTitle>{tx("VPS 同步失敗", "VPS Sync Failed")}</AlertTitle>
                   <AlertDescription>{vpsSyncError}</AlertDescription>
                 </Alert>
               )}
@@ -232,11 +245,16 @@ export function StudioWorkspace() {
                   <Loader2 className="size-8 animate-spin text-amber-500" />
                   <div className="space-y-1">
                     <p className="text-sm font-semibold">
-                      Restoring Local Studio Workspace…
+                      {tx(
+                        "正在還原本機工作室快取…",
+                        "Restoring Local Studio Workspace…"
+                      )}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      Loading cached photos, 4K cutouts, master variants, and
-                      prompts from browser IndexedDB
+                      {tx(
+                        "正在從瀏覽器 IndexedDB 載入已上傳圖片、4K 去背圖、母圖變體與提示詞",
+                        "Loading cached photos, 4K cutouts, master variants, and prompts from browser IndexedDB"
+                      )}
                     </p>
                   </div>
                 </div>

@@ -9,6 +9,7 @@ import {
   CupSoda,
   Database,
   FolderArchive,
+  Globe,
   Loader2,
   Megaphone,
   Moon,
@@ -27,6 +28,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { formatBytes } from "@/lib/storage/workspace-db";
 import { cn } from "@/lib/utils";
 import type {
@@ -62,6 +64,7 @@ export function StudioHeader({
   onClearWorkspace,
 }: StudioHeaderProps) {
   const { resolvedTheme, setTheme } = useTheme();
+  const { locale, setLocale, tx } = useUiLocale();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
 
@@ -79,7 +82,7 @@ export function StudioHeader({
     <header className="sticky top-0 z-40 border-b border-border/80 bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex min-h-16 max-w-[1600px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:gap-3 sm:px-6">
         {/* Brand mark & Top-Level Mode Switcher */}
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <div
             className={cn(
               "flex size-9 shrink-0 items-center justify-center rounded-lg text-white shadow-sm transition-colors",
@@ -94,7 +97,7 @@ export function StudioHeader({
               <Aperture className="size-5" />
             )}
           </div>
-          <div className="flex flex-col min-w-0">
+          <div className="flex min-w-0 flex-col">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-sm font-semibold tracking-tight sm:text-base">
                 GOTCHA AI Studio
@@ -103,13 +106,19 @@ export function StudioHeader({
                 variant="secondary"
                 className="hidden border border-border/70 bg-secondary/80 text-[11px] font-medium tracking-wide 2xl:inline-flex"
               >
-                Commercial Suite
+                {tx("商業行銷套件", "Commercial Suite")}
               </Badge>
             </div>
             <p className="hidden truncate text-[11px] text-muted-foreground xl:block">
               {studioMode === "announcement"
-                ? "Brand-Locked #4E8D7C · Zero-Distortion Logo Vault · 11-Format Subfolder Sync"
-                : "4K Cutout · Bilingual Direction · 3× Master Variants · 5s HD · VPS Archive"}
+                ? tx(
+                    "品牌色 #4E8D7C 鎖定 · 零變形 Logo 庫 · 11 規格子資料夾同步",
+                    "Brand-Locked #4E8D7C · Zero-Distortion Logo Vault · 11-Format Subfolder Sync"
+                  )
+                : tx(
+                    "4K 透明去背 · 三語 AI 企劃 · 3 款 4K 母圖 · 5 秒 HD 影音 · VPS 專案庫",
+                    "4K Cutout · Trilingual Direction · 3× Master Variants · 5s HD · VPS Archive"
+                  )}
             </p>
           </div>
 
@@ -117,7 +126,7 @@ export function StudioHeader({
           <div
             className="inline-flex items-center rounded-xl border border-border/80 bg-muted/60 p-1 shadow-2xs"
             role="tablist"
-            aria-label="Studio Mode Switcher"
+            aria-label={tx("工作室模式切換", "Studio Mode Switcher")}
           >
             <button
               type="button"
@@ -132,8 +141,7 @@ export function StudioHeader({
               )}
             >
               <CupSoda className="size-3.5 text-amber-500" />
-              <span className="hidden sm:inline">Beverage &amp; Snack</span>
-              <span className="text-[11px] opacity-85">飲料與點心行銷</span>
+              <span>{tx("飲料與點心行銷", "Beverage & Snack")}</span>
             </button>
             <button
               type="button"
@@ -148,34 +156,40 @@ export function StudioHeader({
               )}
             >
               <Megaphone className="size-3.5" />
-              <span className="hidden sm:inline">Announcement</span>
-              <span className="text-[11px] opacity-90">營業公告美編</span>
+              <span>{tx("營業公告美編", "Announcement")}</span>
             </button>
           </div>
         </div>
 
-        {/* Right controls: IndexedDB badge, VPS Saved Projects, Save to VPS, Theme toggle, Reset */}
+        {/* Right controls: IndexedDB badge, VPS Saved Projects, Save to VPS, UI Language Toggle, Theme toggle, Reset */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           {/* IndexedDB Persistence Status */}
           <div
             className="hidden items-center gap-2 rounded-full border border-border/80 bg-card/80 px-3 py-1.5 text-xs shadow-2xs 2xl:flex"
-            title="All assets and prompts are automatically cached locally in your browser IndexedDB"
+            title={tx(
+              "所有素材與提示詞皆自動快取於瀏覽器 IndexedDB，重整不遺失",
+              "All assets and prompts are automatically cached locally in your browser IndexedDB"
+            )}
           >
             {saveStatus === "restoring" ? (
               <>
                 <Loader2 className="size-3.5 animate-spin text-amber-500" />
-                <span className="text-muted-foreground">Restoring…</span>
+                <span className="text-muted-foreground">
+                  {tx("還原中…", "Restoring…")}
+                </span>
               </>
             ) : saveStatus === "saving" ? (
               <>
                 <Loader2 className="size-3.5 animate-spin text-amber-500" />
-                <span className="text-muted-foreground">Saving…</span>
+                <span className="text-muted-foreground">
+                  {tx("儲存中…", "Saving…")}
+                </span>
               </>
             ) : (
               <>
                 <CheckCircle2 className="size-3.5 text-emerald-500" />
                 <span className="font-medium text-foreground/90">
-                  IndexedDB
+                  {tx("本機快取", "IndexedDB")}
                 </span>
               </>
             )}
@@ -194,11 +208,16 @@ export function StudioHeader({
             size="sm"
             onClick={onOpenSavedProjects}
             className="h-9 gap-1.5 rounded-lg"
-            title="Open VPS Saved Projects Archive (歷史專案庫)"
+            title={tx(
+              "開啟 VPS 歷史專案庫",
+              "Open VPS Saved Projects Archive"
+            )}
           >
             <FolderArchive className="size-3.5 text-amber-500" />
-            <span className="hidden md:inline">Saved Projects (歷史專案庫)</span>
-            <span className="md:hidden">History</span>
+            <span className="hidden md:inline">
+              {tx("歷史專案庫", "Saved Projects")}
+            </span>
+            <span className="md:hidden">{tx("專案", "History")}</span>
             <Badge
               variant="secondary"
               className="ml-0.5 h-5 min-w-5 justify-center rounded-full px-1.5 font-mono text-[11px]"
@@ -215,34 +234,83 @@ export function StudioHeader({
             disabled={!canSyncToVps || vpsSyncStatus === "syncing"}
             onClick={() => void onSaveToVps()}
             className="h-9 gap-1.5 rounded-lg"
-            title="Sync current workspace assets and prompts to VPS disk (data/saved-projects/)"
+            title={tx(
+              "將目前專案圖片與提示詞同步儲存至 VPS（data/saved-projects/）",
+              "Sync current workspace assets and prompts to VPS disk (data/saved-projects/)"
+            )}
           >
             {vpsSyncStatus === "syncing" ? (
               <>
                 <Loader2 className="size-3.5 animate-spin" />
-                <span className="hidden sm:inline">Syncing…</span>
+                <span className="hidden sm:inline">
+                  {tx("同步中…", "Syncing…")}
+                </span>
               </>
             ) : vpsSyncStatus === "synced" ? (
               <>
                 <CheckCircle2 className="size-3.5 text-emerald-500" />
-                <span className="hidden lg:inline">Save to VPS (同步儲存)</span>
-                <span className="hidden sm:inline lg:hidden">Saved</span>
+                <span className="hidden lg:inline">
+                  {tx("已同步至 VPS", "Saved to VPS")}
+                </span>
+                <span className="hidden sm:inline lg:hidden">
+                  {tx("已儲存", "Saved")}
+                </span>
               </>
             ) : (
               <>
                 <CloudUpload className="size-3.5" />
-                <span className="hidden lg:inline">Save to VPS (同步儲存)</span>
-                <span className="hidden sm:inline lg:hidden">Save VPS</span>
+                <span className="hidden lg:inline">
+                  {tx("同步儲存至 VPS", "Save to VPS")}
+                </span>
+                <span className="hidden sm:inline lg:hidden">
+                  {tx("儲存", "Save")}
+                </span>
               </>
             )}
           </Button>
+
+          {/* UI Language Switcher: 繁體中文 / English */}
+          <div
+            className="inline-flex h-9 items-center rounded-lg border border-border/80 bg-muted/60 p-0.5 shadow-2xs"
+            role="group"
+            aria-label={tx("切換介面語言", "Switch interface language")}
+            title={tx("切換介面語言（繁體中文 / English）", "Switch UI language (Traditional Chinese / English)")}
+          >
+            <Globe className="mx-1.5 hidden size-3.5 text-muted-foreground sm:block" />
+            <button
+              type="button"
+              onClick={() => setLocale("zh-TW")}
+              aria-pressed={locale === "zh-TW"}
+              className={cn(
+                "rounded-md px-2 py-1 text-xs font-semibold transition-all cursor-pointer",
+                locale === "zh-TW"
+                  ? "bg-background text-foreground shadow-xs ring-1 ring-border"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              繁中
+            </button>
+            <button
+              type="button"
+              onClick={() => setLocale("en")}
+              aria-pressed={locale === "en"}
+              className={cn(
+                "rounded-md px-2 py-1 text-xs font-semibold transition-all cursor-pointer",
+                locale === "en"
+                  ? "bg-background text-foreground shadow-xs ring-1 ring-border"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              EN
+            </button>
+          </div>
 
           {/* Dark / Light Theme Toggle */}
           <Button
             variant="outline"
             size="icon"
             className="size-9 rounded-lg"
-            aria-label="Toggle dark or light theme"
+            aria-label={tx("切換深色或淺色主題", "Toggle dark or light theme")}
             onClick={() =>
               setTheme(resolvedTheme === "dark" ? "light" : "dark")
             }
@@ -260,27 +328,36 @@ export function StudioHeader({
                 className="h-9 gap-1.5 rounded-lg border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
               >
                 <RotateCcw className="size-3.5" />
-                <span className="hidden xl:inline">Clear Workspace / New Project</span>
-                <span className="xl:hidden">Reset</span>
+                <span className="hidden xl:inline">
+                  {tx("清除工作區 / 新專案", "Clear Workspace / New Project")}
+                </span>
+                <span className="xl:hidden">{tx("重置", "Reset")}</span>
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2">
                   <Trash2 className="size-5 text-destructive" />
-                  Clear Workspace &amp; Start New Project?
+                  {tx(
+                    "清除工作區並開始新專案？",
+                    "Clear Workspace & Start New Project?"
+                  )}
                 </DialogTitle>
                 <DialogDescription className="pt-1 leading-relaxed">
-                  This will permanently purge your local IndexedDB workspace (
+                  {tx(
+                    "此動作將永久清除本機瀏覽器 IndexedDB 工作區快取（",
+                    "This will permanently purge your local IndexedDB workspace ("
+                  )}
                   <span className="font-mono font-medium text-foreground">
-                    {storageStats.blobCount} cached media{" "}
-                    {storageStats.blobCount === 1 ? "file" : "files"} ·{" "}
-                    {formatBytes(storageStats.estimatedBytes)}
+                    {tx(
+                      `${storageStats.blobCount} 個媒體快取檔 · ${formatBytes(storageStats.estimatedBytes)}`,
+                      `${storageStats.blobCount} cached media ${storageStats.blobCount === 1 ? "file" : "files"} · ${formatBytes(storageStats.estimatedBytes)}`
+                    )}
                   </span>
-                  ), including uploaded photos, 4K cutouts, bilingual prompts, 4K
-                  master variants, generated video, and export history. Projects
-                  saved to the VPS archive or uploaded to Google Drive will
-                  remain safe.
+                  {tx(
+                    "），包含上傳圖片、4K 去背圖、雙語提示詞、4K 母圖變體、影音檔與匯出紀錄。已儲存至 VPS 專案庫或上傳至 Google Drive 的檔案不會受到影響。",
+                    "), including uploaded photos, 4K cutouts, bilingual prompts, 4K master variants, generated video, and export history. Projects saved to the VPS archive or uploaded to Google Drive will remain safe."
+                  )}
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter className="pt-2">
@@ -289,7 +366,7 @@ export function StudioHeader({
                   onClick={() => setConfirmOpen(false)}
                   disabled={clearing}
                 >
-                  Cancel
+                  {tx("取消", "Cancel")}
                 </Button>
                 <Button
                   variant="destructive"
@@ -299,12 +376,12 @@ export function StudioHeader({
                   {clearing ? (
                     <>
                       <Loader2 className="size-4 animate-spin" />
-                      Purging IndexedDB…
+                      {tx("正在清除 IndexedDB…", "Purging IndexedDB…")}
                     </>
                   ) : (
                     <>
                       <Trash2 className="size-4" />
-                      Yes, Purge &amp; Start Fresh
+                      {tx("確認清除並開始新專案", "Yes, Purge & Start Fresh")}
                     </>
                   )}
                 </Button>

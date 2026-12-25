@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { formatBytes } from "@/lib/storage/workspace-db";
 import { cn } from "@/lib/utils";
 import type { SavedProjectSummary } from "@/types/studio";
@@ -43,9 +44,9 @@ interface SavedProjectsDrawerProps {
   onProjectLoaded?: (drinkName: string) => void;
 }
 
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string, locale: "zh-TW" | "en"): string {
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(locale === "zh-TW" ? "zh-TW" : "en-US", {
       year: "numeric",
       month: "short",
       day: "2-digit",
@@ -68,6 +69,7 @@ export function SavedProjectsDrawer({
   onDeleteProject,
   onProjectLoaded,
 }: SavedProjectsDrawerProps) {
+  const { locale, tx } = useUiLocale();
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -78,13 +80,15 @@ export function SavedProjectsDrawer({
     setLoadingId(project.id);
     try {
       await onLoadProject(project.id);
-      onProjectLoaded?.(project.drinkName || "Untitled Beverage");
+      onProjectLoaded?.(
+        project.drinkName || tx("未命名商品", "Untitled Beverage")
+      );
       onOpenChange(false);
     } catch (err) {
       setActionError(
         err instanceof Error
           ? err.message
-          : "Failed to restore project from VPS."
+          : tx("從 VPS 載入專案失敗。", "Failed to restore project from VPS.")
       );
     } finally {
       setLoadingId(null);
@@ -99,7 +103,9 @@ export function SavedProjectsDrawer({
       setConfirmDeleteId(null);
     } catch (err) {
       setActionError(
-        err instanceof Error ? err.message : "Failed to delete project."
+        err instanceof Error
+          ? err.message
+          : tx("刪除專案失敗。", "Failed to delete project.")
       );
     } finally {
       setDeletingId(null);
@@ -119,16 +125,22 @@ export function SavedProjectsDrawer({
             <div className="space-y-1">
               <DialogTitle className="flex items-center gap-2 text-base sm:text-lg">
                 <FolderArchive className="size-5 text-amber-500" />
-                Saved Projects (歷史專案庫)
+                {tx("歷史專案庫", "Saved Projects")}
                 <Badge variant="secondary" className="font-mono text-xs">
                   {projects.length}
                 </Badge>
               </DialogTitle>
               <DialogDescription className="flex flex-wrap items-center gap-2 text-xs">
                 <span>
-                  Stored on VPS disk (<code>data/saved-projects/</code>) —
-                  reload any beverage project to tweak prompts, regenerate
-                  variants, or re-export V1/V2.
+                  {tx(
+                    "儲存於 VPS 伺服器磁碟（",
+                    "Stored on VPS disk ("
+                  )}
+                  <code>data/saved-projects/</code>
+                  {tx(
+                    "）— 可隨時載入任一專案重新微調提示詞、重新生成變體或匯出新版本 V1/V2。",
+                    ") — reload any project to tweak prompts, regenerate variants, or re-export V1/V2."
+                  )}
                 </span>
               </DialogDescription>
             </div>
@@ -152,7 +164,7 @@ export function SavedProjectsDrawer({
                 <RefreshCw
                   className={cn("size-3.5", isLoading && "animate-spin")}
                 />
-                Refresh
+                {tx("重新整理", "Refresh")}
               </Button>
             </div>
           </div>
@@ -162,7 +174,7 @@ export function SavedProjectsDrawer({
           <div className="px-6 pt-4">
             <Alert variant="destructive">
               <AlertCircle className="size-4" />
-              <AlertTitle>Archive Action Failed</AlertTitle>
+              <AlertTitle>{tx("專案庫操作失敗", "Archive Action Failed")}</AlertTitle>
               <AlertDescription>{actionError}</AlertDescription>
             </Alert>
           </div>
@@ -173,7 +185,10 @@ export function SavedProjectsDrawer({
             <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
               <Loader2 className="size-7 animate-spin text-amber-500" />
               <p className="text-sm text-muted-foreground">
-                Loading saved projects from VPS…
+                {tx(
+                  "正在從 VPS 載入歷史專案…",
+                  "Loading saved projects from VPS…"
+                )}
               </p>
             </div>
           ) : projects.length === 0 ? (
@@ -181,16 +196,13 @@ export function SavedProjectsDrawer({
               <FolderArchive className="size-10 text-muted-foreground/60" />
               <div className="space-y-1">
                 <p className="text-sm font-semibold">
-                  No Saved Projects on VPS Yet
+                  {tx("VPS 尚無儲存的歷史專案", "No Saved Projects on VPS Yet")}
                 </p>
                 <p className="max-w-md text-xs text-muted-foreground">
-                  Click{" "}
-                  <strong className="text-foreground">
-                    Save to VPS (同步儲存專案)
-                  </strong>{" "}
-                  in the header anytime, or finish Step 5 / Step 7 to
-                  automatically archive your beverage assets and bilingual
-                  prompts here.
+                  {tx(
+                    "點擊頂部導覽列的「同步儲存至 VPS」，或在完成步驟 5 / 步驟 7 時系統將自動為您歸檔圖片素材與提示詞。",
+                    'Click "Save to VPS" in the header anytime, or finish Step 5 / Step 7 to automatically archive your assets and bilingual prompts here.'
+                  )}
                 </p>
               </div>
             </div>
@@ -224,7 +236,9 @@ export function SavedProjectsDrawer({
                       ) : (
                         <div className="flex flex-col items-center gap-1.5 text-muted-foreground">
                           <ImageIcon className="size-7 opacity-50" />
-                          <span className="text-[11px]">No preview image</span>
+                          <span className="text-[11px]">
+                            {tx("無預覽圖", "No preview image")}
+                          </span>
                         </div>
                       )}
 
@@ -232,7 +246,7 @@ export function SavedProjectsDrawer({
                         {isActive && (
                           <Badge className="bg-amber-500 text-[10px] text-white hover:bg-amber-500">
                             <CheckCircle2 className="size-3" />
-                            Loaded
+                            {tx("目前載入", "Loaded")}
                           </Badge>
                         )}
                         <Badge
@@ -256,7 +270,8 @@ export function SavedProjectsDrawer({
                       <div className="space-y-2">
                         <div>
                           <h4 className="truncate text-sm font-semibold">
-                            {project.drinkName || "Untitled Beverage"}
+                            {project.drinkName ||
+                              tx("未命名商品", "Untitled Beverage")}
                           </h4>
                           {project.ingredients && (
                             <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
@@ -267,7 +282,7 @@ export function SavedProjectsDrawer({
 
                         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                           <CalendarClock className="size-3 shrink-0" />
-                          <span>{formatDateTime(project.updatedAt)}</span>
+                          <span>{formatDateTime(project.updatedAt, locale)}</span>
                         </div>
 
                         <div className="flex flex-wrap gap-1.5">
@@ -277,7 +292,7 @@ export function SavedProjectsDrawer({
                               className="gap-1 border-emerald-500/40 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-300"
                             >
                               <Scissors className="size-2.5" />
-                              4K Cutout
+                              {tx("4K 去背", "4K Cutout")}
                             </Badge>
                           )}
                           {project.hasMasterGraphic4K && (
@@ -286,7 +301,7 @@ export function SavedProjectsDrawer({
                               className="gap-1 border-amber-500/40 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-300"
                             >
                               <Layers className="size-2.5" />
-                              Master Graphic
+                              {tx("4K 母圖", "Master Graphic")}
                               {project.variantCount > 1
                                 ? ` (${project.variantCount}×)`
                                 : ""}
@@ -298,7 +313,7 @@ export function SavedProjectsDrawer({
                               className="gap-1 border-violet-500/40 bg-violet-500/10 text-[10px] text-violet-700 dark:text-violet-300"
                             >
                               <Film className="size-2.5" />
-                              5s Video
+                              {tx("5 秒影音", "5s Video")}
                             </Badge>
                           )}
                         </div>
@@ -308,7 +323,7 @@ export function SavedProjectsDrawer({
                       {isConfirmingDelete ? (
                         <div className="flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-2">
                           <span className="text-[11px] font-medium text-destructive">
-                            Delete from VPS?
+                            {tx("確定從 VPS 刪除？", "Delete from VPS?")}
                           </span>
                           <div className="flex items-center gap-1.5">
                             <Button
@@ -319,7 +334,7 @@ export function SavedProjectsDrawer({
                               disabled={isDeletingThis}
                               onClick={() => setConfirmDeleteId(null)}
                             >
-                              Cancel
+                              {tx("取消", "Cancel")}
                             </Button>
                             <Button
                               type="button"
@@ -336,7 +351,7 @@ export function SavedProjectsDrawer({
                               ) : (
                                 <Trash2 className="size-3" />
                               )}
-                              Confirm
+                              {tx("確認刪除", "Confirm")}
                             </Button>
                           </div>
                         </div>
@@ -353,12 +368,12 @@ export function SavedProjectsDrawer({
                             {isRestoringThis ? (
                               <>
                                 <Loader2 className="size-3.5 animate-spin" />
-                                Restoring…
+                                {tx("載入中…", "Restoring…")}
                               </>
                             ) : (
                               <>
                                 <FolderOpen className="size-3.5" />
-                                Load &amp; Edit (載入重編)
+                                {tx("載入重新編修", "Load & Edit")}
                               </>
                             )}
                           </Button>
@@ -369,10 +384,10 @@ export function SavedProjectsDrawer({
                             disabled={Boolean(loadingId) || Boolean(deletingId)}
                             onClick={() => setConfirmDeleteId(project.id)}
                             className="gap-1 border-destructive/30 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
-                            aria-label={`Delete ${project.drinkName}`}
+                            aria-label={`${tx("刪除", "Delete")} ${project.drinkName}`}
                           >
                             <Trash2 className="size-3.5" />
-                            Delete (刪除)
+                            {tx("刪除", "Delete")}
                           </Button>
                         </div>
                       )}

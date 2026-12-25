@@ -37,6 +37,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { formatBytes } from "@/lib/storage/workspace-db";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import {
   PROMO_LANGUAGE_OPTIONS,
   getPromoLanguageTag,
@@ -96,6 +97,7 @@ function computeOverallPercent(items: ExportItemProgress[]): number {
 }
 
 export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
+  const { isZh, tx } = useUiLocale();
   const {
     state,
     activeItem,
@@ -178,16 +180,21 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
           </div>
           <div className="max-w-md space-y-1">
             <h3 className="text-base font-semibold">
-              Step 7 Locked Until 4K Master Is Finalized
+              {tx(
+                "步驟 7 尚未解鎖：請先鎖定 4K 母圖",
+                "Step 7 Locked Until 4K Master Is Finalized"
+              )}
             </h3>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Lock your chosen 4K Master Variant in Step 5 first before running
-              the 12-format smart crop &amp; Google Drive auto-upload pipeline.
+              {tx(
+                "請先在步驟 5 鎖定您偏好的 4K 母圖版本，再執行 12 種平台規格無損智慧裁切與 Google Drive 自動上傳。",
+                "Lock your chosen 4K Master Variant in Step 5 first before running the 12-format smart crop & Google Drive auto-upload pipeline."
+              )}
             </p>
           </div>
           <Button onClick={() => setActiveStep(5)} className="gap-2">
             <ArrowLeft className="size-4" />
-            Return to Step 5
+            {tx("返回步驟 5", "Return to Step 5")}
           </Button>
         </CardContent>
       </Card>
@@ -558,34 +565,36 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
         return (
           <Badge className="gap-1 bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
             <Scissors className="size-3 animate-pulse" />
-            Cropping
+            {tx("裁切中", "Cropping")}
           </Badge>
         );
       case "uploading":
         return (
           <Badge className="gap-1 bg-sky-500/15 text-sky-700 hover:bg-sky-500/15 dark:text-sky-300">
             <Loader2 className="size-3 animate-spin" />
-            Uploading
+            {tx("上傳中", "Uploading")}
           </Badge>
         );
       case "done":
         return (
           <Badge className="gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
             <CheckCircle2 className="size-3" />
-            Done
+            {tx("已完成", "Done")}
           </Badge>
         );
       case "error":
         return (
           <Badge variant="destructive" className="gap-1">
             <AlertCircle className="size-3" />
-            {spec.kind === "video" && !hasVideo ? "Skipped" : "Error"}
+            {spec.kind === "video" && !hasVideo
+              ? tx("已略過", "Skipped")
+              : tx("錯誤", "Error")}
           </Badge>
         );
       default:
         return (
           <Badge variant="outline" className="text-muted-foreground">
-            Pending
+            {tx("待處理", "Pending")}
           </Badge>
         );
     }
@@ -605,21 +614,18 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               STEP 07
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-              12-Format Smart Crop · Auto-Versioned Subfolder Sync
+              {tx("12 格式無損裁切 · 自動建立版本子資料夾同步", "12-Format Smart Crop · Auto-Versioned Subfolder Sync")}
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
-            Smart Crop All Formats &amp; Google Drive Auto-Upload
+            {tx("全平台智慧裁切與 Google Drive 自動歸檔", "Smart Crop All Formats & Google Drive Auto-Upload")}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Losslessly center-crop your locked 4K Master across POS, US Letter
-            print, web banners, social media, and delivery platforms, then
-            auto-create a dedicated versioned subfolder (
+            {tx("由已鎖定的 4K 母圖無損中央裁切產出 POS、Letter 列印、官網、社群與外送平台共 11 款圖片 ＋ 5 秒影音，並於 Google Drive 自動建立專屬版本子資料夾（", "Losslessly center-crop your locked 4K Master across POS, US Letter print, web banners, social media, and delivery platforms, then auto-create a dedicated versioned subfolder (")}
             <code className="font-mono text-xs">
-              YYYY-MM-DD - [Drink Name] - V[N]
+              YYYY-MM-DD - [Name] - V[N]
             </code>
-            ) inside Google Drive and upload all 12 deliverables cleanly inside
-            it.
+            {tx("）整齊歸檔全部 12 份交付檔。", ") inside Google Drive and upload all 12 deliverables cleanly inside it.")}
           </p>
         </div>
 
@@ -634,12 +640,18 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             {isZipping ? (
               <>
                 <Loader2 className="size-4 animate-spin" />
-                Packaging {hasVideo ? "12" : "11"} Files (.ZIP)…
+                {tx(
+                  `正在打包 ${hasVideo ? "12" : "11"} 個檔案 (.ZIP)…`,
+                  `Packaging ${hasVideo ? "12" : "11"} Files (.ZIP)…`
+                )}
               </>
             ) : (
               <>
                 <Archive className="size-4" />
-                Download All as .ZIP ({hasVideo ? "12 Files" : "11 Images"})
+                {tx(
+                  `一鍵下載全部 .ZIP（${hasVideo ? "12 檔" : "11 圖"}）`,
+                  `Download All as .ZIP (${hasVideo ? "12 Files" : "11 Images"})`
+                )}
               </>
             )}
           </Button>
@@ -653,12 +665,15 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             {isExporting ? (
               <>
                 <Loader2 className="size-4 animate-spin" />
-                Processing &amp; Uploading ({overallPercent}%)…
+                {tx(
+                  `裁切與上傳中 (${overallPercent}%)…`,
+                  `Processing & Uploading (${overallPercent}%)…`
+                )}
               </>
             ) : (
               <>
                 <CloudUpload className="size-4" />
-                Smart Crop All &amp; Upload to Google Drive
+                {tx("智慧裁切並上傳至 Google Drive", "Smart Crop All & Upload to Google Drive")}
               </>
             )}
           </Button>
@@ -670,14 +685,18 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
         <Alert className="border-emerald-500/50 bg-emerald-500/10">
           <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />
           <AlertTitle className="text-base font-semibold text-emerald-800 dark:text-emerald-200">
-            Google Drive Delivery Complete — {doneCount} /{" "}
-            {CLIENT_DELIVERABLE_SPECS.length} Deliverables Uploaded
+            {tx(
+              `Google Drive 交付完成 — 已上傳 ${doneCount} / ${CLIENT_DELIVERABLE_SPECS.length} 份檔案`,
+              `Google Drive Delivery Complete — ${doneCount} / ${CLIENT_DELIVERABLE_SPECS.length} Deliverables Uploaded`
+            )}
           </AlertTitle>
           <AlertDescription className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
               {activeSubfolder && (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-emerald-900 dark:text-emerald-100">
-                  <span className="font-medium">Created Subfolder:</span>
+                  <span className="font-medium">
+                    {tx("已建立版本子資料夾：", "Created Subfolder:")}
+                  </span>
                   <code className="rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold">
                     {activeSubfolder.folderName}
                   </code>
@@ -685,8 +704,14 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               )}
               <span className="block text-xs text-emerald-900/80 dark:text-emerald-200/80">
                 {errorCount > 0
-                  ? `${doneCount} files uploaded cleanly inside the dedicated versioned subfolder (${errorCount} skipped or errored — inspect rows below).`
-                  : `All ${doneCount} commercial deliverables were losslessly rendered and archived inside the dedicated versioned subfolder.`}
+                  ? tx(
+                      `已有 ${doneCount} 份檔案成功歸檔至專屬版本子資料夾（另有 ${errorCount} 筆略過或失敗，請檢視下方清單）。`,
+                      `${doneCount} files uploaded cleanly inside the dedicated versioned subfolder (${errorCount} skipped or errored — inspect rows below).`
+                    )
+                  : tx(
+                      `全部 ${doneCount} 份商業素材皆已無損裁切並整齊歸檔至專屬版本子資料夾。`,
+                      `All ${doneCount} commercial deliverables were losslessly rendered and archived inside the dedicated versioned subfolder.`
+                    )}
               </span>
             </div>
             <Button
@@ -700,7 +725,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                 rel="noopener noreferrer"
               >
                 <FolderOpen className="size-4" />
-                Open Google Drive Folder
+                {tx("開啟 Google Drive 資料夾", "Open Google Drive Folder")}
                 <ExternalLink className="size-3.5" />
               </a>
             </Button>
@@ -711,7 +736,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
       {exportError && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertTitle>Export Pipeline Error</AlertTitle>
+          <AlertTitle>{tx("匯出流程發生錯誤", "Export Pipeline Error")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{exportError}</span>
             <Button
@@ -721,7 +746,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               className="gap-1.5"
             >
               <RefreshCw className="size-3.5" />
-              Retry Upload
+              {tx("重試上傳", "Retry Upload")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -734,28 +759,37 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <HardDrive className="size-4 text-amber-500" />
-                Parent Google Drive Folder
+                {tx("Google Drive 母資料夾設定", "Parent Google Drive Folder")}
               </CardTitle>
               {driveAuth?.personalConnected ? (
                 <Badge className="gap-1 bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
                   <ShieldCheck className="size-3" />
-                  Personal Drive Connected
+                  {tx("已連結個人 Drive", "Personal Drive Connected")}
                 </Badge>
               ) : (
                 <Badge
                   variant="outline"
                   className="gap-1 border-amber-500/40 text-[10px] text-amber-700 dark:text-amber-300"
                 >
-                  Personal Drive Disconnected
+                  {tx("尚未連結個人 Drive", "Personal Drive Disconnected")}
                 </Badge>
               )}
             </div>
             <CardDescription className="text-xs">
               {driveAuth?.personalConnected
-                ? "Uploading as your personal Google account (OAuth 2.0). A fresh versioned subfolder is created inside this parent folder for each export batch."
+                ? tx(
+                    "目前使用您的個人 Google 帳號（OAuth 2.0）上傳。每次匯出皆會於此母資料夾內建立全新版本子資料夾。",
+                    "Uploading as your personal Google account (OAuth 2.0). A fresh versioned subfolder is created inside this parent folder for each export batch."
+                  )
                 : driveAuth?.serviceAccountAvailable
-                  ? "Personal Drive not connected (Service Account fallback active). Connect your personal Google account to upload into personal @gmail.com folders."
-                  : "Connect your personal Google Drive account (OAuth 2.0) to upload deliverables directly."}
+                  ? tx(
+                      "尚未連結個人 Google Drive（目前為服務帳號備援模式）。請連結個人帳號以上傳至個人 @gmail.com 雲端資料夾。",
+                      "Personal Drive not connected (Service Account fallback active). Connect your personal Google account to upload into personal @gmail.com folders."
+                    )
+                  : tx(
+                      "請連結您的個人 Google Drive（OAuth 2.0）以直接上傳交付檔案。",
+                      "Connect your personal Google Drive account (OAuth 2.0) to upload deliverables directly."
+                    )}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -764,15 +798,24 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               <div className="space-y-0.5 text-xs">
                 <p className="font-medium text-foreground">
                   {driveAuth?.personalConnected
-                    ? "Personal Google Drive OAuth 2.0 Active"
-                    : "Personal Google Drive OAuth 2.0"}
+                    ? tx("個人 Google Drive OAuth 2.0 已啟用", "Personal Google Drive OAuth 2.0 Active")
+                    : tx("個人 Google Drive OAuth 2.0 授權", "Personal Google Drive OAuth 2.0")}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
                   {driveAuth?.personalConnected
-                    ? "Refresh token stored in .env.local and active in memory."
+                    ? tx(
+                        "Refresh Token 已安全寫入伺服器 .env.local 並即時生效。",
+                        "Refresh token stored in .env.local and active in memory."
+                      )
                     : driveAuth && !driveAuth.oauthConfigured
-                      ? "Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET & GOOGLE_REDIRECT_URI in .env.local first."
-                      : "Authorize offline access so uploads use your personal Drive quota."}
+                      ? tx(
+                          "請先於伺服器 .env.local 設定 GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET 與 GOOGLE_REDIRECT_URI。",
+                          "Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET & GOOGLE_REDIRECT_URI in .env.local first."
+                        )
+                      : tx(
+                          "完成離線授權後，系統即可使用您的個人雲端空間配額直接上傳。",
+                          "Authorize offline access so uploads use your personal Drive quota."
+                        )}
                 </p>
               </div>
               <Button
@@ -784,15 +827,15 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                 <a href="/api/auth/google">
                   <Link2 className="size-3.5" />
                   {driveAuth?.personalConnected
-                    ? "Reconnect Personal Google Drive"
-                    : "Connect Personal Google Drive"}
+                    ? tx("重新連結個人 Drive", "Reconnect Personal Google Drive")
+                    : tx("連結個人 Google Drive", "Connect Personal Google Drive")}
                 </a>
               </Button>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="drive-folder-id" className="text-xs font-medium">
-                Parent Google Drive Folder ID (Optional Override)
+                {tx("母資料夾 ID（選填覆寫）", "Parent Google Drive Folder ID (Optional Override)")}
               </Label>
               <div className="flex gap-2">
                 <Input
@@ -809,7 +852,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                     variant="outline"
                     size="icon"
                     onClick={() => setFolderId(DEFAULT_DRIVE_FOLDER_ID)}
-                    title="Reset to default folder ID"
+                    title={tx("重設為預設資料夾 ID", "Reset to default folder ID")}
                   >
                     <RotateCcw className="size-3.5" />
                   </Button>
@@ -818,11 +861,11 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">
-                Included assets:{" "}
+                {tx("本次包含素材：", "Included assets: ")}
                 <strong className="text-foreground">
                   {hasVideo
-                    ? "11 Images + 5s Video (12/12)"
-                    : "11 Images (Video not generated in Step 6)"}
+                    ? tx("11 款圖片 ＋ 5 秒影音（12/12）", "11 Images + 5s Video (12/12)")
+                    : tx("11 款圖片（步驟 6 尚未生成影音）", "11 Images (Video not generated in Step 6)")}
                 </strong>
               </span>
               <a
@@ -832,8 +875,8 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                 className="inline-flex items-center gap-1 font-medium text-amber-600 hover:underline dark:text-amber-400"
               >
                 {activeSubfolder
-                  ? `Open ${activeSubfolder.folderName}`
-                  : "Open Parent Folder"}
+                  ? tx(`開啟 ${activeSubfolder.folderName}`, `Open ${activeSubfolder.folderName}`)
+                  : tx("開啟母資料夾", "Open Parent Folder")}
                 <ExternalLink className="size-3" />
               </a>
             </div>
@@ -845,7 +888,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2 text-sm">
                 <Sparkles className="size-4 text-amber-500" />
-                Auto-Versioned Subfolder &amp; Language Tagging
+                {tx("自動版本子資料夾與語言標籤命名", "Auto-Versioned Subfolder & Language Tagging")}
               </CardTitle>
               <div className="flex items-center gap-1.5">
                 <Badge className="bg-amber-600 font-mono text-[10px] text-white hover:bg-amber-600">
@@ -860,7 +903,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               </div>
             </div>
             <CardDescription className="text-xs">
-              Subfolder:{" "}
+              {tx("子資料夾格式：", "Subfolder: ")}
               <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">
                 YYYY-MM-DD - [Product Name] {activeLanguageTag} - V[N]/
               </code>
@@ -870,7 +913,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             {/* Quick Export Language Tag Switcher */}
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] text-muted-foreground">
-                Export Tag:
+                {tx("匯出語言標籤：", "Export Tag:")}
               </span>
               {PROMO_LANGUAGE_OPTIONS.map((opt) => (
                 <button
@@ -894,8 +937,8 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {activeSubfolder
-                    ? "Latest Created Drive Subfolder"
-                    : "Next Subfolder Preview"}
+                    ? tx("最新建立的雲端版本子資料夾", "Latest Created Drive Subfolder")
+                    : tx("下一個版本子資料夾預覽", "Next Subfolder Preview")}
                 </p>
                 <p className="mt-0.5 break-all font-mono text-xs font-semibold text-amber-700 dark:text-amber-300">
                   {activeSubfolder
@@ -905,7 +948,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               </div>
               <div className="border-t border-amber-500/20 pt-2">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  File Inside Subfolder Preview
+                  {tx("子資料夾內檔名預覽", "File Inside Subfolder Preview")}
                 </p>
                 <p className="mt-0.5 break-all font-mono text-xs font-semibold text-foreground">
                   {previewDeliverableFileName(
@@ -921,7 +964,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                 <div className="border-t border-amber-500/20 pt-2 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Matching Social Caption ({activeLanguageTag})
+                      {tx("搭配社群貼文文案", "Matching Social Caption")} ({activeLanguageTag})
                     </p>
                     <Button
                       type="button"
@@ -943,12 +986,12 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                       {copiedCaption ? (
                         <>
                           <Check className="size-3 text-emerald-500" />
-                          Copied
+                          {tx("已複製", "Copied")}
                         </>
                       ) : (
                         <>
                           <Copy className="size-3" />
-                          Copy Caption
+                          {tx("複製貼文", "Copy Caption")}
                         </>
                       )}
                     </Button>
@@ -960,10 +1003,12 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               )}
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Before uploading, the server inspects the parent Drive folder for
-              existing <code className="font-mono">V*</code> subfolders, creates
-              the next unused versioned subfolder, and uploads all 12 files
-              neatly inside it.
+              {tx("上傳前伺服器會先查詢雲端既有 ", "Before uploading, the server inspects the parent Drive folder for existing ")}
+              <code className="font-mono">V*</code>
+              {tx(
+                " 子資料夾，自動遞增建立下一個不重複版本資料夾並上傳全部 12 份檔案，絕不覆蓋舊版本。",
+                " subfolders, creates the next unused versioned subfolder, and uploads all 12 files neatly inside it."
+              )}
             </p>
           </CardContent>
         </Card>
@@ -977,8 +1022,8 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold">
                   {isExporting
-                    ? "Live Smart-Crop & Google Drive Upload Progress"
-                    : "Latest Export Run Summary"}
+                    ? tx("即時智慧裁切與 Google Drive 上傳進度", "Live Smart-Crop & Google Drive Upload Progress")
+                    : tx("最新一次匯出結果摘要", "Latest Export Run Summary")}
                 </span>
                 {activeSubfolder && (
                   <a
@@ -994,8 +1039,10 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                 )}
               </div>
               <span className="font-mono font-semibold text-foreground">
-                {doneCount} / {CLIENT_DELIVERABLE_SPECS.length} done (
-                {overallPercent}%)
+                {tx(
+                  `${doneCount} / ${CLIENT_DELIVERABLE_SPECS.length} 完成 (${overallPercent}%)`,
+                  `${doneCount} / ${CLIENT_DELIVERABLE_SPECS.length} done (${overallPercent}%)`
+                )}
               </span>
             </div>
             <Progress value={overallPercent} className="h-2.5" />
@@ -1009,11 +1056,13 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold">
-                Complete 12-Deliverable Asset Matrix
+                {tx("完整 12 項商業交付規格表", "Complete 12-Deliverable Asset Matrix")}
               </h3>
               <p className="text-xs text-muted-foreground">
-                Download any format locally via Sharp Lanczos3 center-crop or
-                batch sync all 12 to Google Drive.
+                {tx(
+                  "可單獨下載任一 Sharp Lanczos3 中央智慧裁切規格，或一鍵同步全部 12 檔至 Google Drive。",
+                  "Download any format locally via Sharp Lanczos3 center-crop or batch sync all 12 to Google Drive."
+                )}
               </p>
             </div>
             <Badge variant="outline" className="font-mono text-xs">
@@ -1027,11 +1076,11 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             <thead>
               <tr className="border-b border-border/70 bg-muted/40 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 <th className="px-4 py-3">#</th>
-                <th className="px-4 py-3">Deliverable Usage</th>
-                <th className="px-4 py-3">Dimensions &amp; Ratio</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Versioned Filename</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-4 py-3">{tx("用途規格", "Deliverable Usage")}</th>
+                <th className="px-4 py-3">{tx("尺寸與比例", "Dimensions & Ratio")}</th>
+                <th className="px-4 py-3">{tx("狀態", "Status")}</th>
+                <th className="px-4 py-3">{tx("版本化檔案名稱", "Versioned Filename")}</th>
+                <th className="px-4 py-3 text-right">{tx("操作", "Actions")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
@@ -1070,10 +1119,10 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                         )}
                         <div>
                           <p className="font-semibold text-foreground">
-                            {spec.key}
+                            {isZh ? spec.key : spec.labelEn}
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            {spec.labelEn}
+                            {isZh ? spec.labelEn : spec.key}
                           </p>
                         </div>
                       </div>
@@ -1082,7 +1131,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                       <p className="font-mono font-medium text-foreground">
                         {spec.width && spec.height
                           ? `${spec.width} × ${spec.height}`
-                          : "3840px long edge"}
+                          : tx("長邊 3840px", "3840px long edge")}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
                         {spec.aspectLabel} · .{spec.ext.toUpperCase()}
@@ -1138,8 +1187,8 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                           className="h-7 gap-1 px-2 text-[11px]"
                           title={
                             canDownloadLocal
-                              ? `Download ${spec.key} locally`
-                              : "Generate 5s video in Step 6 first"
+                              ? tx(`下載 ${spec.key}`, `Download ${spec.key} locally`)
+                              : tx("請先在步驟 6 生成 5 秒影音", "Generate 5s video in Step 6 first")
                           }
                         >
                           {downloadingKey === spec.key ? (
@@ -1147,7 +1196,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                           ) : (
                             <Download className="size-3" />
                           )}
-                          Download
+                          {tx("下載", "Download")}
                         </Button>
                       </div>
                     </td>
@@ -1167,7 +1216,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
           className="gap-2"
         >
           <ArrowLeft className="size-4" />
-          Back to Step 6
+          {tx("返回步驟 6", "Back to Step 6")}
         </Button>
         <Button
           size="lg"
@@ -1180,7 +1229,7 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
           ) : (
             <CloudUpload className="size-4" />
           )}
-          Smart Crop All &amp; Upload to Google Drive
+          {tx("智慧裁切並上傳至 Google Drive", "Smart Crop All & Upload to Google Drive")}
         </Button>
       </div>
     </div>

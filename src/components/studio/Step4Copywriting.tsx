@@ -36,6 +36,7 @@ import {
   resolveActiveSocialCaption,
   resolveExportProductTitle,
 } from "@/lib/studio/language-utils";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type {
@@ -52,6 +53,7 @@ interface Step4CopywritingProps {
 
 export function Step4Copywriting({ studio }: Step4CopywritingProps) {
   const { state, updateState, setActiveStep } = studio;
+  const { tx } = useUiLocale();
 
   const [loadingMode, setLoadingMode] = useState<
     "translate" | "generate" | null
@@ -118,7 +120,7 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
       setError(
         err instanceof Error
           ? err.message
-          : "Failed to process marketing copywriting."
+          : tx("處理行銷文案失敗。", "Failed to process marketing copywriting.")
       );
     } finally {
       setLoadingMode(null);
@@ -161,22 +163,20 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="font-mono text-xs">
-              STEP 04
+              {tx("步驟 04", "STEP 04")}
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
-              Trilingual Copy · EN / ES / 繁中
+              {tx("三語商業文案 · 英 / 西 / 繁中", "Trilingual Copy · EN / ES / ZH")}
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
-            Marketing Copy &amp; Poster Language Mode
+            {tx("行銷文案與海報語言模式", "Marketing Copy & Poster Language Mode")}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Generate appetizing commercial headlines &amp; social captions in{" "}
-            <strong className="text-foreground">
-              English (Primary), Español, and 繁體中文
-            </strong>
-            , choose your poster language mode, and tag Step 7 Drive exports
-            cleanly without overwriting across languages.
+            {tx(
+              "同時產出英文（預設）、西班牙文與繁體中文的吸睛海報標語與社群貼文，並自動於步驟 7 Google Drive 子資料夾加上語言標籤，避免不同語系版本互相覆蓋。",
+              "Generate appetizing commercial headlines & social captions in English (Primary), Español, and Traditional Chinese, choose your poster language mode, and tag Step 7 Drive exports cleanly without overwriting across languages."
+            )}
           </p>
         </div>
       </div>
@@ -187,19 +187,21 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-0.5">
               <Label className="text-sm font-bold text-foreground">
-                Poster Copy Language Mode（海報與匯出語言模式）
+                {tx("海報與匯出語言模式", "Poster Copy Language Mode")}
               </Label>
               <p className="text-xs text-muted-foreground">
-                Defaults to English for US stores. Switch anytime to export
-                English, Spanish, or bilingual poster sets &amp; social captions
-                into separate tagged Drive folders.
+                {tx(
+                  "美國門市預設為純英文，可隨時切換輸出英文、西班牙文或雙語海報組，分別歸檔至獨立標籤資料夾。",
+                  "Defaults to English for US stores. Switch anytime to export English, Spanish, or bilingual poster sets & social captions into separate tagged Drive folders."
+                )}
               </p>
             </div>
             <Badge
               variant="outline"
               className="border-amber-500/45 bg-amber-500/10 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300"
             >
-              Export Folder Tag: {activeLanguageTag} · {exportTitlePreview}
+              {tx("匯出資料夾標籤：", "Export Folder Tag:")} {activeLanguageTag} ·{" "}
+              {exportTitlePreview}
             </Badge>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -257,14 +259,20 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
             <div>
               <Label
                 htmlFor="include-marketing-copy-switch"
-                className="text-base font-semibold cursor-pointer"
+                className="cursor-pointer text-base font-semibold"
               >
-                Include Marketing Copy on Poster（畫面是否加入商業文案）
+                {tx("畫面是否加入商業行銷文案", "Include Marketing Copy on Poster")}
               </Label>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {state.includeMarketingCopy
-                  ? `Enabled — Selected ${activeLanguageTag} marketing copy will be rendered cleanly inside the central 60% Safe Zone.`
-                  : "Disabled — 4K Master Variants stay pure photography (you can still generate EN/ES/繁中 social captions below)."}
+                  ? tx(
+                      `已開啟 — 所選 ${activeLanguageTag} 行銷標語將精緻排版於中央 60% 安全區內。`,
+                      `Enabled — Selected ${activeLanguageTag} marketing copy will be rendered cleanly inside the central 60% Safe Zone.`
+                    )
+                  : tx(
+                      "已關閉 — 4K 母圖維持純攝影無文字視覺（您仍可於下方生成英/西/繁中社群貼文）。",
+                      "Disabled — 4K Master Variants stay pure photography (you can still generate EN/ES/ZH social captions below)."
+                    )}
               </p>
             </div>
           </div>
@@ -279,8 +287,8 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
               }
             >
               {state.includeMarketingCopy
-                ? `ON · ${activeLanguageTag} Typography Active`
-                : "OFF · Text-Free Visual"}
+                ? tx(`開啟 · ${activeLanguageTag} 文案排版`, `ON · ${activeLanguageTag} Typography Active`)
+                : tx("關閉 · 純視覺無字", "OFF · Text-Free Visual")}
             </Badge>
             <Switch
               id="include-marketing-copy-switch"
@@ -296,7 +304,7 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
       {error && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertTitle>Copywriting Error</AlertTitle>
+          <AlertTitle>{tx("文案生成錯誤", "Copywriting Error")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button
@@ -306,7 +314,7 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
               className="gap-1.5"
             >
               <RefreshCw className="size-3.5" />
-              Retry
+              {tx("重試", "Retry")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -320,14 +328,13 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
             </div>
             <div className="max-w-md space-y-1">
               <p className="text-sm font-semibold">
-                Pure Photographic Mode Selected
+                {tx("目前為純攝影無字模式", "Pure Photographic Mode Selected")}
               </p>
               <p className="text-xs leading-relaxed text-muted-foreground">
-                No promotional headlines will be drawn onto the 4K Master
-                Graphics. You can still click{" "}
-                <strong>AI Auto-Generate Copy</strong> below if you want
-                ready-to-paste English / Spanish / Chinese social media captions
-                for Instagram &amp; Facebook.
+                {tx(
+                  "4K 主圖畫面不會壓上促銷文字。若需要可直接複製發佈的 IG / FB 三語社群貼文，仍可點擊下方按鈕由 AI 生成。",
+                  "No promotional headlines will be drawn onto the 4K Master Graphics. You can still click AI Auto-Generate Copy below for ready-to-paste English / Spanish / Chinese social media captions."
+                )}
               </p>
             </div>
             <div className="flex flex-wrap justify-center gap-2 pt-1">
@@ -338,7 +345,7 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                 className="gap-1.5"
               >
                 <Type className="size-3.5" />
-                Enable Poster Typography Instead
+                {tx("改為開啟海報文字排版", "Enable Poster Typography Instead")}
               </Button>
               <Button
                 size="sm"
@@ -351,7 +358,7 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                 ) : (
                   <Sparkles className="size-3.5" />
                 )}
-                Generate EN / ES / 繁中 Social Captions
+                {tx("生成英 / 西 / 繁中社群貼文", "Generate EN / ES / ZH Social Captions")}
               </Button>
             </div>
           </CardContent>
@@ -367,17 +374,18 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <Badge variant="outline" className="text-[11px]">
-                    Option A
+                    {tx("方案 A", "Option A")}
                   </Badge>
                   <Languages className="size-4 text-amber-500" />
                 </div>
                 <CardTitle className="text-base">
-                  Translate &amp; Adapt to EN / ES / 繁中
+                  {tx("輸入文案並同步改寫為三語", "Translate & Adapt to EN / ES / ZH")}
                 </CardTitle>
                 <CardDescription>
-                  Enter your tagline in Traditional Chinese, English, or
-                  Spanish. Gemini transcreates appetizing commercial copy &amp;
-                  social captions across all 3 languages simultaneously.
+                  {tx(
+                    "輸入繁體中文、英文或西班牙文草稿，Gemini 將同步改寫為自然道地的三語商業海報標語與社群貼文。",
+                    "Enter your tagline in Traditional Chinese, English, or Spanish. Gemini transcreates appetizing commercial copy & social captions across all 3 languages simultaneously."
+                  )}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -386,7 +394,10 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                   onChange={(e) =>
                     updateState({ copyInputZhTW: e.target.value })
                   }
-                  placeholder="例如：外酥內嫩！立即品嚐現烤葡式千層蛋塔 / Crispy outside, silky inside!"
+                  placeholder={tx(
+                    "例如：外酥內嫩！立即品嚐現烤葡式千層蛋塔",
+                    "e.g., Crispy outside, silky inside! Try our freshly baked Portuguese Egg Tart."
+                  )}
                   className="min-h-24 resize-y text-sm"
                 />
                 <Button
@@ -402,7 +413,10 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                   ) : (
                     <Languages className="size-4" />
                   )}
-                  Transcreate into EN + Español + 繁中
+                  {tx(
+                    "AI 轉譯改寫成 英 + 西 + 繁中",
+                    "Transcreate into EN + Español + ZH"
+                  )}
                 </Button>
               </CardContent>
             </Card>
@@ -412,31 +426,36 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <Badge variant="outline" className="text-[11px]">
-                    Option B
+                    {tx("方案 B", "Option B")}
                   </Badge>
                   <Wand2 className="size-4 text-amber-500" />
                 </div>
                 <CardTitle className="text-base">
-                  AI Auto-Generate Trilingual Commercial Copy
+                  {tx("AI 一鍵自動發想三語商業文案", "AI Auto-Generate Trilingual Commercial Copy")}
                 </CardTitle>
                 <CardDescription>
-                  Let Gemini synthesize mouthwatering poster headlines &amp;
-                  hospitality captions in English, US-Spanish, and Traditional
-                  Chinese directly from your product and atmosphere.
+                  {tx(
+                    "由 Gemini 依據商品名稱、配料特色與場景氛圍，直接創作誘人的英文、美式西文與繁體中文廣告文案。",
+                    "Let Gemini synthesize mouthwatering poster headlines & hospitality captions in English, US-Spanish, and Traditional Chinese directly from your product and atmosphere."
+                  )}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="rounded-lg border border-border/70 bg-muted/35 p-3.5 text-xs space-y-1.5">
+                <div className="space-y-1.5 rounded-lg border border-border/70 bg-muted/35 p-3.5 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="text-muted-foreground">Product Name:</span>
+                    <span className="text-muted-foreground">
+                      {tx("商品名稱：", "Product Name:")}
+                    </span>
                     <span className="font-medium">
-                      {state.drinkName.trim() || "Not set yet"}
+                      {state.drinkName.trim() || tx("尚未設定", "Not set yet")}
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-muted-foreground">Ingredients:</span>
+                    <span className="text-muted-foreground">
+                      {tx("配料元素：", "Ingredients:")}
+                    </span>
                     <span className="truncate font-medium">
-                      {state.ingredients.trim() || "None specified"}
+                      {state.ingredients.trim() || tx("未指定", "None specified")}
                     </span>
                   </div>
                 </div>
@@ -451,7 +470,10 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                   ) : (
                     <Sparkles className="size-4" />
                   )}
-                  AI Auto-Generate Copy (EN / ES / 繁中)
+                  {tx(
+                    "AI 自動生成三語文案（英 / 西 / 繁中）",
+                    "AI Auto-Generate Copy (EN / ES / ZH)"
+                  )}
                 </Button>
               </CardContent>
             </Card>
@@ -463,16 +485,20 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <CardTitle className="text-base">
-                    Trilingual Marketing Copy Bank (EN · Español · 繁體中文)
+                    {tx(
+                      "三語行銷文案庫（英 · 西班牙文 · 繁體中文）",
+                      "Trilingual Marketing Copy Bank (EN · Español · Traditional Chinese)"
+                    )}
                   </CardTitle>
                   <CardDescription>
-                    Edit any language directly. Your active Poster Language Mode
-                    ({activeLanguageTag}) controls what renders on Step 5
-                    posters, Step 6 video overlays, and social captions.
+                    {tx(
+                      `可直接編輯各語系內容。目前啟用的海報語言模式 (${activeLanguageTag}) 將決定步驟 5 海報、步驟 6 動態文字與社群貼文的呈現語系。`,
+                      `Edit any language directly. Your active Poster Language Mode (${activeLanguageTag}) controls what renders on Step 5 posters, Step 6 video overlays, and social captions.`
+                    )}
                   </CardDescription>
                 </div>
-                <Badge className="bg-amber-600 text-white hover:bg-amber-600 font-mono text-xs">
-                  Active: {activeLanguageTag}
+                <Badge className="bg-amber-600 font-mono text-xs text-white hover:bg-amber-600">
+                  {tx("目前語系：", "Active:")} {activeLanguageTag}
                 </Badge>
               </div>
             </CardHeader>
@@ -482,18 +508,18 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                 <div className="space-y-2 rounded-xl border border-border/80 bg-muted/20 p-3">
                   <div className="flex items-center justify-between">
                     <Badge variant="outline" className="text-[11px] font-semibold">
-                      English (US Primary)
+                      {tx("英文（美國門市預設）", "English (US Primary)")}
                     </Badge>
                     {(posterLanguage === "en" ||
                       posterLanguage === "en-es" ||
                       posterLanguage === "en-zh") && (
                       <Badge className="bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
-                        Active
+                        {tx("啟用中", "Active")}
                       </Badge>
                     )}
                   </div>
                   <Label className="text-[11px] text-muted-foreground">
-                    Poster Headline / Tagline
+                    {tx("海報主標語 (EN)", "Poster Headline / Tagline")}
                   </Label>
                   <Textarea
                     rows={2}
@@ -503,7 +529,7 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                     className="bg-background text-sm font-medium"
                   />
                   <Label className="text-[11px] text-muted-foreground">
-                    Social Caption (IG / FB / Uber Eats)
+                    {tx("社群貼文文案 (EN)", "Social Caption (IG / FB / Uber Eats)")}
                   </Label>
                   <Textarea
                     rows={2}
@@ -520,17 +546,17 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                 <div className="space-y-2 rounded-xl border border-border/80 bg-muted/20 p-3">
                   <div className="flex items-center justify-between">
                     <Badge variant="outline" className="text-[11px] font-semibold">
-                      Español (US Spanish)
+                      {tx("西班牙文 (Español)", "Español (US Spanish)")}
                     </Badge>
                     {(posterLanguage === "es" ||
                       posterLanguage === "en-es") && (
                       <Badge className="bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
-                        Active
+                        {tx("啟用中", "Active")}
                       </Badge>
                     )}
                   </div>
                   <Label className="text-[11px] text-muted-foreground">
-                    Titular para Póster
+                    {tx("海報主標語 (ES)", "Poster Headline (ES)")}
                   </Label>
                   <Textarea
                     rows={2}
@@ -540,7 +566,7 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                     className="bg-background text-sm font-medium"
                   />
                   <Label className="text-[11px] text-muted-foreground">
-                    Caption para Redes Sociales
+                    {tx("社群貼文文案 (ES)", "Social Caption (ES)")}
                   </Label>
                   <Textarea
                     rows={2}
@@ -557,16 +583,16 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                 <div className="space-y-2 rounded-xl border border-border/80 bg-muted/20 p-3">
                   <div className="flex items-center justify-between">
                     <Badge variant="outline" className="text-[11px] font-semibold">
-                      繁體中文 (Traditional Chinese)
+                      {tx("繁體中文", "Traditional Chinese")}
                     </Badge>
                     {posterLanguage === "en-zh" && (
                       <Badge className="bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
-                        Active
+                        {tx("啟用中", "Active")}
                       </Badge>
                     )}
                   </div>
                   <Label className="text-[11px] text-muted-foreground">
-                    海報主標語
+                    {tx("海報主標語 (繁中)", "Poster Headline (ZH)")}
                   </Label>
                   <Textarea
                     rows={2}
@@ -576,7 +602,7 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                     className="bg-background text-sm font-medium"
                   />
                   <Label className="text-[11px] text-muted-foreground">
-                    社群貼文文案
+                    {tx("社群貼文文案 (繁中)", "Social Caption (ZH)")}
                   </Label>
                   <Textarea
                     rows={2}
@@ -592,24 +618,33 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
 
               {/* Active Resolved Poster Copy & Copyable Social Caption */}
               <div className="grid gap-3 md:grid-cols-2">
-                <div className="rounded-xl border border-amber-500/35 bg-amber-500/[0.06] p-3.5 space-y-1">
+                <div className="space-y-1 rounded-xl border border-amber-500/35 bg-amber-500/[0.06] p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                      Active Poster Typography Payload ({activeLanguageTag})
+                      {tx(
+                        `目前海報排版文案 (${activeLanguageTag})`,
+                        `Active Poster Typography Payload (${activeLanguageTag})`
+                      )}
                     </span>
                     <Badge variant="outline" className="text-[10px]">
-                      {state.includeMarketingCopy ? "Sent to Step 5" : "Overlay OFF"}
+                      {state.includeMarketingCopy
+                        ? tx("將套用至步驟 5", "Sent to Step 5")
+                        : tx("文字壓圖已關閉", "Overlay OFF")}
                     </Badge>
                   </div>
                   <p className="whitespace-pre-line font-mono text-xs font-medium text-foreground">
-                    {activePosterCopy || "(Generate or enter copy above)"}
+                    {activePosterCopy ||
+                      tx("（請於上方生成或輸入文案）", "(Generate or enter copy above)")}
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5 space-y-1.5">
+                <div className="space-y-1.5 rounded-xl border border-border/80 bg-muted/30 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Ready-to-Post Social Caption ({activeLanguageTag})
+                      {tx(
+                        `可直接發佈的社群貼文 (${activeLanguageTag})`,
+                        `Ready-to-Post Social Caption (${activeLanguageTag})`
+                      )}
                     </span>
                     <Button
                       type="button"
@@ -622,19 +657,22 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
                       {copiedCaption ? (
                         <>
                           <Check className="size-3 text-emerald-500" />
-                          Copied
+                          {tx("已複製", "Copied")}
                         </>
                       ) : (
                         <>
                           <Copy className="size-3" />
-                          Copy
+                          {tx("複製", "Copy")}
                         </>
                       )}
                     </Button>
                   </div>
                   <p className="whitespace-pre-line text-xs leading-relaxed text-foreground/90">
                     {activeSocialCaption ||
-                      "(Click AI Auto-Generate Copy above to create ready-to-post captions)"}
+                      tx(
+                        "（點擊上方「AI 自動生成三語文案」即可產出可直接發佈的社群貼文）",
+                        "(Click AI Auto-Generate Copy above to create ready-to-post captions)"
+                      )}
                   </p>
                 </div>
               </div>
@@ -651,10 +689,10 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
           className="gap-2"
         >
           <ArrowLeft className="size-4" />
-          Back to Step 3
+          {tx("返回步驟 3", "Back to Step 3")}
         </Button>
         <Button size="lg" onClick={() => setActiveStep(5)} className="gap-2">
-          Next: Step 5 · 4K Master Variants (3x)
+          {tx("下一步：步驟 5 · 4K 母圖設計三選一", "Next: Step 5 · 4K Master Variants (3x)")}
           <ArrowRight className="size-4" />
         </Button>
       </div>

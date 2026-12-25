@@ -29,6 +29,7 @@ import {
   KAWAII_HYBRID_PRESET,
   isKawaiiHybridStyleText,
 } from "@/lib/ai/prompts";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type { AtmosphereResponse, StudioTemperature } from "@/types/studio";
@@ -42,13 +43,36 @@ interface Step3AtmosphereProps {
 
 const TEMPERATURE_OPTIONS: {
   value: StudioTemperature;
-  label: string;
-  zhLabel: string;
+  labelEn: string;
+  labelZh: string;
+  descEn: string;
+  descZh: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { value: "auto", label: "Auto Detect", zhLabel: "AI 自動偵測", icon: Sparkles },
-  { value: "cold", label: "Cold Drink", zhLabel: "冰飲 / 冷凝水珠", icon: Snowflake },
-  { value: "hot", label: "Hot Drink", zhLabel: "熱飲 / 溫潤蒸氣", icon: Flame },
+  {
+    value: "auto",
+    labelEn: "Auto Detect",
+    labelZh: "AI 自動偵測",
+    descEn: "Infer from visual cues",
+    descZh: "依商品外觀自動判斷",
+    icon: Sparkles,
+  },
+  {
+    value: "cold",
+    labelEn: "Cold / Iced",
+    labelZh: "冰飲 / 冷藏",
+    descEn: "Frosty condensation droplets",
+    descZh: "沁涼水珠與通透光感",
+    icon: Snowflake,
+  },
+  {
+    value: "hot",
+    labelEn: "Hot / Freshly Baked",
+    labelZh: "熱飲 / 現烤熱食",
+    descEn: "Delicate sunlit steam wisps",
+    descZh: "溫潤蒸氣與烘焙暖光",
+    icon: Flame,
+  },
 ];
 
 const BEVERAGE_ATMOSPHERE_PRESETS = [
@@ -67,6 +91,7 @@ const SNACK_ATMOSPHERE_PRESETS = [
 
 export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
   const { state, activeItem, updateState, getBlob, setActiveStep } = studio;
+  const { isZh, tx } = useUiLocale();
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -170,7 +195,10 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
       setError(
         err instanceof Error
           ? err.message
-          : "Failed to generate smart atmosphere visual direction."
+          : tx(
+              "產生 AI 智慧氛圍與場景提示詞失敗。",
+              "Failed to generate smart atmosphere visual direction."
+            )
       );
     } finally {
       setLoading(false);
@@ -201,21 +229,22 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="font-mono text-xs">
-              STEP 03
+              {tx("步驟 03", "STEP 03")}
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
               {isSnackMode
-                ? "AI Culinary & Food Styling Direction"
-                : "AI Smart Atmosphere & Trend Styling"}
+                ? tx("AI 美食造型與攝影場景", "AI Culinary & Food Styling Direction")
+                : tx("AI 智慧氛圍與市場趨勢", "AI Smart Atmosphere & Trend Styling")}
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
-            Atmosphere &amp; Visual Direction
+            {tx("風格氛圍與視覺場景設計", "Atmosphere & Visual Direction")}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Describe your desired mood in Traditional Chinese or English, choose
-            serving temperature, or pick a signature universal commercial style
-            preset below.
+            {tx(
+              "以繁體中文或英文描述您想要的商業場景氛圍、選擇商品冷熱狀態，或一鍵套用下方通用日系爆款風格與品牌插畫元素。",
+              "Describe your desired mood in Traditional Chinese or English, choose serving temperature, or pick a signature universal commercial style preset below."
+            )}
           </p>
         </div>
 
@@ -229,14 +258,14 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
           ) : (
             <Sparkles className="size-4" />
           )}
-          AI Smart Atmosphere
+          {tx("AI 智慧推薦場景氛圍", "AI Smart Atmosphere")}
         </Button>
       </div>
 
       {error && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertTitle>Atmosphere Generation Failed</AlertTitle>
+          <AlertTitle>{tx("場景氛圍生成失敗", "Atmosphere Generation Failed")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button
@@ -246,7 +275,7 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
               className="gap-1.5"
             >
               <RefreshCw className="size-3.5" />
-              Retry
+              {tx("重試", "Retry")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -257,19 +286,20 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Palette className="size-4 text-amber-500" />
-            Scene Direction &amp; Beverage Temperature
+            {tx("場景方向與商品冷熱狀態", "Scene Direction & Product Temperature")}
           </CardTitle>
           <CardDescription>
-            Cold drinks automatically receive frosty macro condensation droplets
-            and sunlit translucent backlighting; hot drinks receive soft rising
-            steam wisps and warm tactile surface contrast.
+            {tx(
+              "冰飲自動強化微距冷凝水珠與通透逆光；熱飲與烘焙點心則呈現溫潤蒸氣與自然石木質感對比。",
+              "Cold drinks automatically receive frosty macro condensation droplets and sunlit translucent backlighting; hot drinks receive soft rising steam wisps and warm tactile surface contrast."
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Temperature Selector */}
           <div className="space-y-2.5">
             <Label className="text-sm font-medium">
-              Product Temperature（商品冷熱狀態）
+              {tx("商品冷熱狀態", "Product Temperature")}
             </Label>
             <div className="grid gap-2.5 sm:grid-cols-3">
               {TEMPERATURE_OPTIONS.map((opt) => {
@@ -302,9 +332,11 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
                       <Icon className="size-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold">{opt.label}</p>
+                      <p className="text-xs font-semibold">
+                        {isZh ? opt.labelZh : opt.labelEn}
+                      </p>
                       <p className="text-[11px] text-muted-foreground">
-                        {opt.zhLabel}
+                        {isZh ? opt.descZh : opt.descEn}
                       </p>
                     </div>
                   </button>
@@ -316,7 +348,10 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
           {/* Featured Universal Hybrid Style Preset */}
           <div className="space-y-2">
             <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Featured Universal Style Preset（通用日系爆款風格 · 飲品與點心皆適用）
+              {tx(
+                "精選通用爆款畫風（飲品與點心皆適用）",
+                "Featured Universal Style Preset (Works for Any Drink or Snack)"
+              )}
             </Label>
             <button
               type="button"
@@ -335,37 +370,38 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
                   </span>
                   <div>
                     <p className="text-sm font-bold text-foreground">
-                      {KAWAII_HYBRID_PRESET.labelEn}{" "}
-                      <span className="font-semibold text-[#2F6A5B] dark:text-emerald-300">
-                        ({KAWAII_HYBRID_PRESET.labelZh})
-                      </span>
+                      {isZh
+                        ? KAWAII_HYBRID_PRESET.labelZh
+                        : KAWAII_HYBRID_PRESET.labelEn}
                     </p>
                     <p className="text-[11px] text-muted-foreground">
-                      100% Photo-Realistic Hero Drink/Snack + Hand-Drawn Japanese
-                      Watercolor Bunny, Cat Chef &amp; Pearl Spirit Mascots
+                      {tx(
+                        "100% 擬真主角美食實拍 ＋ 日系手繪水彩兔兔、貓咪小主廚與微笑珍珠精靈互動場景",
+                        "100% Photo-Realistic Hero Drink/Snack + Hand-Drawn Japanese Watercolor Bunny, Cat Chef & Pearl Spirit Mascots"
+                      )}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Badge variant="outline" className="text-[10px]">
-                    {KAWAII_HYBRID_PRESET.badgeText}
+                    {tx("通用 · 飲品與點心", KAWAII_HYBRID_PRESET.badgeText)}
                   </Badge>
                   {isKawaiiHybridActive && (
                     <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
-                      Active · Ready for Step 5
+                      {tx("已套用 · 前往步驟 5 生成", "Active · Ready for Step 5")}
                     </Badge>
                   )}
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] text-muted-foreground">
-                <span className="rounded-md bg-background/80 px-2 py-0.5 border border-border/60">
-                  V1 暖陽櫻花街景＋公仔歡呼版
+                <span className="rounded-md border border-border/60 bg-background/80 px-2 py-0.5">
+                  {tx("V1 暖陽櫻花街景＋公仔歡呼版", "V1 Sunny Sakura Cafe & Mascots")}
                 </span>
-                <span className="rounded-md bg-background/80 px-2 py-0.5 border border-border/60">
-                  V2 粉彩水彩茶屋＋珍珠精靈版 (#4E8D7C)
+                <span className="rounded-md border border-border/60 bg-background/80 px-2 py-0.5">
+                  {tx("V2 粉彩水彩茶屋＋珍珠精靈版 (#4E8D7C)", "V2 Pastel Watercolor Tea House (#4E8D7C)")}
                 </span>
-                <span className="rounded-md bg-background/80 px-2 py-0.5 border border-border/60">
-                  V3 活力水粉慶典＋圍繞互動版
+                <span className="rounded-md border border-border/60 bg-background/80 px-2 py-0.5">
+                  {tx("V3 活力水粉慶典＋圍繞互動版", "V3 Vibrant Pop-Gouache Festival")}
                 </span>
               </div>
             </button>
@@ -382,13 +418,16 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
           {/* Custom Atmosphere Textarea */}
           <div className="space-y-2.5">
             <Label htmlFor="atmosphere-textarea" className="text-sm font-medium">
-              Custom Atmosphere &amp; Surface Mood（自訂風格與場景描述）
+              {tx("自訂風格與場景氛圍描述", "Custom Atmosphere & Surface Mood")}
             </Label>
             <Textarea
               id="atmosphere-textarea"
               value={state.atmosphereInput}
               onChange={(e) => updateState({ atmosphereInput: e.target.value })}
-              placeholder="留空可直接交由 AI 依據商品與配料智慧設計，或點擊上方通用日系風格 / 下方快選標籤..."
+              placeholder={tx(
+                "留空可直接交由 AI 依據商品與配料智慧設計，或點擊上方通用日系風格 / 下方快選標籤…",
+                "Leave blank to let AI design automatically from your product, or click a style preset below..."
+              )}
               className="min-h-24 resize-y text-sm leading-relaxed"
             />
             <div className="flex flex-wrap gap-1.5 pt-1">
@@ -423,19 +462,25 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
                 {activeTempDisplay === "cold" ? (
                   <>
                     <Snowflake className="size-3.5" />
-                    Detected Temperature: Cold 冰飲 (Macro Condensation Enabled)
+                    {tx(
+                      "偵測狀態：冰飲（已啟用微距冷凝水珠）",
+                      "Detected Temperature: Cold (Macro Condensation Enabled)"
+                    )}
                   </>
                 ) : (
                   <>
                     <Flame className="size-3.5" />
-                    Detected Temperature: Hot 熱飲 (Delicate Steam Wisps Enabled)
+                    {tx(
+                      "偵測狀態：熱飲／現烤（已啟用微距蒸氣）",
+                      "Detected Temperature: Hot (Delicate Steam Wisps Enabled)"
+                    )}
                   </>
                 )}
               </Badge>
               {trendNotes && (
                 <Badge variant="outline" className="gap-1 text-xs">
                   <TrendingUp className="size-3 text-amber-500" />
-                  Market Trend Insight
+                  {tx("市場視覺趨勢洞察", "Market Trend Insight")}
                 </Badge>
               )}
             </div>
@@ -444,13 +489,13 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="rounded-lg border border-border/60 bg-background/80 p-3 text-xs leading-relaxed">
                   <p className="mb-1 font-semibold text-foreground">
-                    市場視覺趨勢洞察（繁體中文）
+                    {tx("市場視覺趨勢洞察（繁體中文）", "Market Visual Trend Notes (zh-TW)")}
                   </p>
                   <p className="text-muted-foreground">{trendNotes.zhTW}</p>
                 </div>
                 <div className="rounded-lg border border-border/60 bg-background/80 p-3 text-xs leading-relaxed">
                   <p className="mb-1 font-semibold text-foreground">
-                    Commercial Trend Notes (EN)
+                    {tx("商業趨勢說明（英文）", "Commercial Trend Notes (EN)")}
                   </p>
                   <p className="text-muted-foreground">{trendNotes.en}</p>
                 </div>
@@ -462,19 +507,31 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
 
       {/* Bilingual Prompt Transparency (Editable English Payload) */}
       <BilingualPromptPanel
-        title="Step 3 · Bilingual Atmosphere Prompt (Editable English Payload)"
-        subtitle="Review the Traditional Chinese interpretation on the left. You may fine-tune the English prompt on the right — ONLY this English prompt is sent to Nano Banana in Step 5."
+        title={tx(
+          "步驟 3 · 雙語場景氛圍提示詞（右側英文可直接編輯）",
+          "Step 3 · Bilingual Atmosphere Prompt (Editable English Payload)"
+        )}
+        subtitle={tx(
+          "左側繁體中文供審閱，右側英文可直接微調 — 步驟 5 僅會將右側英文提示詞送往繪圖引擎。",
+          "Review the Traditional Chinese interpretation on the left. You may fine-tune the English prompt on the right — ONLY this English prompt is sent to Nano Banana in Step 5."
+        )}
         prompt={
           state.atmospherePrompt ?? {
             zhTW:
               state.atmosphereInput ||
-              "尚未產生 AI 智慧氛圍提示詞。點擊右上角「AI Smart Atmosphere」，或於右側直接輸入英文場景提示詞。",
+              tx(
+                "尚未產生 AI 智慧氛圍提示詞。點擊右上角「AI 智慧推薦場景氛圍」，或於右側直接輸入英文場景提示詞。",
+                "No smart atmosphere prompt generated yet. Click 'AI Smart Atmosphere' above or type custom English direction on the right."
+              ),
             en: "",
           }
         }
         editableEnglish
         onEnglishChange={handleEnglishEdit}
-        englishPlaceholder="Click 'AI Smart Atmosphere' above or write custom English commercial scene direction here..."
+        englishPlaceholder={tx(
+          "點擊上方「AI 智慧推薦場景氛圍」或直接輸入英文場景提示詞…",
+          "Click 'AI Smart Atmosphere' above or write custom English commercial scene direction here..."
+        )}
       />
 
       {/* Footer Nav */}
@@ -485,10 +542,10 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
           className="gap-2"
         >
           <ArrowLeft className="size-4" />
-          Back to Step 2
+          {tx("返回步驟 2", "Back to Step 2")}
         </Button>
         <Button size="lg" onClick={() => setActiveStep(4)} className="gap-2">
-          Next: Step 4 · Marketing Copy
+          {tx("下一步：步驟 4 · 行銷文案規劃", "Next: Step 4 · Marketing Copy")}
           <ArrowRight className="size-4" />
         </Button>
       </div>

@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
 import type { DrinkSuggestion, SuggestNameResponse } from "@/types/studio";
@@ -71,6 +72,7 @@ function parseIngredientTags(raw: string): string[] {
 export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
   const { state, activeItem, blobUrls, updateState, getBlob, setActiveStep } =
     studio;
+  const { tx } = useUiLocale();
 
   const [tagDraft, setTagDraft] = useState("");
   const [loading, setLoading] = useState(false);
@@ -154,7 +156,10 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
       setError(
         err instanceof Error
           ? err.message
-          : "Failed to generate product name suggestions."
+          : tx(
+              "產生商品命名建議失敗。",
+              "Failed to generate product name suggestions."
+            )
       );
     } finally {
       setLoading(false);
@@ -193,29 +198,30 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="font-mono text-xs">
-              STEP 02
+              {tx("步驟 02", "STEP 02")}
             </Badge>
             <Badge className="bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300">
               {isSnackMode
-                ? "Trilingual Snack & Culinary Naming (EN · ES · 繁中)"
-                : "Trilingual Gemini Naming (EN · ES · 繁中)"}
+                ? tx(
+                    "AI 三語點心餐點命名（英 · 西 · 繁中）",
+                    "Trilingual Snack & Culinary Naming (EN · ES · ZH)"
+                  )
+                : tx(
+                    "Gemini 三語商業命名（英 · 西 · 繁中）",
+                    "Trilingual Gemini Naming (EN · ES · ZH)"
+                  )}
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
             {isSnackMode
-              ? "Snack / Dish Name & Ingredients"
-              : "Product Name & Ingredients"}
+              ? tx("餐點名稱與特色配料", "Snack / Dish Name & Ingredients")
+              : tx("商品名稱與配料設定", "Product Name & Ingredients")}
           </h2>
           <p className="max-w-2xl text-sm text-muted-foreground">
-            Define your commercial beverage or snack name (used in Step 7 Google
-            Drive subfolders with language tags like{" "}
-            <code className="font-mono text-xs">[EN]</code> /{" "}
-            <code className="font-mono text-xs">[ES]</code>) and key
-            ingredients, or let Gemini suggest appetizing names in{" "}
-            <strong className="text-foreground">
-              English, Español &amp; 繁體中文
-            </strong>
-            .
+            {tx(
+              "設定商業飲品或點心名稱（用於步驟 7 Google Drive 子資料夾命名與語言標籤 [EN]/[ES]）以及關鍵配料，或讓 Gemini 同時發想英文、西班牙文與繁體中文命名。",
+              "Define your commercial beverage or snack name (used in Step 7 Google Drive subfolders with [EN]/[ES] language tags) and key ingredients, or let Gemini suggest appetizing names in English, Español & Traditional Chinese."
+            )}
           </p>
         </div>
 
@@ -229,14 +235,14 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
           ) : (
             <Sparkles className="size-4" />
           )}
-          AI Auto-Suggest (EN / ES / 繁中)
+          {tx("AI 智慧推薦品名（英 / 西 / 繁中）", "AI Auto-Suggest (EN / ES / ZH)")}
         </Button>
       </div>
 
       {error && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertTitle>AI Suggestion Error</AlertTitle>
+          <AlertTitle>{tx("AI 命名建議錯誤", "AI Suggestion Error")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
             <span>{error}</span>
             <Button
@@ -246,7 +252,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
               className="gap-1.5"
             >
               <RefreshCw className="size-3.5" />
-              Retry
+              {tx("重試", "Retry")}
             </Button>
           </AlertDescription>
         </Alert>
@@ -259,12 +265,14 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
             <CardTitle className="flex items-center gap-2 text-base">
               <Tag className="size-4 text-amber-500" />
               {isSnackMode
-                ? "Snack / Dish Identity & Key Ingredients"
-                : "Product Identity & Toppings"}
+                ? tx("餐點名稱與風味配料", "Snack / Dish Identity & Key Ingredients")
+                : tx("商品名稱與視覺配料", "Product Identity & Toppings")}
             </CardTitle>
             <CardDescription>
-              Used for commercial styling, trilingual marketing copy, and Google
-              Drive subfolder naming (`YYYY-MM-DD - [Product Name] [EN/ES] - V0`).
+              {tx(
+                "將用於商業場景視覺設計、三語行銷文案與 Google Drive 子資料夾命名（YYYY-MM-DD - [商品名稱] [EN/ES] - V0）。",
+                "Used for commercial styling, trilingual marketing copy, and Google Drive subfolder naming (YYYY-MM-DD - [Product Name] [EN/ES] - V0)."
+              )}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -272,8 +280,8 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
             <div className="space-y-2">
               <Label htmlFor="drink-name-input" className="text-sm font-medium">
                 {isSnackMode
-                  ? "Product / Dish Name（餐點名稱 · English Primary）"
-                  : "Product Name（商品名稱 · English Primary）"}
+                  ? tx("餐點名稱（建議以英文為主）", "Product / Dish Name (English Primary)")
+                  : tx("商品名稱（建議以英文為主）", "Product Name (English Primary)")}
               </Label>
               <Input
                 id="drink-name-input"
@@ -281,14 +289,22 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                 onChange={(e) => updateState({ drinkName: e.target.value })}
                 placeholder={
                   isSnackMode
-                    ? "e.g., Portuguese Egg Tart, Crystal Shrimp Dumplings, Belgian Waffle"
-                    : "e.g., Ruby Grapefruit Green Tea, Brown Sugar Boba Milk, Matcha Cheese Foam"
+                    ? tx(
+                        "例如：Portuguese Egg Tart、葡式千層蛋塔、水晶鮮蝦餃",
+                        "e.g., Portuguese Egg Tart, Crystal Shrimp Dumplings, Belgian Waffle"
+                      )
+                    : tx(
+                        "例如：Ruby Grapefruit Green Tea、葡萄柚綠茶、黑糖珍珠鮮奶",
+                        "e.g., Ruby Grapefruit Green Tea, Brown Sugar Boba Milk, Matcha Cheese Foam"
+                      )
                 }
                 className="h-11 text-base"
               />
               {(state.drinkNameEn || state.drinkNameEs || state.drinkNameZhTW) && (
                 <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
-                  <span className="text-muted-foreground">Quick Switch:</span>
+                  <span className="text-muted-foreground">
+                    {tx("快速切換：", "Quick Switch:")}
+                  </span>
                   {state.drinkNameEn && (
                     <button
                       type="button"
@@ -344,7 +360,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                   htmlFor="ingredient-tag-input"
                   className="text-sm font-medium"
                 >
-                  Added Ingredients &amp; Toppings（配料與視覺風味元素）
+                  {tx("加入配料與視覺風味元素", "Added Ingredients & Toppings")}
                 </Label>
                 {ingredientTags.length > 0 && (
                   <button
@@ -352,7 +368,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                     onClick={() => updateState({ ingredients: "" })}
                     className="text-xs text-muted-foreground hover:text-destructive cursor-pointer"
                   >
-                    Clear all
+                    {tx("清除全部", "Clear all")}
                   </button>
                 )}
               </div>
@@ -368,7 +384,10 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                       handleAddTag();
                     }
                   }}
-                  placeholder="輸入配料後按 Enter 加入（例如：新鮮紅葡萄柚果粒、愛玉、冰塊）"
+                  placeholder={tx(
+                    "輸入配料後按 Enter 加入（例如：新鮮紅葡萄柚果粒、愛玉、冰塊）",
+                    "Type an ingredient and press Enter (e.g., Fresh Grapefruit Pulp, Boba, Ice)"
+                  )}
                 />
                 <Button
                   type="button"
@@ -378,7 +397,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                   className="shrink-0 gap-1.5"
                 >
                   <Plus className="size-4" />
-                  Add
+                  {tx("加入", "Add")}
                 </Button>
               </div>
 
@@ -396,7 +415,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                         type="button"
                         onClick={() => handleRemoveTag(tag)}
                         className="rounded-full p-0.5 hover:bg-amber-500/25 cursor-pointer"
-                        aria-label={`Remove ${tag}`}
+                        aria-label={`${tx("移除", "Remove")} ${tag}`}
                       >
                         <X className="size-3" />
                       </button>
@@ -405,15 +424,17 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                 </div>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  No toppings added yet. Click quick suggestions below or type
-                  your own.
+                  {tx(
+                    "尚未加入配料。可點擊下方常用配料標籤，或自行輸入。",
+                    "No toppings added yet. Click quick suggestions below or type your own."
+                  )}
                 </p>
               )}
 
               {/* Quick-add ingredient pills */}
               <div className="space-y-1.5 pt-1">
                 <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                  Quick Add Toppings
+                  {tx("常用配料快選", "Quick Add Toppings")}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_TOPPINGS.map((item) => {
@@ -427,8 +448,8 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                         className={cn(
                           "rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer",
                           alreadyAdded
-                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-default"
-                            : "border-border/80 bg-background hover:border-amber-500/50 hover:bg-amber-500/5 text-muted-foreground hover:text-foreground"
+                            ? "cursor-default border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : "border-border/80 bg-background text-muted-foreground hover:border-amber-500/50 hover:bg-amber-500/5 hover:text-foreground"
                         )}
                       >
                         {alreadyAdded ? "✓ " : "+ "}
@@ -446,7 +467,7 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
         <Card className="border-border/80 bg-card/80 shadow-xs">
           <CardHeader className="pb-2">
             <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Visual Reference
+              {tx("視覺參考圖", "Visual Reference")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -463,12 +484,12 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
                 <img
                   key={previewKey}
                   src={previewUrl}
-                  alt={activeItem?.fileName || "Active beverage"}
+                  alt={activeItem?.fileName || tx("目前主角圖片", "Active beverage")}
                   className="max-h-full max-w-full object-contain p-2"
                 />
               ) : (
                 <span className="px-4 text-center text-xs text-muted-foreground">
-                  No photo uploaded yet
+                  {tx("尚未上傳圖片", "No photo uploaded yet")}
                 </span>
               )}
             </div>
@@ -481,8 +502,10 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
               </p>
             )}
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Gemini analyzes this hero photo alongside your toppings to craft
-              authentic commercial naming options.
+              {tx(
+                "Gemini 將結合此主角實物圖與您的配料標籤，發想道地且吸睛的商業品名。",
+                "Gemini analyzes this hero photo alongside your toppings to craft authentic commercial naming options."
+              )}
             </p>
           </CardContent>
         </Card>
@@ -493,10 +516,16 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
-              AI Trilingual Product Name Suggestions (Click to Apply · English Primary)
+              {tx(
+                "AI 三語商品命名提案（點擊套用 · 英文為主）",
+                "AI Trilingual Product Name Suggestions (Click to Apply · English Primary)"
+              )}
             </h3>
             <Badge variant="outline" className="text-xs">
-              {state.nameSuggestions.length} Concepts · EN / ES / 繁中
+              {tx(
+                `共 ${state.nameSuggestions.length} 組提案 · 英 / 西 / 繁中`,
+                `${state.nameSuggestions.length} Concepts · EN / ES / ZH`
+              )}
             </Badge>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -564,7 +593,10 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
       {/* Bilingual Prompt Transparency */}
       {state.namePrompt && (
         <BilingualPromptPanel
-          title="Step 2 · Bilingual Naming Context"
+          title={tx(
+            "步驟 2 · 雙語命名推理與提示詞",
+            "Step 2 · Bilingual Naming Context"
+          )}
           prompt={state.namePrompt}
         />
       )}
@@ -577,10 +609,10 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
           className="gap-2"
         >
           <ArrowLeft className="size-4" />
-          Back to Step 1
+          {tx("返回步驟 1", "Back to Step 1")}
         </Button>
         <Button size="lg" onClick={() => setActiveStep(3)} className="gap-2">
-          Next: Step 3 · Atmosphere &amp; Visuals
+          {tx("下一步：步驟 3 · 風格氛圍與光影", "Next: Step 3 · Atmosphere & Visuals")}
           <ArrowRight className="size-4" />
         </Button>
       </div>

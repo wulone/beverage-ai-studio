@@ -79,6 +79,7 @@ import {
   saveAnnouncementState,
   saveMediaBlob,
 } from "@/lib/storage/workspace-db";
+import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import {
   GOTCHA_BRAND_PALETTE,
@@ -122,35 +123,45 @@ const ANNOUNCEMENT_DELIVERABLES = CLIENT_DELIVERABLE_SPECS.filter(
 const POSTER_LANGUAGE_OPTIONS: Array<{
   id: NormalizedPosterLanguage;
   labelEn: string;
-  labelSub: string;
+  labelZh: string;
+  subEn: string;
+  subZh: string;
   shortLabel: string;
   exportTag: string;
 }> = [
   {
     id: "en",
     labelEn: "English Only",
-    labelSub: "純英文 · Default",
+    labelZh: "純英文 (預設)",
+    subEn: "US Store Default",
+    subZh: "美國門市預設",
     shortLabel: "English",
     exportTag: "[EN]",
   },
   {
     id: "es",
     labelEn: "Español Only",
-    labelSub: "純西班牙文",
+    labelZh: "純西班牙文",
+    subEn: "Spanish Poster",
+    subZh: "西語門市海報",
     shortLabel: "Español",
     exportTag: "[ES]",
   },
   {
     id: "en-es",
     labelEn: "English + Español",
-    labelSub: "英西雙語並列",
+    labelZh: "英西雙語並列",
+    subEn: "Bilingual EN + ES",
+    subZh: "英文＋西班牙文",
     shortLabel: "EN + ES",
     exportTag: "[EN-ES]",
   },
   {
     id: "en-zh",
     labelEn: "English + 繁體中文",
-    labelSub: "英中雙語並列",
+    labelZh: "英中雙語並列",
+    subEn: "Bilingual EN + zh-TW",
+    subZh: "英文＋繁體中文",
     shortLabel: "EN + 繁中",
     exportTag: "[EN-ZH]",
   },
@@ -162,6 +173,7 @@ const ILLUSTRATION_THEMES: Array<{
   labelZh: string;
   accentBg: string;
   description: string;
+  descriptionZh: string;
   sampleCopy: TrilingualPosterFields;
   sampleCustomScene: string;
   icon:
@@ -180,6 +192,8 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-[#F7F4EB] via-[#4E8D7C]/15 to-[#284B3E]/20",
     description:
       "Warm cream (#F7F4EB) double-bordered editorial poster with Lake Eola fountain, Ferris wheel, palms & #284B3E serif typography.",
+    descriptionZh:
+      "暖奶油紙質 (#F7F4EB) 雙框復古海報，搭配伊奧拉湖噴泉、摩天輪、棕櫚樹手繪插畫與深森林綠典雅字體。",
     sampleCopy: {
       headlineEn: "IMPORTANT ANNOUNCEMENT",
       headlineEs: "AVISO IMPORTANTE",
@@ -208,6 +222,8 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-[#F7F4EB] via-[#D97A4A]/15 to-[#4E8D7C]/20",
     description:
       "Warm cream (#F7F4EB) editorial stationery framed by smiling boba cups, cute pearl & tea leaf doodles, hearts & sparkles.",
+    descriptionZh:
+      "暖奶油紙底 (#F7F4EB) 搭配可愛手繪微笑珍奶杯、珍珠與茶葉塗鴉、愛心與暖橘星芒點綴。",
     sampleCopy: {
       headlineEn: "IMPORTANT ANNOUNCEMENT",
       headlineEs: "AVISO IMPORTANTE",
@@ -236,6 +252,8 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-[#4E8D7C]/20 to-amber-500/15",
     description:
       "Cute smiling boba cups with thick straws, happy tapioca pearl mascots & tea leaf characters.",
+    descriptionZh:
+      "微笑可愛的珍奶杯、粗吸管、開心珍珠精靈與綠茶葉小吉祥物環繞四周。",
     sampleCopy: {
       headlineEn: "Hello Boba Lovers!",
       headlineEs: "¡Hola Amantes del Boba!",
@@ -264,6 +282,8 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-red-500/20 to-[#4E8D7C]/20",
     description:
       "Santa Claus, reindeer sleigh, snow-dusted pine trees, twinkling fairy lights & boba cups in Santa hats.",
+    descriptionZh:
+      "聖誕老人與馴鹿雪橇、覆雪松樹、閃耀暖光燈串及戴聖誕帽的微笑珍奶杯。",
     sampleCopy: {
       headlineEn: "Merry Christmas!",
       headlineEs: "¡Feliz Navidad!",
@@ -292,6 +312,8 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-orange-500/20 to-amber-500/20",
     description:
       "Cheerful pilgrim turkey, autumn maple leaves, pumpkins, golden wheat fields & iced boba.",
+    descriptionZh:
+      "歡樂感恩火雞、秋日楓葉、豐收南瓜、金色麥穗與角落的冰珍珠奶茶。",
     sampleCopy: {
       headlineEn: "Happy Thanksgiving!",
       headlineEs: "¡Feliz Día de Acción de Gracias!",
@@ -320,6 +342,8 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-orange-500/20 to-purple-500/20",
     description:
       "Friendly ghost, little witch on broomstick, glowing pumpkins, pearl in witch hat & full moon.",
+    descriptionZh:
+      "可愛小幽靈、騎掃帚小女巫、發光南瓜燈、戴巫師帽的珍珠精靈與滿月夜空。",
     sampleCopy: {
       headlineEn: "Happy Halloween!",
       headlineEs: "¡Feliz Halloween!",
@@ -348,6 +372,8 @@ const ILLUSTRATION_THEMES: Array<{
     accentBg: "from-rose-500/20 to-amber-400/20",
     description:
       "Your custom scene prompt takes top visual priority — or start with festive red/gold lanterns & boba mascots.",
+    descriptionZh:
+      "以您的自訂場景描述為最高視覺優先，或直接套用農曆新年紅金燈籠與手搖吉祥物。",
     sampleCopy: {
       headlineEn: "Happy Lunar New Year!",
       headlineEs: "¡Feliz Año Nuevo Lunar!",
@@ -375,35 +401,40 @@ const LOGO_SLOT_CARDS: Array<{
   slot: BrandLogoSlot;
   titleZh: string;
   titleEn: string;
-  usage: string;
+  usageZh: string;
+  usageEn: string;
   darkBg: boolean;
 }> = [
   {
     slot: "primary-vertical",
     titleZh: "主色綠灰 Logo · 直式堆疊",
     titleEn: "Primary Green/Charcoal · Vertical",
-    usage: "淺色插畫頂部首選 (Light Sky)",
+    usageZh: "淺色插畫頂部首選",
+    usageEn: "Best for light sky / cream tops",
     darkBg: false,
   },
   {
     slot: "primary-horizontal",
     titleZh: "主色綠灰 Logo · 橫式橫幅",
     titleEn: "Primary Green/Charcoal · Horizontal",
-    usage: "淺色插畫橫幅 (Light Banners)",
+    usageZh: "淺色插畫橫幅版型",
+    usageEn: "Best for light horizontal banners",
     darkBg: false,
   },
   {
     slot: "white-vertical",
     titleZh: "純白反白 Logo · 直式堆疊",
     titleEn: "White Knockout · Vertical",
-    usage: "#4E8D7C 深色夜空插畫 (Dark/Teal)",
+    usageZh: "#4E8D7C 深色夜空插畫首選",
+    usageEn: "Best for #4E8D7C dark/teal nights",
     darkBg: true,
   },
   {
     slot: "white-horizontal",
     titleZh: "純白反白 Logo · 橫式橫幅",
     titleEn: "White Knockout · Horizontal",
-    usage: "#4E8D7C 深色橫幅 (Dark/Teal)",
+    usageZh: "#4E8D7C 深色橫幅版型",
+    usageEn: "Best for dark/teal banners",
     darkBg: true,
   },
 ];
@@ -488,6 +519,7 @@ export function AnnouncementStudio({
   onRefreshProjects,
   onNotify,
 }: AnnouncementStudioProps) {
+  const { isZh, tx } = useUiLocale();
   const [state, setState] = useState<AnnouncementWorkspaceState>(() =>
     createInitialAnnouncementState()
   );
@@ -2261,27 +2293,28 @@ export function AnnouncementStudio({
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="bg-[#4E8D7C] text-white hover:bg-[#4E8D7C]">
-              MODE B · 手搖節慶插畫海報工作室
+              {tx("MODE B · 手搖節慶插畫海報工作室", "MODE B · Illustrated Announcement Studio")}
             </Badge>
             <Badge
               variant="outline"
               className="gap-1 border-[#4E8D7C]/40 text-xs text-[#4E8D7C] dark:text-emerald-300"
             >
               <ShieldCheck className="size-3.5" />
-              Zero-Distortion GOTCHA Logo + Bold Ribbon Poster
+              {tx("零變形 GOTCHA Logo ＋ 商業緞帶海報", "Zero-Distortion GOTCHA Logo + Bold Ribbon Poster")}
             </Badge>
           </div>
           <h2 className="text-2xl font-semibold tracking-tight">
-            GOTCHA Illustrated Boba &amp; Holiday Announcement Studio
+            {tx("GOTCHA 手搖節慶與營業公告美編工作室", "GOTCHA Illustrated Boba & Holiday Announcement Studio")}
           </h2>
           <p className="max-w-3xl text-sm text-muted-foreground">
-            Create vibrant, warm, hand-drawn{" "}
+            {tx("一鍵打造充滿溫度的", "Create vibrant, warm, hand-drawn ")}
             <strong className="text-foreground">
-              Boba &amp; Holiday Cartoon Illustration Posters
-            </strong>{" "}
-            with smiling boba cups, cute mascots, bold festive display lettering,
-            and folded ribbon banners—while Sharp composites your exact uploaded
-            transparent GOTCHA PNG logo with 0% distortion.
+              {tx("手搖飲節慶插畫與復古公告海報", "Boba & Holiday Cartoon Illustration Posters")}
+            </strong>
+            {tx(
+              "，結合微笑珍奶角色、節日公仔、高辨識度大標題與緞帶橫幅，並由 Sharp 引擎無損合成您上傳的官方透明 GOTCHA PNG Logo（絕不由 AI 重繪變形）。",
+              " with smiling boba cups, cute mascots, bold festive display lettering, and folded ribbon banners—while Sharp composites your exact uploaded transparent GOTCHA PNG logo with 0% distortion."
+            )}
           </p>
         </div>
 
@@ -2310,7 +2343,7 @@ export function AnnouncementStudio({
                     {swatch.hex}
                   </p>
                   <p className="text-[10px] text-muted-foreground">
-                    {swatch.nameZhTW}
+                    {isZh ? swatch.nameZhTW : swatch.nameEn}
                   </p>
                 </div>
               </button>
@@ -2322,7 +2355,7 @@ export function AnnouncementStudio({
       {studioError && (
         <Alert variant="destructive">
           <AlertCircle className="size-4" />
-          <AlertTitle>Announcement Studio Error</AlertTitle>
+          <AlertTitle>{tx("公告工作室發生錯誤", "Announcement Studio Error")}</AlertTitle>
           <AlertDescription>{studioError}</AlertDescription>
         </Alert>
       )}
@@ -2334,17 +2367,16 @@ export function AnnouncementStudio({
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <ShieldCheck className="size-4 text-[#4E8D7C]" />
-                1. GOTCHA Official Brand Logo Vault (VPS 永久品牌 Logo 庫)
+                {tx("1. GOTCHA 官方品牌 Logo 庫（VPS 永久保存）", "1. GOTCHA Official Brand Logo Vault (VPS Persistent)")}
               </CardTitle>
               <CardDescription>
-                AI never draws any logo or &ldquo;嗑茶&rdquo; seal—Sharp
-                composites your exact transparent PNG logo from{" "}
-                <code className="font-mono text-xs">data/brand-logos/</code>{" "}
-                into the clean top header sky with 100% accuracy.
+                {tx("AI 絕不自行繪製 Logo 或「嗑茶」印章——Sharp 引擎會直接從伺服器 ", "AI never draws any logo or \"嗑茶\" seal—Sharp composites your exact transparent PNG logo from ")}
+                <code className="font-mono text-xs">data/brand-logos/</code>
+                {tx(" 無損合成官方透明 PNG 至頂部安全區，確保 100% 銳利完整不裁切。", " into the clean top header safe zone with 100% accuracy.")}
               </CardDescription>
             </div>
             <Badge variant="secondary" className="font-mono text-xs">
-              {uploadedLogoCount} / 4 Slots Stored
+              {tx(`已儲存 ${uploadedLogoCount} / 4 款`, `${uploadedLogoCount} / 4 Slots Stored`)}
             </Badge>
           </div>
         </CardHeader>
@@ -2368,15 +2400,15 @@ export function AnnouncementStudio({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate text-xs font-semibold">
-                          {card.titleZh}
+                          {isZh ? card.titleZh : card.titleEn}
                         </p>
                         <p className="truncate text-[10px] text-muted-foreground">
-                          {card.usage}
+                          {isZh ? card.usageZh : card.usageEn}
                         </p>
                       </div>
                       {info && (
                         <Badge className="shrink-0 bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
-                          Saved
+                          {tx("已儲存", "Saved")}
                         </Badge>
                       )}
                     </div>
@@ -2403,7 +2435,7 @@ export function AnnouncementStudio({
                               : "text-muted-foreground"
                           )}
                         >
-                          No PNG uploaded yet
+                          {tx("尚未上傳 PNG", "No PNG uploaded yet")}
                         </span>
                       )}
                     </div>
@@ -2435,7 +2467,9 @@ export function AnnouncementStudio({
                         ) : (
                           <Upload className="size-3.5" />
                         )}
-                        {info ? "Replace PNG" : "Upload PNG"}
+                        {info
+                          ? tx("更換 PNG", "Replace PNG")
+                          : tx("上傳 PNG", "Upload PNG")}
                       </span>
                     </label>
                     {info && (
@@ -2445,7 +2479,7 @@ export function AnnouncementStudio({
                         variant="ghost"
                         className="size-8 shrink-0 text-muted-foreground hover:text-destructive"
                         onClick={() => void handleDeleteBrandLogo(card.slot)}
-                        title="Remove logo"
+                        title={tx("刪除 Logo", "Remove logo")}
                       >
                         <Trash2 className="size-3.5" />
                       </Button>
@@ -2465,12 +2499,13 @@ export function AnnouncementStudio({
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Megaphone className="size-4 text-[#4E8D7C]" />
-                2. Holiday &amp; Boba Illustration Theme + Poster Copy (節日插畫主題與海報文案)
+                {tx("2. 節日插畫主題與海報公告文案", "2. Holiday & Boba Illustration Theme + Poster Copy")}
               </CardTitle>
               <CardDescription>
-                Pick a hand-drawn boba &amp; holiday illustration style, customize
-                mascots or holiday props, and set your bold festive headline &amp;
-                ribbon callout banner.
+                {tx(
+                  "選擇手搖飲與節慶插畫風格，自由融合品牌可愛元素或輸入自訂場景，再設定醒目的海報大標題與公告內容。",
+                  "Pick a hand-drawn boba & holiday illustration style, customize mascots or holiday props, and set your bold festive headline & ribbon callout banner."
+                )}
               </CardDescription>
             </div>
             <Button
@@ -2483,12 +2518,12 @@ export function AnnouncementStudio({
               {isPolishing ? (
                 <>
                   <Loader2 className="size-3.5 animate-spin" />
-                  Polishing Festive Copy…
+                  {tx("AI 潤飾海報文案中…", "Polishing Festive Copy…")}
                 </>
               ) : (
                 <>
                   <Sparkles className="size-3.5" />
-                  AI Polish Announcement Copy (AI 潤飾節日海報文案)
+                  {tx("AI 潤飾節日海報文案", "AI Polish Announcement Copy")}
                 </>
               )}
             </Button>
@@ -2496,11 +2531,11 @@ export function AnnouncementStudio({
         </CardHeader>
 
         <CardContent className="space-y-5">
-          {/* 5 Holiday & Boba Illustration Theme Cards */}
+          {/* Holiday & Boba Illustration Theme Cards */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Holiday &amp; Boba Illustration Theme (節日與手搖插畫主題)
+                {tx("節日與手搖插畫主題", "Holiday & Boba Illustration Theme")}
               </Label>
               {calendarRec && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -2533,7 +2568,10 @@ export function AnnouncementStudio({
                       );
                       if (recCard) handleSelectIllustrationTheme(recCard);
                     }}
-                    title={`Detected local date: ${calendarRec.currentDateStr}. Click to apply recommended holiday theme.`}
+                    title={tx(
+                      `偵測目前日期：${calendarRec.currentDateStr}，點擊套用推薦節日主題`,
+                      `Detected local date: ${calendarRec.currentDateStr}. Click to apply recommended holiday theme.`
+                    )}
                     className="inline-flex items-center gap-1.5 rounded-full border border-[#4E8D7C]/35 bg-[#4E8D7C]/10 px-3 py-1 text-[11px] font-medium text-[#2F6A5B] transition-colors hover:bg-[#4E8D7C]/20 dark:text-emerald-300 cursor-pointer"
                   >
                     <span>{calendarRec.badgeText}</span>
@@ -2551,9 +2589,11 @@ export function AnnouncementStudio({
                       className="h-7 gap-1.5 rounded-full border-amber-500/50 bg-amber-500/10 px-3 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
                     >
                       <Sparkles className="size-3" />
-                      一鍵載入近期節日：{calendarRec.quickHolidayChip.labelZh} (
-                      {calendarRec.quickHolidayChip.labelEn} ·{" "}
-                      {calendarRec.quickHolidayChip.dateLabel})
+                      {tx("一鍵載入近期節日：", "Load upcoming holiday: ")}
+                      {isZh
+                        ? calendarRec.quickHolidayChip.labelZh
+                        : calendarRec.quickHolidayChip.labelEn}{" "}
+                      ({calendarRec.quickHolidayChip.dateLabel})
                     </Button>
                   )}
                 </div>
@@ -2608,25 +2648,25 @@ export function AnnouncementStudio({
                             variant="outline"
                             className="border-[#4E8D7C]/40 bg-background/85 text-[9px] text-[#356F60] dark:text-emerald-300"
                           >
-                            📅 近期推薦
+                            {tx("📅 近期推薦", "📅 Upcoming")}
                           </Badge>
                         )}
                         {isSelected && (
                           <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
-                            Active
+                            {tx("使用中", "Active")}
                           </Badge>
                         )}
                       </div>
                     </div>
                     <div className="space-y-0.5">
                       <p className="text-xs font-semibold leading-snug text-foreground">
-                        {themeCard.labelZh}
+                        {isZh ? themeCard.labelZh : themeCard.labelEn}
                       </p>
                       <p className="text-[10px] font-medium text-muted-foreground">
-                        {themeCard.labelEn}
+                        {isZh ? themeCard.labelEn : themeCard.labelZh}
                       </p>
                       <p className="pt-1 text-[10px] leading-relaxed text-muted-foreground">
-                        {themeCard.description}
+                        {isZh ? themeCard.descriptionZh : themeCard.description}
                       </p>
                     </div>
                   </button>
@@ -2648,12 +2688,15 @@ export function AnnouncementStudio({
           <div className="space-y-2.5 rounded-xl border border-[#4E8D7C]/35 bg-[#4E8D7C]/[0.05] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label htmlFor="ann-custom-scene" className="text-xs font-semibold">
-                Custom Illustrated Scene &amp; Mascot Characters (自訂插畫場景與節日角色 · 繁體中文或英文)
+                {tx(
+                  "自訂插畫場景與節日角色（繁體中文或英文皆可）",
+                  "Custom Illustrated Scene & Mascot Characters (Chinese or English)"
+                )}
               </Label>
               {state.illustrationTheme === "lunar-custom" &&
                 state.customScenePrompt.trim() && (
                   <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
-                    Custom Prompt Active · 自訂場景最優先
+                    {tx("自訂場景最優先模式", "Custom Prompt Active · Top Priority")}
                   </Badge>
                 )}
             </div>
@@ -2662,7 +2705,10 @@ export function AnnouncementStudio({
               rows={3}
               value={state.customScenePrompt}
               onChange={(e) => handleCustomSceneChange(e.target.value)}
-              placeholder="例如：2/3-2/26 農曆新年店休，喜氣紅金燈籠、祥雲、梅花與開心捧著珍珠奶茶的卡通角色"
+              placeholder={tx(
+                "例如：2/3-2/26 農曆新年店休，喜氣紅金燈籠、祥雲、梅花與開心捧著珍珠奶茶的卡通角色",
+                "e.g., Lunar New Year closure Feb 3–Feb 26, festive red & gold lanterns, auspicious clouds, plum blossoms, and joyful cartoon boba mascots..."
+              )}
               className="bg-background text-sm"
             />
             <div className="flex flex-wrap items-center justify-between gap-2.5 pt-0.5">
@@ -2681,44 +2727,54 @@ export function AnnouncementStudio({
                 {isAutoFilling ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" />
-                    AI 正在生成英 / 西 / 繁中三語海報文案…
+                    {tx(
+                      "AI 正在生成英 / 西 / 繁中三語海報文案…",
+                      "Generating EN / ES / zh-TW Trilingual Poster Copy…"
+                    )}
                   </>
                 ) : (
                   <>
                     <Sparkles className="size-3.5" />
-                    AI Auto-Fill Headlines &amp; Details from Above (從上方描述自動生成 EN / ES / 繁中三語文案)
+                    {tx(
+                      "從上方描述自動填入標題與三語公告文案",
+                      "AI Auto-Fill Headlines & Trilingual Copy from Above"
+                    )}
                   </>
                 )}
               </Button>
               <p className="text-[11px] text-muted-foreground">
-                Generates structured copy in{" "}
+                {tx("一次同步產出 ", "Generates structured copy in ")}
                 <strong className="text-foreground">
                   English, Español &amp; 繁體中文
-                </strong>{" "}
-                simultaneously—switch poster languages below without regenerating
-                AI artwork.
+                </strong>
+                {tx(
+                  " 三語文案，隨時切換海報語言不需重繪 AI 插畫。",
+                  " simultaneously—switch poster languages below without regenerating AI artwork."
+                )}
               </p>
             </div>
           </div>
 
-          {/* 4-Option Poster Language Mode Segmented Selector (海報公告語言) */}
+          {/* 4-Option Poster Language Mode Segmented Selector */}
           <div className="space-y-2.5 rounded-xl border border-[#4E8D7C]/35 bg-muted/25 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="space-y-0.5">
                 <Label className="text-xs font-bold text-foreground">
-                  Poster Language Mode (海報公告語言)
+                  {tx("海報公告語言模式", "Poster Language Mode")}
                 </Label>
                 <p className="text-[11px] text-muted-foreground">
-                  Defaults to English for US stores. Switch anytime to populate
-                  the 4 fields below and refresh all 3 poster overlays—no AI
-                  background regeneration needed.
+                  {tx(
+                    "美國門市預設為純英文，可隨時切換為西班牙文或雙語並列並即時套用至 3 款海報（免重新生成底圖）。",
+                    "Defaults to English for US stores. Switch anytime to populate the 4 fields below and refresh all 3 poster overlays—no AI background regeneration needed."
+                  )}
                 </p>
               </div>
               <Badge
                 variant="outline"
                 className="border-[#4E8D7C]/45 bg-[#4E8D7C]/10 font-mono text-[11px] font-semibold text-[#2F6A5B] dark:text-emerald-300"
               >
-                Export Tag: {activeLanguageTag} · {announcementTitleForFiles}
+                {tx("匯出標籤：", "Export Tag: ")}
+                {activeLanguageTag} · {announcementTitleForFiles}
               </Badge>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -2739,7 +2795,7 @@ export function AnnouncementStudio({
                   >
                     <div className="flex w-full items-center justify-between gap-1">
                       <span className="text-xs font-bold leading-tight">
-                        {opt.labelEn}
+                        {isZh ? opt.labelZh : opt.labelEn}
                       </span>
                       <span
                         className={cn(
@@ -2758,7 +2814,7 @@ export function AnnouncementStudio({
                         isActive ? "text-white/85" : "text-muted-foreground"
                       )}
                     >
-                      {opt.labelSub}
+                      {isZh ? opt.subZh : opt.subEn}
                     </span>
                   </button>
                 );
@@ -2766,22 +2822,23 @@ export function AnnouncementStudio({
             </div>
           </div>
 
-          {/* Prominent Announcement Text & Notice Details Form (公告內容填寫區) */}
+          {/* Prominent Announcement Text & Notice Details Form */}
           <div className="space-y-4 rounded-2xl border-2 border-[#4E8D7C]/45 bg-card p-4 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
               <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-sm font-bold text-foreground">
-                    Announcement Text &amp; Notice Details (公告內容填寫區)
+                    {tx("公告內容填寫區（4 欄海報文字）", "Announcement Text & Notice Details")}
                   </h3>
                   <Badge className="bg-[#4E8D7C] text-[10px] text-white hover:bg-[#4E8D7C]">
-                    Active Mode: {activeLanguageTag} · 可直接手動修改
+                    {tx(`目前模式：${activeLanguageTag} · 可直接編輯`, `Active Mode: ${activeLanguageTag} · Editable`)}
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  These 4 fields are rendered with bold, high-contrast
-                  commercial poster typography in the clean center zone of all 3
-                  preview cards alongside your uploaded GOTCHA PNG logo.
+                  {tx(
+                    "這 4 個欄位會以清晰高對比商業海報字體，連同您上傳的官方 GOTCHA 透明 PNG Logo，自動合成在 3 款預覽圖的中央乾淨區域。",
+                    "These 4 fields are rendered with bold, high-contrast commercial poster typography in the clean center zone of all 3 preview cards alongside your uploaded GOTCHA PNG logo."
+                  )}
                 </p>
               </div>
               {state.bgVariants.length > 0 && (
@@ -2798,7 +2855,7 @@ export function AnnouncementStudio({
                   ) : (
                     <RefreshCw className="size-3.5" />
                   )}
-                  Refresh Overlay on All 3 Previews (即時更新文字與 Logo，不重跑 AI)
+                  {tx("即時更新 3 款預覽文字與 Logo（不重跑 AI）", "Refresh Overlay on All 3 Previews (No AI Cost)")}
                 </Button>
               )}
             </div>
@@ -2810,7 +2867,7 @@ export function AnnouncementStudio({
                     htmlFor="ann-festive-headline"
                     className="text-xs font-semibold"
                   >
-                    1. Festival / Top Display Title (節慶主標題)
+                    {tx("1. 節慶主標題", "1. Festival / Top Display Title")}
                   </Label>
                   <Input
                     id="ann-festive-headline"
@@ -2819,7 +2876,10 @@ export function AnnouncementStudio({
                       applyManualFieldEdit("headline", e.target.value)
                     }
                     onBlur={() => handleUpperFieldBlur("headline")}
-                    placeholder="e.g., Merry Christmas! / ¡Feliz Navidad!"
+                    placeholder={tx(
+                      "例如：Merry Christmas! / 聖誕快樂！",
+                      "e.g., Merry Christmas! / ¡Feliz Navidad!"
+                    )}
                     className="bg-background font-semibold"
                   />
                 </div>
@@ -2829,7 +2889,7 @@ export function AnnouncementStudio({
                     htmlFor="ann-ribbon-notice"
                     className="text-xs font-semibold"
                   >
-                    2. Main Announcement Banner (核心公告標語)
+                    {tx("2. 核心公告緞帶標語", "2. Main Announcement Banner")}
                   </Label>
                   <Input
                     id="ann-ribbon-notice"
@@ -2838,14 +2898,17 @@ export function AnnouncementStudio({
                       applyManualFieldEdit("ribbon", e.target.value)
                     }
                     onBlur={() => handleUpperFieldBlur("ribbon")}
-                    placeholder="e.g., WE WILL BE CLOSED / ESTAREMOS CERRADOS"
+                    placeholder={tx(
+                      "例如：WE WILL BE CLOSED / 聖誕節店休公告",
+                      "e.g., WE WILL BE CLOSED / ESTAREMOS CERRADOS"
+                    )}
                     className="bg-background font-medium"
                   />
                 </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="ann-footer" className="text-xs font-semibold">
-                    4. Footer Note (底部補充資訊)
+                    {tx("4. 底部補充資訊", "4. Footer Note")}
                   </Label>
                   <Input
                     id="ann-footer"
@@ -2854,7 +2917,10 @@ export function AnnouncementStudio({
                       applyManualFieldEdit("footer", e.target.value)
                     }
                     onBlur={() => handleUpperFieldBlur("footer")}
-                    placeholder="e.g., GOTCHA Drinks & Dessert · Happy Holidays!"
+                    placeholder={tx(
+                      "例如：GOTCHA 嗑茶 Drinks & Dessert · 祝您佳節愉快",
+                      "e.g., GOTCHA Drinks & Dessert · Happy Holidays!"
+                    )}
                     className="bg-background"
                   />
                 </div>
@@ -2862,7 +2928,7 @@ export function AnnouncementStudio({
 
               <div className="space-y-1.5">
                 <Label htmlFor="ann-details" className="text-xs font-semibold">
-                  3. Dates, Hours &amp; Details (日期、時間與詳細事項)
+                  {tx("3. 日期、時間與詳細事項", "3. Dates, Hours & Details")}
                 </Label>
                 <Textarea
                   id="ann-details"
@@ -2872,7 +2938,10 @@ export function AnnouncementStudio({
                     applyManualFieldEdit("details", e.target.value)
                   }
                   onBlur={() => handleUpperFieldBlur("details")}
-                  placeholder="e.g., Closed Dec 24 (Thu) – Dec 26 (Sat). Normal hours resume Dec 27 (Sun)..."
+                  placeholder={tx(
+                    "例如：12/24 (四) – 12/26 (六) 店休三日，12/27 正常營業...",
+                    "e.g., Closed Dec 24 (Thu) – Dec 26 (Sat). Normal hours resume Dec 27 (Sun)..."
+                  )}
                   className="bg-background"
                 />
               </div>
@@ -2882,9 +2951,14 @@ export function AnnouncementStudio({
               <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
                 <AlertCircle className="size-4 shrink-0" />
                 <span>
-                  Tip: Upload your official transparent GOTCHA PNG logo in{" "}
-                  <strong>Step 1 (Brand Logo Vault)</strong> above so it
-                  automatically composites at Top Center of all 3 posters.
+                  {tx("小提示：請先於上方「", "Tip: Upload your official transparent GOTCHA PNG logo in ")}
+                  <strong>
+                    {tx("1. GOTCHA 官方品牌 Logo 庫", "Step 1 (Brand Logo Vault)")}
+                  </strong>
+                  {tx(
+                    "」上傳官方透明 PNG Logo，即可自動置頂合成於 3 款海報中。",
+                    " above so it automatically composites at Top Center of all 3 posters."
+                  )}
                 </span>
               </div>
             )}
@@ -2892,9 +2966,10 @@ export function AnnouncementStudio({
             {/* Primary Generate Action Bar Right Below the 4 Notice Fields */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3.5">
               <p className="text-xs text-muted-foreground">
-                Generates 3 clean-center 3D storybook illustrations and
-                automatically composites your GOTCHA PNG logo + all 4 fields
-                above onto every preview card.
+                {tx(
+                  "將生成 3 款中央留白乾淨的 4K 節慶／復古插畫，並自動無損合成 GOTCHA PNG Logo 與上方 4 欄公告文案。",
+                  "Generates 3 clean-center 4K commercial illustrations and automatically composites your GOTCHA PNG logo + all 4 fields above onto every preview card."
+                )}
               </p>
               <Button
                 type="button"
@@ -2906,19 +2981,19 @@ export function AnnouncementStudio({
                 {isGeneratingBg ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    Illustrating &amp; Compositing 3 × 4K Posters…
+                    {tx("正在繪製並合成 3 款 4K 完稿海報…", "Illustrating & Compositing 3 × 4K Posters…")}
                   </>
                 ) : isCompositing ? (
                   <>
                     <Loader2 className="size-4 animate-spin" />
-                    Compositing GOTCHA Logo &amp; Text…
+                    {tx("正在合成 GOTCHA Logo 與文字…", "Compositing GOTCHA Logo & Text…")}
                   </>
                 ) : (
                   <>
                     <Wand2 className="size-4" />
                     {state.bgVariants.length > 0
-                      ? "Regenerate 3 × 4K Posters (重新生成 3 款海報)"
-                      : "Generate 3 × 4K Posters w/ Logo & Text (生成 3 款 4K 完稿海報)"}
+                      ? tx("重新生成 3 款 4K 完稿海報", "Regenerate 3 × 4K Posters")
+                      : tx("生成 3 款 4K 完稿海報（含 Logo 與文案）", "Generate 3 × 4K Posters w/ Logo & Text")}
                   </>
                 )}
               </Button>
@@ -2932,18 +3007,21 @@ export function AnnouncementStudio({
                 <div className="space-y-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-xs font-semibold text-foreground">
-                      Trilingual Poster Copy Bank (英 / 西 / 繁中三語文案庫 · 修改任一語言自動同步翻譯)
+                      {tx(
+                        "英 / 西 / 繁中三語文案庫（修改任一語言自動同步翻譯）",
+                        "Trilingual Poster Copy Bank (Edit any language to auto-sync)"
+                      )}
                     </p>
                     {copySyncStatus === "syncing" && (
                       <Badge className="gap-1 border border-amber-500/40 bg-amber-500/15 text-[10px] text-amber-800 hover:bg-amber-500/15 dark:text-amber-300">
                         <Loader2 className="size-3 animate-spin" />
-                        Syncing translations… / 正在同步翻譯…
+                        {tx("正在同步翻譯三語…", "Syncing translations…")}
                       </Badge>
                     )}
                     {copySyncStatus === "synced" && (
                       <Badge className="gap-1 border border-emerald-500/40 bg-emerald-500/15 text-[10px] text-emerald-800 hover:bg-emerald-500/15 dark:text-emerald-300">
                         <CheckCircle2 className="size-3" />
-                        {copySyncMessage || "已三語同步"}
+                        {copySyncMessage || tx("已三語同步", "Synced all 3 languages")}
                       </Badge>
                     )}
                     {copySyncStatus === "error" && (
@@ -2953,7 +3031,7 @@ export function AnnouncementStudio({
                         title={copySyncMessage}
                       >
                         <AlertCircle className="size-3" />
-                        Sync failed — click button to retry
+                        {tx("同步失敗，請點擊按鈕重試", "Sync failed — click button to retry")}
                       </Badge>
                     )}
                     {copySyncStatus === "idle" && (
@@ -2961,18 +3039,21 @@ export function AnnouncementStudio({
                         variant="outline"
                         className="border-[#4E8D7C]/35 bg-background/80 text-[10px] text-muted-foreground"
                       >
-                        Auto-Sync Ready (600ms / onBlur)
+                        {tx("自動同步待命 (600ms / 失焦觸發)", "Auto-Sync Ready (600ms / onBlur)")}
                       </Badge>
                     )}
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Edit any field in English, Español, or 繁體中文 — the other
-                    two columns automatically translate on blur or after 600ms.
+                    {tx(
+                      "在英文、西班牙文或繁體中文任一欄位編輯並離開輸入框（或停頓 600ms），系統即自動將另外兩欄同步翻譯更新。",
+                      "Edit any field in English, Español, or 繁體中文 — the other two columns automatically translate on blur or after 600ms."
+                    )}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className="font-mono text-[10px]">
-                    Active: {activeLanguageTag}
+                    {tx("目前：", "Active: ")}
+                    {activeLanguageTag}
                   </Badge>
                   <Button
                     type="button"
@@ -2984,12 +3065,12 @@ export function AnnouncementStudio({
                     {copySyncStatus === "syncing" ? (
                       <>
                         <Loader2 className="size-3.5 animate-spin" />
-                        Syncing Translations…
+                        {tx("正在同步翻譯…", "Syncing Translations…")}
                       </>
                     ) : (
                       <>
                         <Languages className="size-3.5" />
-                        Sync &amp; Translate All 3 Languages (三語自動同步翻譯)
+                        {tx("三語自動同步翻譯", "Sync & Translate All 3 Languages")}
                       </>
                     )}
                   </Button>
@@ -3014,16 +3095,21 @@ export function AnnouncementStudio({
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <Badge variant="outline" className="text-[11px]">
-                      English Poster Copy (US Primary)
+                      {tx("英文海報文案（美國預設）", "English Poster Copy (US Primary)")}
                     </Badge>
                     <button
                       type="button"
                       disabled={copySyncStatus === "syncing"}
                       onClick={() => handleManualSyncAllThreeLanguages("en")}
                       className="text-[10px] font-medium text-[#4E8D7C] hover:underline disabled:opacity-50 cursor-pointer"
-                      title="Translate all 4 English fields to Español & 繁體中文"
+                      title={tx(
+                        "以英文為基準翻譯同步西班牙文與繁體中文",
+                        "Translate all 4 English fields to Español & 繁體中文"
+                      )}
                     >
-                      {lastEditedCopyLang === "en" ? "Source · Sync →" : "Sync from EN →"}
+                      {lastEditedCopyLang === "en"
+                        ? tx("來源 · 同步 →", "Source · Sync →")
+                        : tx("從英文同步 →", "Sync from EN →")}
                     </button>
                   </div>
                   <Input
@@ -3079,16 +3165,21 @@ export function AnnouncementStudio({
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <Badge variant="outline" className="text-[11px]">
-                      Español Poster Copy (Spanish)
+                      {tx("西班牙文海報文案 (Español)", "Español Poster Copy (Spanish)")}
                     </Badge>
                     <button
                       type="button"
                       disabled={copySyncStatus === "syncing"}
                       onClick={() => handleManualSyncAllThreeLanguages("es")}
                       className="text-[10px] font-medium text-[#4E8D7C] hover:underline disabled:opacity-50 cursor-pointer"
-                      title="Translate all 4 Spanish fields to English & 繁體中文"
+                      title={tx(
+                        "以西班牙文為基準翻譯同步英文與繁體中文",
+                        "Translate all 4 Spanish fields to English & 繁體中文"
+                      )}
                     >
-                      {lastEditedCopyLang === "es" ? "Source · Sync →" : "Sync from ES →"}
+                      {lastEditedCopyLang === "es"
+                        ? tx("來源 · 同步 →", "Source · Sync →")
+                        : tx("從西文同步 →", "Sync from ES →")}
                     </button>
                   </div>
                   <Input
@@ -3145,16 +3236,21 @@ export function AnnouncementStudio({
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <Badge variant="outline" className="text-[11px]">
-                      繁體中文海報文案 (可微調)
+                      {tx("繁體中文海報文案", "Traditional Chinese Copy")}
                     </Badge>
                     <button
                       type="button"
                       disabled={copySyncStatus === "syncing"}
                       onClick={() => handleManualSyncAllThreeLanguages("zh-TW")}
                       className="text-[10px] font-medium text-[#4E8D7C] hover:underline disabled:opacity-50 cursor-pointer"
-                      title="以繁體中文為主翻譯同步英文與西班牙文"
+                      title={tx(
+                        "以繁體中文為主翻譯同步英文與西班牙文",
+                        "Translate all 4 Chinese fields to English & Español"
+                      )}
                     >
-                      {lastEditedCopyLang === "zh-TW" ? "來源 · 同步 →" : "從繁中同步 →"}
+                      {lastEditedCopyLang === "zh-TW"
+                        ? tx("來源 · 同步 →", "Source · Sync →")
+                        : tx("從繁中同步 →", "Sync from zh-TW →")}
                     </button>
                   </div>
                   <Input
@@ -3217,8 +3313,14 @@ export function AnnouncementStudio({
               </div>
 
               <BilingualPromptPanel
-                title="AI Illustrated Boba & Holiday Scene Prompt (Zero Logo / Zero Text)"
-                subtitle="English prompt drives the 3-variant 3D storybook illustration generator."
+                title={tx(
+                  "AI 節慶插畫底圖指令（無 Logo / 無文字）",
+                  "AI Illustrated Boba & Holiday Scene Prompt (Zero Logo / Zero Text)"
+                )}
+                subtitle={tx(
+                  "英文指令將直接驅動 3 款 4K 插畫海報背景生成器。",
+                  "English prompt drives the 3-variant 3D storybook illustration generator."
+                )}
                 prompt={state.polishedCopy.bilingualBgPrompt}
                 editableEnglish
                 onEnglishChange={(val) =>
@@ -3247,14 +3349,13 @@ export function AnnouncementStudio({
             <div>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Palette className="size-4 text-[#4E8D7C]" />
-                3. 3-Variant 4K Poster Previews (已自動合成 GOTCHA Logo 與 4 欄公告文案)
+                {tx("3. 3 款 4K 海報預覽（已自動合成 GOTCHA Logo 與 4 欄公告）", "3. 3-Variant 4K Poster Previews (Live GOTCHA Logo & 4-Field Text)")}
               </CardTitle>
               <CardDescription>
-                Every preview card displays your exact transparent GOTCHA PNG
-                logo at Top Center (Green on light scenes, White Knockout on
-                #4E8D7C dark teal) plus your 4 notice fields in the clean center
-                zone. Edit text or switch logo layout anytime—no AI regeneration
-                required!
+                {tx(
+                  "每張預覽圖頂部置中皆已自動合成官方透明 GOTCHA PNG Logo（淺色底用綠灰主色、#4E8D7C 深茶青用純白反白），中央乾淨區域完整呈現 4 欄公告文案。修改文案或切換 Logo 版型皆可即時更新，免重跑 AI！",
+                  "Every preview card displays your exact transparent GOTCHA PNG logo at Top Center (Green on light scenes, White Knockout on #4E8D7C dark teal) plus your 4 notice fields in the clean center zone. Edit text or switch logo layout anytime—no AI regeneration required!"
+                )}
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -3270,7 +3371,7 @@ export function AnnouncementStudio({
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
-                    Final Posters (含 Logo &amp; 文案)
+                    {tx("完稿海報（含 Logo 與文案）", "Final Posters (Logo & Text)")}
                   </button>
                   <button
                     type="button"
@@ -3282,7 +3383,7 @@ export function AnnouncementStudio({
                         : "text-muted-foreground hover:text-foreground"
                     )}
                   >
-                    Raw Art (純插畫底圖)
+                    {tx("純插畫底圖", "Raw Art")}
                   </button>
                 </div>
               )}
@@ -3297,13 +3398,13 @@ export function AnnouncementStudio({
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#4E8D7C]/30 bg-[#4E8D7C]/[0.05] px-3.5 py-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-semibold text-foreground">
-                    Live Overlay (即時切換，不重跑 AI):
+                    {tx("即時圖層切換（不重跑 AI）：", "Live Overlay (No AI Cost):")}
                   </span>
                   <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px]">
                     {(
                       [
-                        { id: "vertical", label: "直式 Logo" },
-                        { id: "horizontal", label: "橫式 Logo" },
+                        { id: "vertical", labelZh: "直式 Logo", labelEn: "Vertical Logo" },
+                        { id: "horizontal", labelZh: "橫式 Logo", labelEn: "Horizontal Logo" },
                       ] as const
                     ).map((opt) => (
                       <button
@@ -3323,7 +3424,7 @@ export function AnnouncementStudio({
                             : "text-muted-foreground hover:text-foreground"
                         )}
                       >
-                        {opt.label}
+                        {isZh ? opt.labelZh : opt.labelEn}
                       </button>
                     ))}
                   </div>
@@ -3357,12 +3458,12 @@ export function AnnouncementStudio({
                   {isCompositing ? (
                     <>
                       <Loader2 className="size-3 animate-spin" />
-                      Updating All 3 Previews…
+                      {tx("正在更新 3 款預覽…", "Updating All 3 Previews…")}
                     </>
                   ) : (
                     <>
                       <RefreshCw className="size-3" />
-                      Refresh All 3 Overlays
+                      {tx("重新整理 3 款預覽", "Refresh All 3 Overlays")}
                     </>
                   )}
                 </Button>
@@ -3400,14 +3501,14 @@ export function AnnouncementStudio({
                           />
                         ) : (
                           <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
-                            Loading 4K poster…
+                            {tx("載入 4K 海報中…", "Loading 4K poster…")}
                           </div>
                         )}
                         {isCompositing && previewMode === "composited" && (
                           <div className="absolute inset-0 flex items-center justify-center bg-background/45 backdrop-blur-[1px]">
                             <Badge className="gap-1.5 bg-[#4E8D7C] text-white">
                               <Loader2 className="size-3 animate-spin" />
-                              Compositing Logo &amp; Text…
+                              {tx("合成 Logo 與文字中…", "Compositing Logo & Text…")}
                             </Badge>
                           </div>
                         )}
@@ -3420,27 +3521,27 @@ export function AnnouncementStudio({
                           )}
                         >
                           {variant.surfaceTone === "teal-dark"
-                            ? "Teal Night · White Logo"
-                            : "Storybook Light · Green Logo"}
+                            ? tx("茶青夜空 · 純白 Logo", "Teal Night · White Logo")
+                            : tx("暖光繪本 · 綠灰 Logo", "Storybook Light · Green Logo")}
                         </Badge>
                         {isSelected && (
                           <Badge className="absolute top-2.5 right-2.5 gap-1 bg-emerald-600 text-[10px] text-white">
                             <Check className="size-3" />
-                            Selected
+                            {tx("已選取", "Selected")}
                           </Badge>
                         )}
                         {isCompositedReady && previewMode === "composited" && (
                           <Badge className="absolute bottom-2.5 left-2.5 bg-black/70 text-[10px] text-white hover:bg-black/70">
-                            ✓ Sharp Logo + 4-Field Poster
+                            {tx("✓ 無損 Logo ＋ 4 欄海報", "✓ Sharp Logo + 4-Field Poster")}
                           </Badge>
                         )}
                       </div>
                       <div className="space-y-0.5 p-3">
                         <p className="text-xs font-semibold">
-                          {variant.styleLabelZhTW}
+                          {isZh ? variant.styleLabelZhTW : variant.styleLabel}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                          {variant.styleLabel}
+                          {isZh ? variant.styleLabel : variant.styleLabelZhTW}
                         </p>
                       </div>
                     </button>
@@ -3452,7 +3553,7 @@ export function AnnouncementStudio({
               <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-muted/30 p-3.5 sm:flex-row sm:items-end">
                 <div className="flex-1 space-y-1">
                   <Label htmlFor="bg-revision" className="text-xs font-medium">
-                    Request Illustration Revisions (微調插畫角色或氛圍 · 繁體中文或英文)
+                    {tx("微調插畫角色或氛圍（繁體中文或英文皆可）", "Request Illustration Revisions (Chinese or English)")}
                   </Label>
                   <Input
                     id="bg-revision"
@@ -3461,7 +3562,10 @@ export function AnnouncementStudio({
                       updateState({ revisionInput: e.target.value })
                     }
                     disabled={isRevisingBg}
-                    placeholder="例如：讓中間區域更留白乾淨、增加外圍飄雪與溫暖燈串、珍奶角色更可愛..."
+                    placeholder={tx(
+                      "例如：讓中間區域更留白乾淨、增加外圍飄雪與溫暖燈串、珍奶角色更可愛...",
+                      "e.g., Make the center canvas cleaner, add gentle snowfall and warm fairy lights along the outer edges..."
+                    )}
                     className="bg-background text-xs"
                   />
                 </div>
@@ -3477,7 +3581,7 @@ export function AnnouncementStudio({
                   ) : (
                     <RefreshCw className="size-3.5" />
                   )}
-                  Revise Illustrations
+                  {tx("微調重繪插畫", "Revise Illustrations")}
                 </Button>
               </div>
             </>
@@ -3485,13 +3589,16 @@ export function AnnouncementStudio({
             <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border/80 py-10 text-center">
               <ImagePlus className="size-7 text-[#4E8D7C]" />
               <p className="text-sm font-medium">
-                Click &ldquo;Generate 3 × 4K Posters w/ Logo &amp; Text&rdquo;
-                above to create 3 complete commercial posters
+                {tx(
+                  "點擊上方「生成 3 款 4K 完稿海報」即可一次生成 3 款商業公告海報",
+                  "Click \"Generate 3 × 4K Posters w/ Logo & Text\" above to create 3 complete commercial posters"
+                )}
               </p>
               <p className="text-xs text-muted-foreground">
-                3–4 lively 3D storybook elements frame the outer borders &amp;
-                corners while your GOTCHA PNG logo &amp; 4 notice fields appear
-                boldly in the clean center canvas.
+                {tx(
+                  "外圍四邊與角落以活潑繪本／手繪插畫環繞，頂部與中央乾淨保留給官方 GOTCHA Logo 與 4 欄公告字卡。",
+                  "3–4 lively storybook elements frame the outer borders & corners while your GOTCHA PNG logo & 4 notice fields appear boldly in the clean center canvas."
+                )}
               </p>
             </div>
           )}
@@ -3506,12 +3613,13 @@ export function AnnouncementStudio({
               <div>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Layers className="size-4 text-[#4E8D7C]" />
-                  4. Lossless 4K Sharp Logo + Ribbon Poster Compositor (無損合成海報主圖)
+                  {tx("4. 無損 4K Sharp Logo ＋ 緞帶海報主圖合成器", "4. Lossless 4K Sharp Logo + Ribbon Poster Compositor")}
                 </CardTitle>
                 <CardDescription>
-                  Combines your exact transparent GOTCHA PNG logo, expressive
-                  festive display headline, 3D folded ribbon banner, and
-                  high-contrast hours badge at 3840×3840.
+                  {tx(
+                    "以 3840×3840 無損畫質即時精細微調官方 GOTCHA 透明 PNG Logo、大標題字體、立體緞帶橫幅與高對比柔霧資訊底卡。",
+                    "Combines your exact transparent GOTCHA PNG logo, expressive festive display headline, 3D folded ribbon banner, and high-contrast hours badge at 3840×3840."
+                  )}
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -3524,7 +3632,7 @@ export function AnnouncementStudio({
                     className="gap-1.5"
                   >
                     <Download className="size-3.5" />
-                    Download 4K PNG
+                    {tx("下載 4K 主圖 PNG", "Download 4K PNG")}
                   </Button>
                 )}
                 <Button
@@ -3539,7 +3647,7 @@ export function AnnouncementStudio({
                   ) : (
                     <RefreshCw className="size-3.5" />
                   )}
-                  Apply &amp; Re-Composite 4K Master
+                  {tx("套用並重新合成 4K 主圖", "Apply & Re-Composite 4K Master")}
                 </Button>
               </div>
             </div>
@@ -3551,15 +3659,15 @@ export function AnnouncementStudio({
               {/* Ribbon Accent Color */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">
-                  Ribbon Banner Accent Color (緞帶橫幅配色)
+                  {tx("緞帶橫幅配色", "Ribbon Banner Accent Color")}
                 </Label>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: "auto-festive", label: "Auto 節慶配色" },
-                      { id: "gotcha-teal", label: "#4E8D7C 茶青" },
-                      { id: "warm-crimson", label: "喜慶暖紅" },
-                    ] as Array<{ id: AnnouncementRibbonAccent; label: string }>
+                      { id: "auto-festive", labelZh: "自動節慶配色", labelEn: "Auto Festive" },
+                      { id: "gotcha-teal", labelZh: "#4E8D7C 茶青", labelEn: "#4E8D7C Teal" },
+                      { id: "warm-crimson", labelZh: "喜慶暖紅", labelEn: "Warm Crimson" },
+                    ] as Array<{ id: AnnouncementRibbonAccent; labelZh: string; labelEn: string }>
                   ).map((opt) => (
                     <Button
                       key={opt.id}
@@ -3581,7 +3689,7 @@ export function AnnouncementStudio({
                           "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                       )}
                     >
-                      {opt.label}
+                      {isZh ? opt.labelZh : opt.labelEn}
                     </Button>
                   ))}
                 </div>
@@ -3590,16 +3698,21 @@ export function AnnouncementStudio({
               {/* Logo Variant */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">
-                  GOTCHA Logo Variant (Logo 色彩版本)
+                  {tx("GOTCHA Logo 色彩版本", "GOTCHA Logo Variant")}
                 </Label>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
                       {
                         id: "primary",
-                        label: "Primary Green/Charcoal (綠灰主色)",
+                        labelZh: "綠灰主色 Logo",
+                        labelEn: "Primary Green/Charcoal",
                       },
-                      { id: "white", label: "White Knockout (純白反白)" },
+                      {
+                        id: "white",
+                        labelZh: "純白反白 Logo",
+                        labelEn: "White Knockout",
+                      },
                     ] as const
                   ).map((opt) => (
                     <Button
@@ -3622,7 +3735,7 @@ export function AnnouncementStudio({
                           "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                       )}
                     >
-                      {opt.label}
+                      {isZh ? opt.labelZh : opt.labelEn}
                     </Button>
                   ))}
                 </div>
@@ -3631,13 +3744,13 @@ export function AnnouncementStudio({
               {/* Logo Layout */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">
-                  Logo Layout (Logo 排列版型)
+                  {tx("Logo 排列版型", "Logo Layout")}
                 </Label>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
-                      { id: "vertical", label: "Vertical Stacked (直式堆疊)" },
-                      { id: "horizontal", label: "Horizontal Banner (橫式橫幅)" },
+                      { id: "vertical", labelZh: "直式堆疊", labelEn: "Vertical Stacked" },
+                      { id: "horizontal", labelZh: "橫式橫幅", labelEn: "Horizontal Banner" },
                     ] as const
                   ).map((opt) => (
                     <Button
@@ -3660,7 +3773,7 @@ export function AnnouncementStudio({
                           "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                       )}
                     >
-                      {opt.label}
+                      {isZh ? opt.labelZh : opt.labelEn}
                     </Button>
                   ))}
                 </div>
@@ -3669,13 +3782,13 @@ export function AnnouncementStudio({
               {/* Logo Position */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">
-                  Logo Position (Logo 擺放位置)
+                  {tx("Logo 擺放位置", "Logo Position")}
                 </Label>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
-                      { id: "top-center", label: "Top Center (上方置中)" },
-                      { id: "bottom-center", label: "Bottom Center (下方置中)" },
+                      { id: "top-center", labelZh: "上方置中（安全區 ≥ 6%）", labelEn: "Top Center (≥ 6% Pad)" },
+                      { id: "bottom-center", labelZh: "下方置中", labelEn: "Bottom Center" },
                     ] as const
                   ).map((opt) => (
                     <Button
@@ -3698,7 +3811,7 @@ export function AnnouncementStudio({
                           "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                       )}
                     >
-                      {opt.label}
+                      {isZh ? opt.labelZh : opt.labelEn}
                     </Button>
                   ))}
                 </div>
@@ -3708,7 +3821,7 @@ export function AnnouncementStudio({
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <Label className="text-xs font-semibold">
-                    Poster Typography Language (海報文字語言)
+                    {tx("海報文字語言", "Poster Typography Language")}
                   </Label>
                   <Badge variant="outline" className="font-mono text-[10px]">
                     {activeLanguageTag}
@@ -3731,7 +3844,7 @@ export function AnnouncementStudio({
                           "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                       )}
                     >
-                      {opt.labelEn}
+                      {isZh ? opt.labelZh : opt.labelEn}
                     </Button>
                   ))}
                 </div>
@@ -3740,14 +3853,14 @@ export function AnnouncementStudio({
               {/* Text Color Override */}
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold">
-                  Typography Theme (字體明暗模式)
+                  {tx("字體明暗模式", "Typography Theme")}
                 </Label>
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: "auto", label: "Auto 自動" },
-                      { id: "charcoal", label: "淺底深字" },
-                      { id: "white", label: "深底白字" },
+                      { id: "auto", labelZh: "自動偵測", labelEn: "Auto" },
+                      { id: "charcoal", labelZh: "淺底深字", labelEn: "Dark Text" },
+                      { id: "white", labelZh: "深底白字", labelEn: "White Text" },
                     ] as const
                   ).map((opt) => (
                     <Button
@@ -3770,7 +3883,7 @@ export function AnnouncementStudio({
                           "bg-[#4E8D7C] text-white hover:bg-[#3f7566]"
                       )}
                     >
-                      {opt.label}
+                      {isZh ? opt.labelZh : opt.labelEn}
                     </Button>
                   ))}
                 </div>
@@ -3783,10 +3896,13 @@ export function AnnouncementStudio({
                     htmlFor="ann-text-panel"
                     className="text-xs font-semibold cursor-pointer"
                   >
-                    Translucent Details Badge (柔霧資訊底卡)
+                    {tx("柔霧資訊底卡", "Translucent Details Badge")}
                   </Label>
                   <p className="text-[11px] text-muted-foreground">
-                    Keeps hours &amp; promo text super crisp over illustrations
+                    {tx(
+                      "讓營業時間與詳細公告在豐富插畫背景上依然清晰易讀",
+                      "Keeps hours & promo text super crisp over illustrations"
+                    )}
                   </p>
                 </div>
                 <Switch
@@ -3810,7 +3926,10 @@ export function AnnouncementStudio({
                   <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background/75 backdrop-blur-xs">
                     <Loader2 className="size-8 animate-spin text-[#4E8D7C]" />
                     <span className="text-xs font-semibold">
-                      Losslessly Compositing 3840×3840 Illustrated Poster…
+                      {tx(
+                        "正在無損合成 3840×3840 4K 海報主圖…",
+                        "Losslessly Compositing 3840×3840 Illustrated Poster…"
+                      )}
                     </span>
                   </div>
                 )}
@@ -3823,12 +3942,17 @@ export function AnnouncementStudio({
                   />
                 ) : (
                   <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
-                    Click &ldquo;Apply &amp; Re-Composite 4K Master&rdquo; to
-                    preview
+                    {tx(
+                      "點擊「套用並重新合成 4K 主圖」以檢視預覽",
+                      "Click \"Apply & Re-Composite 4K Master\" to preview"
+                    )}
                   </div>
                 )}
                 <Badge className="absolute bottom-3 left-3 bg-black/75 font-mono text-[10px] text-white backdrop-blur-xs">
-                  3840×3840 · Bold Poster Type + 3D Ribbon + Exact GOTCHA Logo
+                  {tx(
+                    "3840×3840 · 海報字體 ＋ 3D 緞帶 ＋ 官方無損 GOTCHA Logo",
+                    "3840×3840 · Bold Poster Type + 3D Ribbon + Exact GOTCHA Logo"
+                  )}
                 </Badge>
               </div>
             </div>
@@ -3844,15 +3968,20 @@ export function AnnouncementStudio({
               <div>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <CloudUpload className="size-4 text-emerald-600" />
-                  5. Export All 11 Formats → Versioned Google Drive Subfolder &amp; .ZIP
+                  {tx(
+                    "5. 匯出 11 種全平台尺寸 → Google Drive 版本子資料夾與 .ZIP",
+                    "5. Export All 11 Formats → Versioned Google Drive Subfolder & .ZIP"
+                  )}
                 </CardTitle>
                 <CardDescription>
-                  Auto-creates subfolder{" "}
+                  {tx("自動於 Google Drive 建立子資料夾 ", "Auto-creates subfolder ")}
                   <code className="font-mono text-xs text-foreground">
                     {todayStr} - {announcementTitleForFiles} - V[N]
-                  </code>{" "}
-                  inside Google Drive and uploads all 11 standard platform sizes
-                  cleanly inside it.
+                  </code>
+                  {tx(
+                    "，並為每一種比例單獨無損合成頂部安全區 Logo（絕不裁切），完整上傳全部 11 種平台規格。",
+                    " inside Google Drive and uploads all 11 standard platform sizes with per-canvas safe-zone logo compositing."
+                  )}
                 </CardDescription>
               </div>
 
@@ -3869,7 +3998,7 @@ export function AnnouncementStudio({
                   ) : (
                     <Save className="size-4" />
                   )}
-                  Save to VPS Projects
+                  {tx("同步儲存至 VPS 專案庫", "Save to VPS Projects")}
                 </Button>
                 <Button
                   type="button"
@@ -3883,7 +4012,7 @@ export function AnnouncementStudio({
                   ) : (
                     <Archive className="size-4" />
                   )}
-                  Download All 11 (.ZIP)
+                  {tx("下載全部 11 款 (.ZIP)", "Download All 11 (.ZIP)")}
                 </Button>
                 <Button
                   type="button"
@@ -3894,12 +4023,12 @@ export function AnnouncementStudio({
                   {isExportingDrive ? (
                     <>
                       <Loader2 className="size-4 animate-spin" />
-                      Uploading ({exportPercent}%)…
+                      {tx(`上傳中 (${exportPercent}%)…`, `Uploading (${exportPercent}%)…`)}
                     </>
                   ) : (
                     <>
                       <CloudUpload className="size-4" />
-                      Upload All 11 to Drive Subfolder
+                      {tx("上傳全部 11 款至 Drive 子資料夾", "Upload All 11 to Drive Subfolder")}
                     </>
                   )}
                 </Button>
@@ -3911,7 +4040,7 @@ export function AnnouncementStudio({
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[260px] flex-1 space-y-1">
                 <Label htmlFor="ann-folder-id" className="text-xs font-medium">
-                  Parent Google Drive Folder ID
+                  {tx("Google Drive 母資料夾 ID", "Parent Google Drive Folder ID")}
                 </Label>
                 <Input
                   id="ann-folder-id"
@@ -3929,12 +4058,17 @@ export function AnnouncementStudio({
                 <CheckCircle2 className="size-5 text-emerald-600 dark:text-emerald-400" />
                 <AlertTitle className="text-sm font-semibold text-emerald-800 dark:text-emerald-200">
                   {isExportingDrive
-                    ? "Uploading 11 Announcement Formats into New Subfolder…"
-                    : `Google Drive Delivery Complete — ${doneCount} / ${ANNOUNCEMENT_DELIVERABLES.length} Files Uploaded`}
+                    ? tx("正在上傳 11 種公告規格至新版本子資料夾…", "Uploading 11 Announcement Formats into New Subfolder…")
+                    : tx(
+                        `Google Drive 交付完成 — 已上傳 ${doneCount} / ${ANNOUNCEMENT_DELIVERABLES.length} 份檔案`,
+                        `Google Drive Delivery Complete — ${doneCount} / ${ANNOUNCEMENT_DELIVERABLES.length} Files Uploaded`
+                      )}
                 </AlertTitle>
                 <AlertDescription className="mt-1.5 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-emerald-900 dark:text-emerald-100">
-                    <span className="font-medium">Created Subfolder:</span>
+                    <span className="font-medium">
+                      {tx("已建立版本子資料夾：", "Created Subfolder:")}
+                    </span>
                     <code className="rounded border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold">
                       {state.lastExportedFolder.folderName}
                     </code>
@@ -3950,7 +4084,7 @@ export function AnnouncementStudio({
                       rel="noopener noreferrer"
                     >
                       <FolderOpen className="size-4" />
-                      Open Google Drive Folder
+                      {tx("開啟 Google Drive 資料夾", "Open Google Drive Folder")}
                       <ExternalLink className="size-3.5" />
                     </a>
                   </Button>
@@ -3962,7 +4096,7 @@ export function AnnouncementStudio({
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-medium">
-                    11-Format Smart Crop &amp; Drive Subfolder Upload Progress
+                    {tx("11 格式智慧合成與 Drive 上傳進度", "11-Format Smart Crop & Drive Subfolder Upload Progress")}
                   </span>
                   <span className="font-mono font-semibold">
                     {doneCount} / {ANNOUNCEMENT_DELIVERABLES.length} (
@@ -3978,7 +4112,12 @@ export function AnnouncementStudio({
                 const prog = state.exportProgress.find(
                   (p) => p.key === spec.key
                 );
-                const label = spec.kind === "cutout" ? "4K背景底圖" : spec.key;
+                const label =
+                  spec.kind === "cutout"
+                    ? tx("4K 背景底圖", "4K Background Art")
+                    : isZh
+                      ? spec.key
+                      : spec.labelEn;
                 return (
                   <div
                     key={spec.key}
@@ -4009,11 +4148,11 @@ export function AnnouncementStudio({
                         <Loader2 className="size-3.5 animate-spin text-amber-500" />
                       ) : prog?.status === "error" ? (
                         <Badge variant="destructive" className="text-[10px]">
-                          Error
+                          {tx("失敗", "Error")}
                         </Badge>
                       ) : (
                         <Badge variant="outline" className="text-[10px]">
-                          Ready
+                          {tx("就緒", "Ready")}
                         </Badge>
                       )}
                     </div>
