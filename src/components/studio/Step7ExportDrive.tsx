@@ -65,6 +65,8 @@ import {
 interface DriveAuthStatusDTO {
   oauthConfigured: boolean;
   personalConnected: boolean;
+  tokenExpired?: boolean;
+  tokenError?: string | null;
   serviceAccountAvailable: boolean;
   activeMode: "personal_oauth" | "service_account" | "none";
   redirectUri: string | null;
@@ -738,16 +740,24 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
           <AlertCircle className="size-4" />
           <AlertTitle>{tx("匯出流程發生錯誤", "Export Pipeline Error")}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-            <span>{exportError}</span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void handleProcessAndUpload()}
-              className="gap-1.5"
-            >
-              <RefreshCw className="size-3.5" />
-              {tx("重試上傳", "Retry Upload")}
-            </Button>
+            <span className="break-words">{exportError}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild size="sm" variant="outline" className="gap-1.5 bg-background text-foreground">
+                <a href="/api/auth/google">
+                  <Link2 className="size-3.5" />
+                  {tx("重新連結個人 Drive", "Reconnect Personal Drive")}
+                </a>
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void handleProcessAndUpload()}
+                className="gap-1.5 bg-background text-foreground"
+              >
+                <RefreshCw className="size-3.5" />
+                {tx("重試上傳", "Retry Upload")}
+              </Button>
+            </div>
           </AlertDescription>
         </Alert>
       )}
@@ -761,7 +771,12 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
                 <HardDrive className="size-4 text-amber-500" />
                 {tx("Google Drive 母資料夾設定", "Parent Google Drive Folder")}
               </CardTitle>
-              {driveAuth?.personalConnected ? (
+              {driveAuth?.tokenExpired ? (
+                <Badge variant="destructive" className="gap-1 text-[10px]">
+                  <AlertCircle className="size-3" />
+                  {tx("授權已過期 (需重連)", "Token Expired (Reconnect)")}
+                </Badge>
+              ) : driveAuth?.personalConnected ? (
                 <Badge className="gap-1 bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
                   <ShieldCheck className="size-3" />
                   {tx("已連結個人 Drive", "Personal Drive Connected")}
@@ -776,20 +791,25 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
               )}
             </div>
             <CardDescription className="text-xs">
-              {driveAuth?.personalConnected
+              {driveAuth?.tokenExpired
                 ? tx(
-                    "目前使用您的個人 Google 帳號（OAuth 2.0）上傳。每次匯出皆會於此母資料夾內建立全新版本子資料夾。",
-                    "Uploading as your personal Google account (OAuth 2.0). A fresh versioned subfolder is created inside this parent folder for each export batch."
+                    "個人 Google Drive 授權已過期（invalid_grant）。請點擊下方「重新連結個人 Drive」重新授權；若 Google Cloud 專案仍在「測試中」狀態，建議改為「正式發布」避免每 7 天過期。",
+                    "Personal Google Drive authorization expired (invalid_grant). Tap Reconnect Personal Drive below. (Publish your Google Cloud OAuth app to 'In Production' to avoid 7-day token expiry.)"
                   )
-                : driveAuth?.serviceAccountAvailable
+                : driveAuth?.personalConnected
                   ? tx(
-                      "尚未連結個人 Google Drive（目前為服務帳號備援模式）。請連結個人帳號以上傳至個人 @gmail.com 雲端資料夾。",
-                      "Personal Drive not connected (Service Account fallback active). Connect your personal Google account to upload into personal @gmail.com folders."
+                      "目前使用您的個人 Google 帳號（OAuth 2.0）上傳。每次匯出皆會於此母資料夾內建立全新版本子資料夾。",
+                      "Uploading as your personal Google account (OAuth 2.0). A fresh versioned subfolder is created inside this parent folder for each export batch."
                     )
-                  : tx(
-                      "請連結您的個人 Google Drive（OAuth 2.0）以直接上傳交付檔案。",
-                      "Connect your personal Google Drive account (OAuth 2.0) to upload deliverables directly."
-                    )}
+                  : driveAuth?.serviceAccountAvailable
+                    ? tx(
+                        "尚未連結個人 Google Drive（目前為服務帳號備援模式）。請連結個人帳號以上傳至個人 @gmail.com 雲端資料夾。",
+                        "Personal Drive not connected (Service Account fallback active). Connect your personal Google account to upload into personal @gmail.com folders."
+                      )
+                    : tx(
+                        "請連結您的個人 Google Drive（OAuth 2.0）以直接上傳交付檔案。",
+                        "Connect your personal Google Drive account (OAuth 2.0) to upload deliverables directly."
+                      )}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -797,22 +817,29 @@ export function Step7ExportDrive({ studio }: Step7ExportDriveProps) {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/80 bg-muted/35 p-2.5">
               <div className="space-y-0.5 text-xs">
                 <p className="font-medium text-foreground">
-                  {driveAuth?.personalConnected
-                    ? tx("個人 Google Drive OAuth 2.0 已啟用", "Personal Google Drive OAuth 2.0 Active")
-                    : tx("個人 Google Drive OAuth 2.0 授權", "Personal Google Drive OAuth 2.0")}
+                  {driveAuth?.tokenExpired
+                    ? tx("個人 Google Drive 授權已過期", "Personal Google Drive Token Expired")
+                    : driveAuth?.personalConnected
+                      ? tx("個人 Google Drive OAuth 2.0 已啟用", "Personal Google Drive OAuth 2.0 Active")
+                      : tx("個人 Google Drive OAuth 2.0 授權", "Personal Google Drive OAuth 2.0")}
                 </p>
                 <p className="text-[11px] text-muted-foreground">
-                  {driveAuth?.personalConnected
+                  {driveAuth?.tokenExpired
                     ? tx(
-                        "Refresh Token 已安全寫入伺服器 .env.local 並即時生效。",
-                        "Refresh token stored in .env.local and active in memory."
+                        "請重新登入 Google 帳號以取得最新授權權杖（更新後免重啟立即生效）。",
+                        "Sign in again to issue a fresh OAuth token (applies immediately with no server restart)."
                       )
-                    : driveAuth && !driveAuth.oauthConfigured
+                    : driveAuth?.personalConnected
                       ? tx(
-                          "請先於伺服器 .env.local 設定 GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET 與 GOOGLE_REDIRECT_URI。",
-                          "Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET & GOOGLE_REDIRECT_URI in .env.local first."
+                          "Refresh Token 已安全寫入伺服器 .env.local 並即時生效。",
+                          "Refresh token stored in .env.local and active in memory."
                         )
-                      : tx(
+                      : driveAuth && !driveAuth.oauthConfigured
+                        ? tx(
+                            "請先於伺服器 .env.local 設定 GOOGLE_CLIENT_ID、GOOGLE_CLIENT_SECRET 與 GOOGLE_REDIRECT_URI。",
+                            "Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET & GOOGLE_REDIRECT_URI in .env.local first."
+                          )
+                        : tx(
                           "完成離線授權後，系統即可使用您的個人雲端空間配額直接上傳。",
                           "Authorize offline access so uploads use your personal Drive quota."
                         )}

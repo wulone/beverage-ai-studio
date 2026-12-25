@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createGoogleOAuth2Client } from "@/lib/drive/client";
+import {
+  createGoogleOAuth2Client,
+  invalidateDriveTokenHealthCache,
+} from "@/lib/drive/client";
 import { getRuntimeEnv, upsertEnvLocalValue } from "@/lib/drive/oauth-env";
 
 export const runtime = "nodejs";
@@ -24,9 +27,9 @@ function resolveAppOrigin(req: NextRequest): string {
 /**
  * GET /api/auth/google/callback
  * Exchanges the Google OAuth 2.0 authorization code for tokens, writes
- * `GOOGLE_REFRESH_TOKEN` to `.env.local` AND updates `process.env.GOOGLE_REFRESH_TOKEN`
- * immediately in memory (zero restart needed), and redirects back to Step 7
- * with `?step=7&drive_connected=true`.
+ * `GOOGLE_REFRESH_TOKEN` (and cached `GOOGLE_ACCESS_TOKEN` / expiry) to `.env.local`
+ * AND updates `process.env` immediately in memory (zero restart needed), then
+ * redirects back to the originating mode with `?drive_connected=true`.
  */
 export async function GET(req: NextRequest) {
   const appOrigin = resolveAppOrigin(req);
@@ -58,17 +61,28 @@ export async function GET(req: NextRequest) {
     const oauth2Client = createGoogleOAuth2Client(fallbackRedirectUri);
     const { tokens } = await oauth2Client.getToken(code);
 
-    const refreshToken =
-      tokens.refresh_token?.trim() || getRuntimeEnv("GOOGLE_REFRESH_TOKEN");
+    const newRefreshToken = tokens.refresh_token?.trim();
+    const newAccessToken = tokens.access_token?.trim();
+    const newExpiryDate =
+      typeof tokens.expiry_date === "number" && Number.isFinite(tokens.expiry_date)
+        ? tokens.expiry_date
+        : Date.now() + 50 * 60_000;
 
-    if (!refreshToken) {
+    if (!newRefreshToken && !newAccessToken) {
       return redirectWithError(
-        "Google did not return a refresh token. Please revoke app access in your Google Account permissions and reconnect so offline consent is issued."
+        "Google did not return valid OAuth tokens. Please revoke app access in your Google Account permissions and reconnect."
       );
     }
 
     // Persist to .env.local AND update process.env immediately (no restart required).
-    upsertEnvLocalValue("GOOGLE_REFRESH_TOKEN", refreshToken);
+    if (newRefreshToken) {
+      upsertEnvLocalValue("GOOGLE_REFRESH_TOKEN", newRefreshToken);
+    }
+    if (newAccessToken) {
+      upsertEnvLocalValue("GOOGLE_ACCESS_TOKEN", newAccessToken);
+      upsertEnvLocalValue("GOOGLE_ACCESS_TOKEN_EXPIRY", String(newExpiryDate));
+    }
+    invalidateDriveTokenHealthCache();
 
     const successUrl = new URL("/", appOrigin);
     if (isAnnouncement) {

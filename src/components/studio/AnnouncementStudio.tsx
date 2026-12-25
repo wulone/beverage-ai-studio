@@ -113,6 +113,7 @@ import {
 } from "./deliverables";
 
 interface AnnouncementStudioProps {
+  driveJustConnected?: boolean;
   onRefreshProjects: () => Promise<void>;
   onNotify: (message: string) => void;
 }
@@ -519,6 +520,8 @@ function createInitialAnnouncementState(
 interface DriveAuthStatusDTO {
   oauthConfigured: boolean;
   personalConnected: boolean;
+  tokenExpired?: boolean;
+  tokenError?: string | null;
   serviceAccountAvailable: boolean;
   activeMode: "personal_oauth" | "service_account" | "none";
   redirectUri: string | null;
@@ -626,6 +629,7 @@ async function compressOpaquePlateForUpload(
 }
 
 export function AnnouncementStudio({
+  driveJustConnected,
   onRefreshProjects,
   onNotify,
 }: AnnouncementStudioProps) {
@@ -671,8 +675,60 @@ export function AnnouncementStudio({
   );
   const [vpsSectionNotice, setVpsSectionNotice] = useState<string | null>(null);
   const [vpsSectionError, setVpsSectionError] = useState<string | null>(null);
+  const [driveReconnectedNotice, setDriveReconnectedNotice] = useState<
+    string | null
+  >(null);
   const [driveAuth, setDriveAuth] = useState<DriveAuthStatusDTO | null>(null);
   const [folderId, setFolderId] = useState(DEFAULT_DRIVE_FOLDER_ID);
+  const exportSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const refreshDriveAuthStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/google/status", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as DriveAuthStatusDTO;
+      setDriveAuth(data);
+    } catch {
+      // Non-fatal status check error
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!driveJustConnected || !isHydrated) return;
+    let cancelled = false;
+    async function syncAfterReconnect() {
+      try {
+        const res = await fetch("/api/auth/google/status", {
+          cache: "no-store",
+        });
+        if (res.ok && !cancelled) {
+          const data = (await res.json()) as DriveAuthStatusDTO;
+          setDriveAuth(data);
+        }
+      } catch {
+        // Non-fatal status check error
+      }
+      if (cancelled) return;
+      setExportSectionError(null);
+      setDriveReconnectedNotice(
+        tx(
+          "個人 Google Drive 重新授權成功！權杖已即時生效，現在可直接點擊上方「上傳全部 11 款至 Drive 子資料夾」。",
+          "Personal Google Drive reconnected! Your fresh OAuth token is active immediately — tap 'Upload All 11 to Drive Subfolder' above."
+        )
+      );
+    }
+    void syncAfterReconnect();
+    const timer = setTimeout(() => {
+      exportSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [driveJustConnected, isHydrated, tx]);
 
   // Real-time cross-language sync state for Trilingual Poster Copy Bank
   const [copySyncStatus, setCopySyncStatus] = useState<
@@ -2327,6 +2383,7 @@ export function AnnouncementStudio({
           receivedError = event.message;
           setExportSectionError(event.message);
           setStudioError(event.message);
+          void refreshDriveAuthStatus();
         }
       };
 
@@ -2370,6 +2427,7 @@ export function AnnouncementStudio({
             failedItems[0]?.error || "All 11 uploads failed.";
           setExportSectionError(firstErr);
           setStudioError(firstErr);
+          void refreshDriveAuthStatus();
         }
       }
     } catch (err) {
@@ -2382,6 +2440,7 @@ export function AnnouncementStudio({
             );
       setExportSectionError(msg);
       setStudioError(msg);
+      void refreshDriveAuthStatus();
     } finally {
       setIsExportingDrive(false);
     }
@@ -4170,7 +4229,7 @@ export function AnnouncementStudio({
 
       {/* Step 5: 11-Format Export, Versioned Google Drive Subfolder & VPS Archive */}
       {(state.compositedMasterBlobKey || selectedBg) && (
-        <Card className="border-emerald-500/35 bg-card/95 shadow-xs">
+        <Card ref={exportSectionRef} className="border-emerald-500/35 bg-card/95 shadow-xs">
           <CardHeader className="pb-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -4249,6 +4308,19 @@ export function AnnouncementStudio({
           </CardHeader>
 
           <CardContent className="space-y-4">
+            {/* Inline Section 5 OAuth Reconnect Success Feedback */}
+            {driveReconnectedNotice && (
+              <Alert className="border-emerald-500/45 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200">
+                <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                <AlertTitle className="text-xs font-semibold">
+                  {tx("Google Drive 已重新授權", "Google Drive Reconnected")}
+                </AlertTitle>
+                <AlertDescription className="text-xs">
+                  {driveReconnectedNotice}
+                </AlertDescription>
+              </Alert>
+            )}
+
             {/* Inline Section 5 VPS Save Feedback (Always visible on mobile right below button) */}
             {vpsSectionNotice && (
               <Alert className="border-emerald-500/45 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200">
@@ -4287,8 +4359,8 @@ export function AnnouncementStudio({
                     <Button
                       asChild
                       size="sm"
-                      variant="outline"
-                      className="h-7 gap-1 border-destructive/40 bg-background text-[11px] text-foreground"
+                      variant="default"
+                      className="h-7 gap-1 bg-emerald-600 text-[11px] text-white hover:bg-emerald-700"
                     >
                       <a href="/api/auth/google?mode=announcement">
                         <Link2 className="size-3" />
@@ -4312,13 +4384,25 @@ export function AnnouncementStudio({
             )}
 
             {/* Personal Google Drive OAuth 2.0 Status Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border/80 bg-muted/35 p-3">
+            <div
+              className={cn(
+                "flex flex-wrap items-center justify-between gap-2.5 rounded-lg border p-3",
+                driveAuth?.tokenExpired
+                  ? "border-destructive/50 bg-destructive/10"
+                  : "border-border/80 bg-muted/35"
+              )}
+            >
               <div className="space-y-0.5 text-xs">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-semibold text-foreground">
                     {tx("個人 Google Drive 連線狀態", "Personal Google Drive Connection")}
                   </span>
-                  {driveAuth?.personalConnected ? (
+                  {driveAuth?.tokenExpired ? (
+                    <Badge variant="destructive" className="gap-1 text-[10px]">
+                      <AlertCircle className="size-3" />
+                      {tx("授權已過期 (invalid_grant)", "Token Expired (invalid_grant)")}
+                    </Badge>
+                  ) : driveAuth?.personalConnected ? (
                     <Badge className="gap-1 bg-emerald-600 text-[10px] text-white hover:bg-emerald-600">
                       <ShieldCheck className="size-3" />
                       {tx("已連結 (OAuth 2.0)", "Connected (OAuth 2.0)")}
@@ -4333,28 +4417,43 @@ export function AnnouncementStudio({
                   )}
                 </div>
                 <p className="text-[11px] text-muted-foreground">
-                  {driveAuth?.personalConnected
+                  {driveAuth?.tokenExpired
                     ? tx(
-                        "已啟用個人 Google 帳號上傳配額，手機端自動壓縮底圖傳輸（約 2MB）後由伺服器無損合成 11 款高畫質 PNG。",
-                        "Personal Google Drive OAuth active. Compact mobile plate upload (~2MB) rendered server-side into 11 crisp PNGs."
+                        "您的 Google Drive OAuth 權杖已過期或被撤銷（Google Cloud 測試模式每 7 天自動過期）。請點擊下方「立即重新連結個人 Drive」，登入後免重啟立即生效。",
+                        "Your Google Drive OAuth token expired or was revoked (Google Cloud 'Testing' apps expire every 7 days). Tap 'Reconnect Personal Drive Now' below — it activates immediately."
                       )
-                    : tx(
-                        "若上傳失敗或出現配額／權限錯誤，請先點擊右側連結您的個人 Google Drive 帳號。",
-                        "Connect your personal Google Drive account so uploads use your personal My Drive quota."
-                      )}
+                    : driveAuth?.personalConnected
+                      ? tx(
+                          "已啟用個人 Google 帳號上傳配額，手機端自動壓縮底圖傳輸（約 2MB）後由伺服器無損合成 11 款高畫質 PNG。",
+                          "Personal Google Drive OAuth active. Compact mobile plate upload (~2MB) rendered server-side into 11 crisp PNGs."
+                        )
+                      : tx(
+                          "若上傳失敗或出現配額／權限錯誤，請先點擊右側連結您的個人 Google Drive 帳號。",
+                          "Connect your personal Google Drive account so uploads use your personal My Drive quota."
+                        )}
                 </p>
               </div>
               <Button
                 asChild
                 size="sm"
-                variant={driveAuth?.personalConnected ? "outline" : "default"}
-                className="gap-1.5 text-xs"
+                variant={
+                  driveAuth?.tokenExpired || !driveAuth?.personalConnected
+                    ? "default"
+                    : "outline"
+                }
+                className={cn(
+                  "gap-1.5 text-xs",
+                  driveAuth?.tokenExpired &&
+                    "bg-emerald-600 text-white hover:bg-emerald-700"
+                )}
               >
                 <a href="/api/auth/google?mode=announcement">
                   <Link2 className="size-3.5" />
-                  {driveAuth?.personalConnected
-                    ? tx("重新授權 Drive", "Reconnect Drive")
-                    : tx("連結個人 Google Drive", "Connect Personal Drive")}
+                  {driveAuth?.tokenExpired
+                    ? tx("立即重新連結個人 Drive", "Reconnect Personal Drive Now")
+                    : driveAuth?.personalConnected
+                      ? tx("重新授權 Drive", "Reconnect Drive")
+                      : tx("連結個人 Google Drive", "Connect Personal Drive")}
                 </a>
               </Button>
             </div>

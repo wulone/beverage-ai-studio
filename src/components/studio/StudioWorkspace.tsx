@@ -46,8 +46,9 @@ export function StudioWorkspace() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
   const [oauthErrorNotice, setOauthErrorNotice] = useState<string | null>(null);
+  const [driveJustConnected, setDriveJustConnected] = useState(false);
 
-  // Handle Google OAuth 2.0 callback redirect (`/?step=7&drive_connected=true` or `?drive_error=...`)
+  // Handle Google OAuth 2.0 callback redirect (`/?step=7&drive_connected=true` or `?mode=announcement&drive_connected=true`)
   useEffect(() => {
     if (isRestoring || typeof window === "undefined") return;
     const url = new URL(window.location.href);
@@ -74,10 +75,11 @@ export function StudioWorkspace() {
       }
       if (driveConnected === "true") {
         setOauthErrorNotice(null);
+        setDriveJustConnected(true);
         setBannerNotice(
           tx(
-            "個人 Google Drive 連線成功！OAuth 2.0 Refresh Token 已寫入 .env.local 並立即生效。",
-            "Personal Google Drive connected! Your OAuth 2.0 refresh token has been saved to .env.local and activated immediately."
+            "個人 Google Drive 連線成功！OAuth 2.0 授權權杖已寫入 .env.local 並立即生效。",
+            "Personal Google Drive connected! Your OAuth 2.0 credentials have been saved to .env.local and activated immediately."
           )
         );
       } else if (driveError) {
@@ -237,6 +239,7 @@ export function StudioWorkspace() {
 
               {studioMode === "announcement" ? (
                 <AnnouncementStudio
+                  driveJustConnected={driveJustConnected}
                   onRefreshProjects={refreshProjects}
                   onNotify={(msg) => setBannerNotice(msg)}
                 />

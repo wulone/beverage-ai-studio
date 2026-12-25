@@ -17,15 +17,25 @@ import {
 import {
   createDriveClient,
   createVersionedExportSubfolder,
+  invalidateDriveTokenHealthCache,
+  isInvalidGrantError,
   normalizeDriveFolderId,
   resolveNextVersion,
   uploadFileToDrive,
 } from "@/lib/drive/client";
+import { removeEnvLocalValue } from "@/lib/drive/oauth-env";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
 function extractSafeErrorMessage(err: unknown): string {
+  if (isInvalidGrantError(err)) {
+    removeEnvLocalValue("GOOGLE_ACCESS_TOKEN");
+    removeEnvLocalValue("GOOGLE_ACCESS_TOKEN_EXPIRY");
+    invalidateDriveTokenHealthCache();
+    return 'Google Drive OAuth token expired or revoked (invalid_grant). Tap "Reconnect Personal Drive" below to sign in again. (Tip: In Google Cloud Console → OAuth consent screen, publish the app to "In Production" so refresh tokens do not expire every 7 days.)';
+  }
+
   if (err && typeof err === "object") {
     const maybeGaxios = err as {
       code?: number | string;
@@ -51,7 +61,7 @@ function extractSafeErrorMessage(err: unknown): string {
       (apiMessage.toLowerCase().includes("storage quota") ||
         apiMessage.toLowerCase().includes("storagequotaexceeded"))
     ) {
-      return `Google Drive storage quota error: Service Accounts cannot upload directly into personal @gmail.com My Drive folders. Click "Connect Personal Google Drive" in Step 7 to authorize your personal Google account (${apiMessage}).`;
+      return `Google Drive storage quota error: Service Accounts cannot upload directly into personal @gmail.com My Drive folders. Tap "Connect Personal Google Drive" to authorize your personal Google account (${apiMessage}).`;
     }
     if (status === 404) {
       return `Google Drive folder not found or inaccessible to the active Google Drive account${apiMessage ? ` (${apiMessage})` : ""}.`;

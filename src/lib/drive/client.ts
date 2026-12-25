@@ -4,7 +4,11 @@ import { Readable } from "node:stream";
 import { google, type drive_v3 } from "googleapis";
 import type { DeliverableKey } from "@/types/studio";
 import { formatDeliverableFileName } from "@/lib/media/formats";
-import { getRuntimeEnv } from "@/lib/drive/oauth-env";
+import {
+  getRuntimeEnv,
+  removeEnvLocalValue,
+  upsertEnvLocalValue,
+} from "@/lib/drive/oauth-env";
 
 export type DriveClient = drive_v3.Drive;
 
@@ -21,9 +25,53 @@ export const DEFAULT_DRIVE_FOLDER_ID =
 export interface DriveAuthStatus {
   oauthConfigured: boolean;
   personalConnected: boolean;
+  tokenExpired?: boolean;
+  tokenError?: string | null;
   serviceAccountAvailable: boolean;
   activeMode: "personal_oauth" | "service_account" | "none";
   redirectUri: string | null;
+}
+
+interface TokenHealthCacheEntry {
+  tokenFingerprint: string;
+  checkedAt: number;
+  valid: boolean;
+  error: string | null;
+}
+
+const TOKEN_HEALTH_TTL_MS = 60_000;
+let tokenHealthCache: TokenHealthCacheEntry | null = null;
+
+export function invalidateDriveTokenHealthCache(): void {
+  tokenHealthCache = null;
+}
+
+export function isInvalidGrantError(err: unknown): boolean {
+  if (!err || typeof err !== "object") {
+    return typeof err === "string" && err.toLowerCase().includes("invalid_grant");
+  }
+  const obj = err as {
+    message?: string;
+    response?: {
+      data?: {
+        error?: { message?: string } | string;
+        error_description?: string;
+      };
+    };
+  };
+  const parts: string[] = [];
+  if (typeof obj.message === "string") parts.push(obj.message);
+  const apiErr = obj.response?.data?.error;
+  if (typeof apiErr === "string") parts.push(apiErr);
+  else if (apiErr && typeof apiErr.message === "string") parts.push(apiErr.message);
+  if (typeof obj.response?.data?.error_description === "string") {
+    parts.push(obj.response.data.error_description);
+  }
+  const combined = parts.join(" ").toLowerCase();
+  return (
+    combined.includes("invalid_grant") ||
+    combined.includes("token has been expired or revoked")
+  );
 }
 
 /**
@@ -89,18 +137,88 @@ export function createGoogleOAuth2Client(fallbackRedirectUri?: string) {
   return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
 }
 
+function buildConfiguredOAuthClient() {
+  const clientId = getRuntimeEnv("GOOGLE_CLIENT_ID");
+  const clientSecret = getRuntimeEnv("GOOGLE_CLIENT_SECRET");
+  const refreshToken = getRuntimeEnv("GOOGLE_REFRESH_TOKEN");
+  const accessToken = getRuntimeEnv("GOOGLE_ACCESS_TOKEN");
+  const accessExpiryRaw = getRuntimeEnv("GOOGLE_ACCESS_TOKEN_EXPIRY");
+  const accessExpiry = accessExpiryRaw ? Number(accessExpiryRaw) : undefined;
+  const hasValidAccessToken = Boolean(
+    accessToken &&
+      accessExpiry &&
+      Number.isFinite(accessExpiry) &&
+      accessExpiry > Date.now() + 60_000,
+  );
+
+  if (!clientId || !clientSecret || (!refreshToken && !hasValidAccessToken)) {
+    return null;
+  }
+
+  const redirectUri = getRuntimeEnv("GOOGLE_REDIRECT_URI");
+  const oauth2Client = new google.auth.OAuth2(
+    clientId,
+    clientSecret,
+    redirectUri,
+  );
+
+  const credentials: {
+    refresh_token?: string;
+    access_token?: string;
+    expiry_date?: number;
+  } = {};
+  if (refreshToken) {
+    credentials.refresh_token = refreshToken;
+  }
+  if (hasValidAccessToken && accessToken && accessExpiry) {
+    credentials.access_token = accessToken;
+    credentials.expiry_date = accessExpiry;
+  }
+  oauth2Client.setCredentials(credentials);
+
+  oauth2Client.on("tokens", (tokens) => {
+    try {
+      if (tokens.refresh_token?.trim()) {
+        upsertEnvLocalValue("GOOGLE_REFRESH_TOKEN", tokens.refresh_token.trim());
+      }
+      if (tokens.access_token?.trim() && typeof tokens.expiry_date === "number") {
+        upsertEnvLocalValue("GOOGLE_ACCESS_TOKEN", tokens.access_token.trim());
+        upsertEnvLocalValue(
+          "GOOGLE_ACCESS_TOKEN_EXPIRY",
+          String(tokens.expiry_date),
+        );
+      }
+    } catch {
+      // Non-fatal token cache persistence error
+    }
+  });
+
+  return {
+    oauth2Client,
+    fingerprint: `${refreshToken?.slice(-12) || ""}:${accessExpiryRaw || ""}`,
+  };
+}
+
 /**
  * Reports whether Personal Google Drive OAuth 2.0 or Service Account fallback
- * is currently active without exposing any secret values.
+ * is configured without making a network call.
  */
 export function getDriveAuthStatus(): DriveAuthStatus {
   const clientId = getRuntimeEnv("GOOGLE_CLIENT_ID");
   const clientSecret = getRuntimeEnv("GOOGLE_CLIENT_SECRET");
   const refreshToken = getRuntimeEnv("GOOGLE_REFRESH_TOKEN");
+  const accessToken = getRuntimeEnv("GOOGLE_ACCESS_TOKEN");
+  const accessExpiryRaw = getRuntimeEnv("GOOGLE_ACCESS_TOKEN_EXPIRY");
+  const accessExpiry = accessExpiryRaw ? Number(accessExpiryRaw) : 0;
+  const hasValidAccessToken = Boolean(
+    accessToken && Number.isFinite(accessExpiry) && accessExpiry > Date.now() + 60_000,
+  );
   const redirectUri = getRuntimeEnv("GOOGLE_REDIRECT_URI") || null;
 
   const oauthConfigured = Boolean(clientId && clientSecret);
-  const personalConnected = Boolean(oauthConfigured && refreshToken);
+  const personalConnected = Boolean(
+    oauthConfigured && (refreshToken || hasValidAccessToken),
+  );
   const serviceAccountAvailable = hasServiceAccountCredentials();
 
   const activeMode = personalConnected
@@ -112,10 +230,81 @@ export function getDriveAuthStatus(): DriveAuthStatus {
   return {
     oauthConfigured,
     personalConnected,
+    tokenExpired: false,
+    tokenError: null,
     serviceAccountAvailable,
     activeMode,
     redirectUri,
   };
+}
+
+/**
+ * Live-verifies the personal OAuth 2.0 token (with a 60s in-memory cache) so
+ * the UI accurately warns the user when Google has expired or revoked their
+ * refresh token (`invalid_grant`) instead of showing a misleading green badge.
+ */
+export async function getVerifiedDriveAuthStatus(): Promise<DriveAuthStatus> {
+  const base = getDriveAuthStatus();
+  if (!base.personalConnected) {
+    return base;
+  }
+
+  const built = buildConfiguredOAuthClient();
+  if (!built) {
+    return base;
+  }
+
+  const now = Date.now();
+  if (
+    tokenHealthCache &&
+    tokenHealthCache.tokenFingerprint === built.fingerprint &&
+    now - tokenHealthCache.checkedAt < TOKEN_HEALTH_TTL_MS
+  ) {
+    if (tokenHealthCache.valid) {
+      return base;
+    }
+    return {
+      ...base,
+      personalConnected: false,
+      tokenExpired: true,
+      tokenError: tokenHealthCache.error || "invalid_grant",
+      activeMode: base.serviceAccountAvailable ? "service_account" : "none",
+    };
+  }
+
+  try {
+    const res = await built.oauth2Client.getAccessToken();
+    if (!res?.token) {
+      throw new Error("invalid_grant");
+    }
+    tokenHealthCache = {
+      tokenFingerprint: built.fingerprint,
+      checkedAt: now,
+      valid: true,
+      error: null,
+    };
+    return base;
+  } catch (err) {
+    if (isInvalidGrantError(err)) {
+      removeEnvLocalValue("GOOGLE_ACCESS_TOKEN");
+      removeEnvLocalValue("GOOGLE_ACCESS_TOKEN_EXPIRY");
+      tokenHealthCache = {
+        tokenFingerprint: built.fingerprint,
+        checkedAt: now,
+        valid: false,
+        error: "invalid_grant",
+      };
+      return {
+        ...base,
+        personalConnected: false,
+        tokenExpired: true,
+        tokenError: "invalid_grant",
+        activeMode: base.serviceAccountAvailable ? "service_account" : "none",
+      };
+    }
+    // Transient network error — don't falsely mark token as revoked
+    return base;
+  }
 }
 
 /**
@@ -131,19 +320,9 @@ export function getDriveAuthStatus(): DriveAuthStatus {
  * Security: Never logs or exposes credential contents or refresh tokens.
  */
 export function createDriveClient(): DriveClient {
-  const clientId = getRuntimeEnv("GOOGLE_CLIENT_ID");
-  const clientSecret = getRuntimeEnv("GOOGLE_CLIENT_SECRET");
-  const refreshToken = getRuntimeEnv("GOOGLE_REFRESH_TOKEN");
-
-  if (clientId && clientSecret && refreshToken) {
-    const redirectUri = getRuntimeEnv("GOOGLE_REDIRECT_URI");
-    const oauth2Client = new google.auth.OAuth2(
-      clientId,
-      clientSecret,
-      redirectUri,
-    );
-    oauth2Client.setCredentials({ refresh_token: refreshToken });
-    return google.drive({ version: "v3", auth: oauth2Client });
+  const built = buildConfiguredOAuthClient();
+  if (built) {
+    return google.drive({ version: "v3", auth: built.oauth2Client });
   }
 
   const resolvedKeyPath = getServiceAccountKeyPath();
@@ -178,7 +357,7 @@ export function createDriveClient(): DriveClient {
   }
 
   throw new Error(
-    "Google Drive is not connected. Click 'Connect Personal Google Drive' in Step 7 (with GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in .env.local), or place a Service Account JSON at ./credentials.json.",
+    "Google Drive is not connected. Click 'Connect Personal Google Drive' (with GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET in .env.local), or place a Service Account JSON at ./credentials.json.",
   );
 }
 

@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     const oauth2Client = createGoogleOAuth2Client(fallbackRedirectUri);
     const authUrl = oauth2Client.generateAuthUrl({
       access_type: "offline",
-      prompt: "consent",
+      prompt: "select_account consent",
       scope: GOOGLE_OAUTH_SCOPES,
       include_granted_scopes: true,
       state: modeParam,

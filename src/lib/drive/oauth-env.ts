@@ -39,11 +39,29 @@ export function readEnvLocalValue(key: string): string | undefined {
   }
 }
 
+const DISK_FIRST_KEYS = new Set([
+  "GOOGLE_REFRESH_TOKEN",
+  "GOOGLE_ACCESS_TOKEN",
+  "GOOGLE_ACCESS_TOKEN_EXPIRY",
+]);
+
 /**
- * Reads an environment variable from `process.env` first, falling back to
- * live `.env.local` parsing on disk.
+ * Reads an environment variable. For mutable OAuth tokens, reads `.env.local`
+ * on disk FIRST so newly re-authorized tokens take effect immediately across
+ * all Next.js/PM2 workers without being masked by a stale `process.env` value
+ * loaded at process startup.
  */
 export function getRuntimeEnv(key: string): string | undefined {
+  if (DISK_FIRST_KEYS.has(key)) {
+    const onDisk = readEnvLocalValue(key)?.trim();
+    if (onDisk) {
+      process.env[key] = onDisk;
+      return onDisk;
+    }
+    const inMemory = process.env[key]?.trim();
+    return inMemory || undefined;
+  }
+
   const inMemory = process.env[key]?.trim();
   if (inMemory) return inMemory;
   const onDisk = readEnvLocalValue(key)?.trim();
@@ -85,4 +103,26 @@ export function upsertEnvLocalValue(key: string, value: string): void {
   const tmpPath = `${envPath}.tmp`;
   fs.writeFileSync(tmpPath, nextContent, { encoding: "utf8", mode: 0o600 });
   fs.renameSync(tmpPath, envPath);
+}
+
+/**
+ * Removes a key from `process.env` and `.env.local` (e.g. clearing an expired
+ * cached access token when Google returns `invalid_grant`).
+ */
+export function removeEnvLocalValue(key: string): void {
+  delete process.env[key];
+  try {
+    const envPath = getEnvLocalPath();
+    if (!fs.existsSync(envPath)) return;
+    const existingContent = fs.readFileSync(envPath, "utf8");
+    const lineRegex = new RegExp(`^\\s*${key}\\s*=.*(?:\\r?\\n)?`, "gm");
+    const nextContent = existingContent.replace(lineRegex, "");
+    if (nextContent !== existingContent) {
+      const tmpPath = `${envPath}.tmp`;
+      fs.writeFileSync(tmpPath, nextContent, { encoding: "utf8", mode: 0o600 });
+      fs.renameSync(tmpPath, envPath);
+    }
+  } catch {
+    // Non-fatal cleanup error
+  }
 }
