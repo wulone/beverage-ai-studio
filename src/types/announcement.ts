@@ -66,6 +66,7 @@ export type AnnouncementIllustrationTheme =
   | "classic-boba"
   | "orlando-vintage"
   | "hand-drawn-doodle"
+  | "new-year"
   | "christmas-winter"
   | "thanksgiving-harvest"
   | "halloween-spooky"

@@ -112,6 +112,14 @@ export function resolveSeasonalMotifDescriptor(
   promptFragmentEn: string;
 } {
   // Respect an explicitly selected holiday theme first
+  if (activeTheme === "new-year") {
+    return {
+      labelZh: "跨年煙火與金色慶典彩紙",
+      labelEn: "New Year Fireworks & Golden Confetti",
+      promptFragmentEn:
+        "celebratory New Year's accents — sparkling golden midnight fireworks bursts, floating gold confetti ribbons, party hats on tiny mascots, and shimmering festive glow",
+    };
+  }
   if (activeTheme === "christmas-winter") {
     return {
       labelZh: "聖誕雪花、松樹與暖光燈串",
@@ -137,80 +145,76 @@ export function resolveSeasonalMotifDescriptor(
     };
   }
 
-  const month = now.getMonth() + 1;
-  const day = now.getDate();
-
-  // Dec 1 – Dec 25: Christmas
-  if (month === 12 && day <= 25) {
-    return {
-      labelZh: "聖誕雪花、聖誕帽與暖光燈串",
-      labelEn: "Christmas Snowflakes & Fairy Lights",
-      promptFragmentEn:
-        "festive Christmas winter accents — delicate falling snowflakes, warm twinkling golden fairy lights, holly berry sprigs, and cozy evergreen accents",
-    };
-  }
-
-  // Dec 26 – Jan 3: New Year's Eve / New Year's Day
-  if ((month === 12 && day >= 26) || (month === 1 && day <= 3)) {
-    return {
-      labelZh: "跨年煙火與金色慶典彩紙",
-      labelEn: "New Year Fireworks & Golden Confetti",
-      promptFragmentEn:
-        "celebratory New Year's accents — sparkling golden midnight fireworks bursts, floating gold confetti ribbons, party hats on tiny mascots, and shimmering festive glow",
-    };
-  }
-
-  // Feb 10 – Feb 15: Valentine's Day
-  if (month === 2 && day >= 10 && day <= 15) {
-    return {
-      labelZh: "情人節粉紅愛心與浪漫花瓣",
-      labelEn: "Valentine's Hearts & Rose Petals",
-      promptFragmentEn:
-        "sweet Valentine's Day accents — floating blush-pink and warm coral hearts, delicate rose petals, and soft romantic golden sparkles",
-    };
-  }
-
-  // Jan 4 – Feb 20: Lunar New Year
-  if (month === 1 || (month === 2 && day <= 20)) {
-    return {
-      labelZh: "農曆新年紅金燈籠與梅花",
-      labelEn: "Lunar New Year Lanterns & Plum Blossoms",
-      promptFragmentEn:
-        "auspicious Lunar New Year accents — miniature glowing red-and-gold lanterns, delicate blooming pink plum blossoms, and swirling lucky golden clouds",
-    };
-  }
-
-  // Jun 20 – Jul 5: 4th of July Independence Day
-  if ((month === 6 && day >= 20) || (month === 7 && day <= 5)) {
-    return {
-      labelZh: "美國國慶夏日煙火與星芒",
-      labelEn: "4th of July Summer Fireworks & Stars",
-      promptFragmentEn:
-        "festive summer 4th of July accents — vibrant red, white, and blue celebratory fireworks sparkles, twinkling stars, and bright summer sunshine glow",
-    };
-  }
-
-  // Oct 1 – Oct 31: Halloween
-  if (month === 10) {
-    return {
-      labelZh: "萬聖節可愛小幽靈與南瓜燈",
-      labelEn: "Halloween Cute Ghosts & Pumpkins",
-      promptFragmentEn:
-        "spooky-cute Halloween accents — friendly little ghosts, tiny glowing smiling jack-o'-lantern pumpkins, and whimsical twinkling autumn stars",
-    };
-  }
-
-  // Nov 1 – Nov 30: Thanksgiving
-  if (month === 11) {
-    return {
-      labelZh: "感恩節秋日楓葉與小南瓜",
-      labelEn: "Thanksgiving Autumn Leaves & Pumpkins",
-      promptFragmentEn:
-        "cozy Thanksgiving harvest accents — drifting golden-orange autumn maple leaves, tiny plump pumpkins, and warm golden sunlight sparkles",
-    };
-  }
-
+  // Use the strict chronological upcoming holiday detector so passed holidays NEVER appear
   const cal = detectUpcomingHoliday(now);
+  switch (cal.holidayId) {
+    case "christmas":
+      return {
+        labelZh: "聖誕雪花、聖誕帽與暖光燈串",
+        labelEn: "Christmas Snowflakes & Fairy Lights",
+        promptFragmentEn:
+          "festive Christmas winter accents — delicate falling snowflakes, warm twinkling golden fairy lights, holly berry sprigs, and cozy evergreen accents",
+      };
+    case "new-year":
+      return {
+        labelZh: "跨年煙火與金色慶典彩紙",
+        labelEn: "New Year Fireworks & Golden Confetti",
+        promptFragmentEn:
+          "celebratory New Year's accents — sparkling golden midnight fireworks bursts, floating gold confetti ribbons, party hats on tiny mascots, and shimmering festive glow",
+      };
+    case "lunar-new-year":
+      return {
+        labelZh: "農曆新年紅金燈籠與梅花",
+        labelEn: "Lunar New Year Lanterns & Plum Blossoms",
+        promptFragmentEn:
+          "auspicious Lunar New Year accents — miniature glowing red-and-gold lanterns, delicate blooming pink plum blossoms, and swirling lucky golden clouds",
+      };
+    case "valentines":
+      return {
+        labelZh: "情人節粉紅愛心與浪漫花瓣",
+        labelEn: "Valentine's Hearts & Rose Petals",
+        promptFragmentEn:
+          "sweet Valentine's Day accents — floating blush-pink and warm coral hearts, delicate rose petals, and soft romantic golden sparkles",
+      };
+    case "mothers-day":
+      return {
+        labelZh: "母親節康乃馨與溫暖晨光",
+        labelEn: "Mother's Day Carnations & Warm Glow",
+        promptFragmentEn:
+          "warm Mother's Day accents — blooming blush-pink carnations, soft golden morning petals, and gentle heartfelt sparkles",
+      };
+    case "july-4":
+      return {
+        labelZh: "美國國慶夏日煙火與星芒",
+        labelEn: "4th of July Summer Fireworks & Stars",
+        promptFragmentEn:
+          "festive summer 4th of July accents — vibrant red, white, and blue celebratory fireworks sparkles, twinkling stars, and bright summer sunshine glow",
+      };
+    case "mid-autumn":
+      return {
+        labelZh: "中秋滿月、玉兔與發光燈籠",
+        labelEn: "Mid-Autumn Full Moon & Lanterns",
+        promptFragmentEn:
+          "cozy Mid-Autumn Festival accents — glowing golden full moon, cute mini moon rabbit silhouette, warm paper lanterns, and drifting osmanthus blossoms",
+      };
+    case "halloween":
+      return {
+        labelZh: "萬聖節可愛小幽靈與南瓜燈",
+        labelEn: "Halloween Cute Ghosts & Pumpkins",
+        promptFragmentEn:
+          "spooky-cute Halloween accents — friendly little ghosts, tiny glowing smiling jack-o'-lantern pumpkins, and whimsical twinkling autumn stars",
+      };
+    case "thanksgiving":
+      return {
+        labelZh: "感恩節秋日楓葉與小南瓜",
+        labelEn: "Thanksgiving Autumn Leaves & Pumpkins",
+        promptFragmentEn:
+          "cozy Thanksgiving harvest accents — drifting golden-orange autumn maple leaves, tiny plump pumpkins, and warm golden sunlight sparkles",
+      };
+    default:
+      break;
+  }
+
   if (cal.quickHolidayChip) {
     return {
       labelZh: cal.quickHolidayChip.labelZh,
@@ -219,7 +223,7 @@ export function resolveSeasonalMotifDescriptor(
     };
   }
 
-  // Spring / Summer fallback
+  const month = now.getMonth() + 1;
   if (month >= 3 && month <= 5) {
     return {
       labelZh: "春日櫻花瓣與嫩綠茶芽",

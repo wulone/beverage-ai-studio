@@ -65,6 +65,14 @@ const THEME_RECIPES: Record<
     paletteMoodEn:
       "Cheerful warm editorial stationery palette on soft warm cream (#F7F4EB), with sage green (#4E8D7C), dark forest green (#284B3E), terracotta orange (#D97A4A), warm butter yellow, and crisp hand-inked outlines.",
   },
+  "new-year": {
+    labelEn: "New Year's Eve & New Year's Day",
+    labelZhTW: "跨年元旦派對插畫風",
+    charactersAndPropsEn:
+      "3–4 cohesive 3D-inspired Pixar/Disney New Year celebration elements framing ONLY the outer borders, bottom corners, and upper sky corners: (1) dazzling golden and champagne-sparkle midnight fireworks bursting gracefully in the upper-left and upper-right sky corners, (2) festive floating gold confetti ribbons and party streamers draping along the far outer margins, (3) cute smiling boba milk tea cups wearing celebratory gold party hats and happy tapioca pearl mascots clinking cups in the bottom-left and bottom-right corners, and (4) a charming ornate countdown clock accent tucked near one bottom corner. Keep the top-center logo zone and central announcement area luminous, clean, and uncluttered.",
+    paletteMoodEn:
+      "Luminous celebratory New Year storybook palette blending champagne gold, midnight festive teal (#234B45 / #4E8D7C), warm sparkler ivory, and joyful starry bokeh.",
+  },
   "christmas-winter": {
     labelEn: "Christmas & Winter Holiday",
     labelZhTW: "聖誕節慶插畫風",
@@ -197,6 +205,7 @@ function parseIllustrationTheme(raw: string): AnnouncementIllustrationTheme {
     "classic-boba",
     "orlando-vintage",
     "hand-drawn-doodle",
+    "new-year",
     "christmas-winter",
     "thanksgiving-harvest",
     "halloween-spooky",

@@ -22,6 +22,7 @@ import {
   Loader2,
   Megaphone,
   Palette,
+  PartyPopper,
   RefreshCw,
   Save,
   ShieldCheck,
@@ -48,7 +49,9 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
   EXTRA_DEFAULT_SCENE_PROMPTS,
+  buildNewYearTemplate,
   detectUpcomingHoliday,
+  getUpcomingNewYearYear,
   type HolidayCalendarRecommendation,
   type QuickHolidaySuggestion,
 } from "@/lib/announcement/holiday-calendar";
@@ -182,6 +185,7 @@ const ILLUSTRATION_THEMES: Array<{
     | "boba"
     | "orlando"
     | "doodle"
+    | "new-year"
     | "christmas"
     | "thanksgiving"
     | "halloween"
@@ -276,6 +280,19 @@ const ILLUSTRATION_THEMES: Array<{
     sampleCustomScene:
       "微笑可愛的珍奶杯配粗吸管、開心的珍珠小角色、綠茶葉吉祥物與溫暖水彩茶葉花圈",
     icon: "boba",
+  },
+  {
+    id: "new-year",
+    labelEn: "New Year's Eve & New Year's Day",
+    labelZh: "跨年元旦派對插畫風",
+    accentBg: "from-amber-400/20 via-yellow-500/15 to-[#4E8D7C]/20",
+    description:
+      "Midnight golden fireworks, champagne confetti, countdown clock & smiling boba cups in party hats (01/01).",
+    descriptionZh:
+      "午夜金色煙火、香檳金彩帶、倒數時鐘及戴派對帽舉杯慶祝的微笑珍奶與珍珠吉祥物 (01/01)。",
+    sampleCopy: buildNewYearTemplate(getUpcomingNewYearYear()),
+    sampleCustomScene: buildNewYearTemplate(getUpcomingNewYearYear()).customScene,
+    icon: "new-year",
   },
   {
     id: "christmas-winter",
@@ -920,6 +937,31 @@ export function AnnouncementStudio({
     };
   }, []);
 
+  // Keep upcoming holiday detection synced if the user leaves the tab open across midnight (e.g. Dec 25 -> Dec 26)
+  useEffect(() => {
+    const refreshCalendar = () => {
+      const nextRec = detectUpcomingHoliday(new Date());
+      setCalendarRec((prev) =>
+        prev &&
+        prev.currentDateStr === nextRec.currentDateStr &&
+        prev.holidayId === nextRec.holidayId
+          ? prev
+          : nextRec
+      );
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        refreshCalendar();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const interval = setInterval(refreshCalendar, 15 * 60 * 1000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(interval);
+    };
+  }, []);
+
   // Auto-persist Announcement workspace metadata to IndexedDB
   useEffect(() => {
     if (!isHydrated) return;
@@ -1001,19 +1043,32 @@ export function AnnouncementStudio({
     themeCard: (typeof ILLUSTRATION_THEMES)[number]
   ) => {
     const lang = normalizePosterLanguage(state.displayLanguage);
-    const formatted = formatFieldsForLanguage(themeCard.sampleCopy, lang);
+    // Use exact upcoming calendar template when available:
+    // - Clicking "new-year" always computes the exact upcoming Jan 1 year (e.g. 01/01/2027)
+    // - Clicking a card that matches today's recommended holiday uses its exact date-accurate override
+    const resolvedOverride =
+      calendarRec &&
+      calendarRec.themeId === themeCard.id &&
+      calendarRec.presetOverride
+        ? calendarRec.presetOverride
+        : themeCard.id === "new-year"
+          ? buildNewYearTemplate(getUpcomingNewYearYear(new Date()))
+          : null;
+    const effectiveCopy: TrilingualPosterFields =
+      resolvedOverride ?? themeCard.sampleCopy;
+    const effectiveScene =
+      resolvedOverride?.customScene ?? themeCard.sampleCustomScene;
+
+    const formatted = formatFieldsForLanguage(effectiveCopy, lang);
     const isEditorial =
       themeCard.id === "orlando-vintage" ||
       themeCard.id === "hand-drawn-doodle";
-    const nextDraft = buildDraftFromTrilingual(
-      themeCard.sampleCopy,
-      themeCard.sampleCustomScene
-    );
+    const nextDraft = buildDraftFromTrilingual(effectiveCopy, effectiveScene);
     resetCopySyncBaseline(nextDraft);
 
     updateState({
       illustrationTheme: themeCard.id,
-      customScenePrompt: themeCard.sampleCustomScene,
+      customScenePrompt: effectiveScene,
       festiveHeadlineInput: formatted.festiveHeadlineInput,
       titleInput: formatted.festiveHeadlineInput,
       ribbonNoticeInput: formatted.ribbonNoticeInput,
@@ -2815,6 +2870,11 @@ export function AnnouncementStudio({
                           ov,
                           activePosterLanguage
                         );
+                        const nextDraft = buildDraftFromTrilingual(
+                          ov,
+                          ov.customScene
+                        );
+                        resetCopySyncBaseline(nextDraft);
                         updateState({
                           illustrationTheme: calendarRec.themeId,
                           customScenePrompt: ov.customScene,
@@ -2823,10 +2883,7 @@ export function AnnouncementStudio({
                           ribbonNoticeInput: formatted.ribbonNoticeInput,
                           detailsInput: formatted.detailsInput,
                           footerInput: formatted.footerInput,
-                          polishedCopy: buildDraftFromTrilingual(
-                            ov,
-                            ov.customScene
-                          ),
+                          polishedCopy: nextDraft,
                         });
                         return;
                       }
@@ -2841,7 +2898,9 @@ export function AnnouncementStudio({
                     )}
                     className="inline-flex items-center gap-1.5 rounded-full border border-[#4E8D7C]/35 bg-[#4E8D7C]/10 px-3 py-1 text-[11px] font-medium text-[#2F6A5B] transition-colors hover:bg-[#4E8D7C]/20 dark:text-emerald-300 cursor-pointer"
                   >
-                    <span>{calendarRec.badgeText}</span>
+                    <span>
+                      {isZh ? calendarRec.badgeTextZh : calendarRec.badgeTextEn}
+                    </span>
                   </button>
                   {calendarRec.quickHolidayChip && (
                     <Button
@@ -2856,7 +2915,7 @@ export function AnnouncementStudio({
                       className="h-7 gap-1.5 rounded-full border-amber-500/50 bg-amber-500/10 px-3 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
                     >
                       <Sparkles className="size-3" />
-                      {tx("一鍵載入近期節日：", "Load upcoming holiday: ")}
+                      {tx("下一節日：", "Next holiday: ")}
                       {isZh
                         ? calendarRec.quickHolidayChip.labelZh
                         : calendarRec.quickHolidayChip.labelEn}{" "}
@@ -2871,20 +2930,35 @@ export function AnnouncementStudio({
                 const isSelected = state.illustrationTheme === themeCard.id;
                 const isCalendarRecommended =
                   calendarRec?.themeId === themeCard.id;
+                const upcomingNewYear = calendarRec
+                  ? getUpcomingNewYearYear(
+                      new Date(`${calendarRec.currentDateStr}T12:00:00`)
+                    )
+                  : null;
+                const displayLabelZh =
+                  themeCard.id === "new-year" && upcomingNewYear
+                    ? `${themeCard.labelZh} (01/01/${upcomingNewYear})`
+                    : themeCard.labelZh;
+                const displayLabelEn =
+                  themeCard.id === "new-year" && upcomingNewYear
+                    ? `${themeCard.labelEn} (01/01/${upcomingNewYear})`
+                    : themeCard.labelEn;
                 const ThemeIcon =
                   themeCard.icon === "orlando"
                     ? Landmark
                     : themeCard.icon === "doodle"
                       ? Smile
-                      : themeCard.icon === "christmas"
-                        ? Gift
-                        : themeCard.icon === "thanksgiving"
-                          ? Leaf
-                          : themeCard.icon === "halloween"
-                            ? Ghost
-                            : themeCard.icon === "lunar"
-                              ? Sparkles
-                              : CupSoda;
+                      : themeCard.icon === "new-year"
+                        ? PartyPopper
+                        : themeCard.icon === "christmas"
+                          ? Gift
+                          : themeCard.icon === "thanksgiving"
+                            ? Leaf
+                            : themeCard.icon === "halloween"
+                              ? Ghost
+                              : themeCard.icon === "lunar"
+                                ? Sparkles
+                                : CupSoda;
                 return (
                   <button
                     key={themeCard.id}
@@ -2915,7 +2989,12 @@ export function AnnouncementStudio({
                             variant="outline"
                             className="border-[#4E8D7C]/40 bg-background/85 text-[9px] text-[#356F60] dark:text-emerald-300"
                           >
-                            {tx("📅 近期推薦", "📅 Upcoming")}
+                            {calendarRec?.holidayDateStr
+                              ? tx(
+                                  `📅 近期推薦 · ${calendarRec.holidayDateStr}`,
+                                  `📅 Upcoming · ${calendarRec.holidayDateStr}`
+                                )
+                              : tx("📅 近期推薦", "📅 Upcoming")}
                           </Badge>
                         )}
                         {isSelected && (
@@ -2927,10 +3006,10 @@ export function AnnouncementStudio({
                     </div>
                     <div className="space-y-0.5">
                       <p className="text-xs font-semibold leading-snug text-foreground">
-                        {isZh ? themeCard.labelZh : themeCard.labelEn}
+                        {isZh ? displayLabelZh : displayLabelEn}
                       </p>
                       <p className="text-[10px] font-medium text-muted-foreground">
-                        {isZh ? themeCard.labelEn : themeCard.labelZh}
+                        {isZh ? displayLabelEn : displayLabelZh}
                       </p>
                       <p className="pt-1 text-[10px] leading-relaxed text-muted-foreground">
                         {isZh ? themeCard.descriptionZh : themeCard.description}

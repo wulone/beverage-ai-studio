@@ -178,6 +178,16 @@ function resolveRibbonPalette(
 
   // Auto-festive palette harmonized to the chosen holiday theme + GOTCHA brand aesthetic
   switch (theme) {
+    case "new-year":
+      return {
+        mainStart: "#D89E2A",
+        mainEnd: "#B47A16",
+        foldDark: "#6E480A",
+        tailFill: "#986612",
+        stitchStroke: "rgba(255, 246, 204, 0.82)",
+        headlineColorLight: "#1F3B4D",
+        accentTextLight: "#B47A16",
+      };
     case "christmas-winter":
       return {
         mainStart: "#D43F35",
