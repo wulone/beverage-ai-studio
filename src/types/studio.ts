@@ -173,12 +173,47 @@ export type StudioStep = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 export type StudioTemperature = "cold" | "hot" | "auto";
 
-export type GotchaIllustrationMotifId =
+export type BuiltInGotchaMotifId =
   | "pearls-tea-mascots"
   | "boba-cup-doodles"
+  | "bunny-cat-chefs"
+  | "shiba-bear-barista"
+  | "taro-pudding-buddies"
+  | "egg-waffle-tart-friends"
+  | "dimsum-bamboo-steamer"
+  | "fresh-fruit-splashes"
+  | "ice-cubes-milk-swirl"
   | "orlando-landmarks"
+  | "sakura-botanicals"
+  | "cozy-cafe-awning"
   | "seasonal-holiday"
-  | "hearts-sparkles-bubbles";
+  | "hearts-sparkles-bubbles"
+  | "fireworks-ribbons-confetti";
+
+export type GotchaMotifCategory =
+  | "mascots"
+  | "food-drinks"
+  | "scenic"
+  | "festive"
+  | "custom";
+
+export type GotchaIllustrationMotifId =
+  | BuiltInGotchaMotifId
+  | `featured:${string}`
+  | `custom:${string}`;
+
+export interface CustomFeaturedMotif {
+  /** Stored with `featured:` prefix (e.g. `featured:motif_abc123`) */
+  id: `featured:${string}`;
+  labelZh: string;
+  labelEn: string;
+  shortDescZh: string;
+  shortDescEn: string;
+  emoji: string;
+  category: GotchaMotifCategory;
+  promptFragmentEn: string;
+  createdAt: string;
+}
 
 export interface StudioWorkspaceState {
   projectId?: string;

@@ -24,8 +24,10 @@ import { buildEnglishNormalizationPrompt } from "@/lib/ai/prompts";
 import {
   buildBrandMotifsPromptBlock,
   parseGotchaMotifs,
+  type CustomFeaturedMotif,
   type GotchaIllustrationMotifId,
 } from "@/lib/brand/illustration-motifs";
+import { listCustomBrandMotifs } from "@/lib/brand/custom-motifs-storage";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -258,6 +260,7 @@ function buildIllustrationBgPrompt(params: {
   selectedPaletteHex: string;
   revisionInstructionEn?: string;
   brandMotifs?: GotchaIllustrationMotifId[];
+  customMotifs?: readonly CustomFeaturedMotif[];
 }): string {
   const {
     theme,
@@ -270,6 +273,7 @@ function buildIllustrationBgPrompt(params: {
     selectedPaletteHex,
     revisionInstructionEn,
     brandMotifs = [],
+    customMotifs = [],
   } = params;
 
   const recipe = THEME_RECIPES[theme];
@@ -278,6 +282,7 @@ function buildIllustrationBgPrompt(params: {
     context: "announcement",
     styleHint: editorialCream ? "editorial-cream" : "storybook-3d",
     activeTheme: theme,
+    customMotifs,
   });
 
   // For the two dedicated cream editorial/doodle presets (`orlando-vintage` & `hand-drawn-doodle`),
@@ -486,6 +491,10 @@ export async function POST(req: NextRequest): Promise<Response> {
           }))
         : [...activeBaseSpecs];
 
+    const customMotifs = brandMotifs.some((m) => m.startsWith("featured:"))
+      ? await listCustomBrandMotifs()
+      : [];
+
     const variantPromises = specsToGenerate.map(
       async (spec): Promise<AnnouncementBgVariantDTO> => {
         const promptEn = buildIllustrationBgPrompt({
@@ -499,6 +508,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           selectedPaletteHex,
           revisionInstructionEn: translatedRevisionEn,
           brandMotifs,
+          customMotifs,
         });
 
         const parts: Array<

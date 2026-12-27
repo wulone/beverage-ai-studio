@@ -1,5 +1,6 @@
 import type {
   CopywritingRequest,
+  CustomFeaturedMotif,
   GotchaIllustrationMotifId,
   MasterVariantIndex,
   PosterCopyLanguage,
@@ -512,6 +513,7 @@ export interface MasterGraphicPromptParams {
   isHotDrink?: boolean;
   productCategory?: ProductCategory;
   brandMotifs?: GotchaIllustrationMotifId[];
+  customMotifs?: readonly CustomFeaturedMotif[];
 }
 
 function describeCopyLanguageDirective(lang?: PosterCopyLanguage): string {
@@ -716,6 +718,7 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
     copyLanguage,
     productCategory,
     brandMotifs = [],
+    customMotifs = [],
   } = params;
 
   const isSnack =
@@ -775,6 +778,7 @@ export function buildMasterGraphicPrompt(params: MasterGraphicPromptParams): str
   const brandMotifsBlock = buildBrandMotifsPromptBlock(brandMotifs, {
     context: "promo",
     styleHint: isKawaiiHybrid ? "kawaii-hybrid" : "editorial-photo",
+    customMotifs,
   });
 
   return [
@@ -813,6 +817,7 @@ export interface MasterRevisionPromptParams {
   copyLanguage?: PosterCopyLanguage;
   productCategory?: ProductCategory;
   brandMotifs?: GotchaIllustrationMotifId[];
+  customMotifs?: readonly CustomFeaturedMotif[];
 }
 
 /**
@@ -837,6 +842,7 @@ export function buildMasterRevisionPrompt(
     copyLanguage,
     productCategory,
     brandMotifs = [],
+    customMotifs = [],
   } = params;
 
   const isSnack =
@@ -906,6 +912,7 @@ export function buildMasterRevisionPrompt(
   const brandMotifsBlock = buildBrandMotifsPromptBlock(brandMotifs, {
     context: "promo",
     styleHint: isKawaiiHybrid ? "kawaii-hybrid" : "editorial-photo",
+    customMotifs,
   });
 
   return [

@@ -31,6 +31,7 @@ import {
   type MasterVariantStyleSpec,
 } from "@/lib/ai/prompts";
 import { parseGotchaMotifs } from "@/lib/brand/illustration-motifs";
+import { listCustomBrandMotifs } from "@/lib/brand/custom-motifs-storage";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -262,6 +263,10 @@ export async function POST(req: NextRequest) {
             `${drinkNameEn} ${ingredientsEn} ${atmosphereEn}`
           );
 
+    const customMotifs = brandMotifs.some((m) => m.startsWith("featured:"))
+      ? await listCustomBrandMotifs()
+      : [];
+
     // Generate all 3 commercial visual variants in parallel with retry & model fallback protection.
     const variants: GeneratedMasterVariantDTO[] = await Promise.all(
       variantStyles.map(async (variant) => {
@@ -279,6 +284,7 @@ export async function POST(req: NextRequest) {
                 copyLanguage,
                 productCategory,
                 brandMotifs,
+                customMotifs,
               })
             : buildMasterGraphicPrompt({
                 variant,
@@ -290,6 +296,7 @@ export async function POST(req: NextRequest) {
                 copyLanguage,
                 productCategory,
                 brandMotifs,
+                customMotifs,
               });
 
         const parts: Array<
