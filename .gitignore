@@ -34,7 +34,11 @@ yarn-error.log*
 # secrets & credentials (STRICT)
 .env
 .env.*
+.env.bak
+*.env.bak
 !.env.example
+set-vps-keys.ps1
+set-vps-keys*.ps1
 credentials.json
 *credentials*.json
 *service-account*.json
