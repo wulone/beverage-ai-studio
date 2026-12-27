@@ -166,7 +166,7 @@ export function StudioHeader({
         </div>
 
         {/* Right controls: IndexedDB badge, VPS Saved Projects, Save to VPS, UI Language Toggle, Theme toggle, Reset */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {/* IndexedDB Persistence Status */}
           <div
             className="hidden items-center gap-2 rounded-full border border-border/80 bg-card/80 px-3 py-1.5 text-xs shadow-2xs 2xl:flex"

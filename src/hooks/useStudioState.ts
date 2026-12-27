@@ -213,6 +213,17 @@ export function useStudioState() {
   // Hydrate full workspace metadata and all referenced binary blobs on mount
   useEffect(() => {
     let cancelled = false;
+    let settled = false;
+
+    // Hard safety net: never leave iPad/Safari users stuck on the loading screen
+    // even if a browser storage API stalls unexpectedly.
+    const safetyTimer = setTimeout(() => {
+      if (!cancelled && !settled) {
+        settled = true;
+        hydratedRef.current = true;
+        setSaveStatus("saved");
+      }
+    }, 4500);
 
     async function restore() {
       setSaveStatus("restoring");
@@ -269,14 +280,16 @@ export function useStudioState() {
           stateRef.current = restoredState;
           setState(restoredState);
         }
-
-        await refreshStorageStats();
       } catch (err) {
         console.error("Failed to restore studio workspace from IndexedDB:", err);
       } finally {
+        clearTimeout(safetyTimer);
         if (!cancelled) {
+          settled = true;
           hydratedRef.current = true;
           setSaveStatus("saved");
+          // Compute storage stats after UI is interactive so blob iteration never blocks first paint
+          void refreshStorageStats();
         }
       }
     }
@@ -285,6 +298,7 @@ export function useStudioState() {
 
     return () => {
       cancelled = true;
+      clearTimeout(safetyTimer);
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
       }

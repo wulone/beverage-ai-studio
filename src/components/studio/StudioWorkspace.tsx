@@ -132,7 +132,7 @@ export function StudioWorkspace() {
 
   return (
     <TooltipProvider delayDuration={150}>
-      <div className="flex min-h-screen flex-col bg-background text-foreground">
+      <div className="flex min-h-screen min-h-[100dvh] flex-col bg-background text-foreground">
         <StudioHeader
           studioMode={studioMode}
           onSelectStudioMode={setStudioMode}

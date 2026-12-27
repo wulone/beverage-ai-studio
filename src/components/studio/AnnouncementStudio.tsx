@@ -818,7 +818,7 @@ export function AnnouncementStudio({
     async function init() {
       try {
         const [logoRes, driveStatusRes, saved] = await Promise.all([
-          fetch("/api/brand-assets", { cache: "no-store" }),
+          fetch("/api/brand-assets", { cache: "no-store" }).catch(() => null),
           fetch("/api/auth/google/status", { cache: "no-store" }).catch(
             () => null
           ),
@@ -829,7 +829,7 @@ export function AnnouncementStudio({
           setCalendarRec(holidayRec);
         }
 
-        if (!cancelled && logoRes.ok) {
+        if (!cancelled && logoRes?.ok) {
           const data = (await logoRes.json()) as BrandAssetsListResponse;
           setBrandLogos(data.logos ?? {});
         }
