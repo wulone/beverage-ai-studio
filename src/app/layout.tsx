@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
+import { ApiModeProvider } from "@/lib/ai/api-mode";
 import { UiLocaleProvider } from "@/lib/i18n/ui-locale";
 import "./globals.css";
 
@@ -38,7 +39,9 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <UiLocaleProvider>{children}</UiLocaleProvider>
+          <ApiModeProvider>
+            <UiLocaleProvider>{children}</UiLocaleProvider>
+          </ApiModeProvider>
         </ThemeProvider>
       </body>
     </html>

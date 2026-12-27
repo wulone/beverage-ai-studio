@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { API_MODE_HEADER, getStoredApiMode } from "@/lib/ai/api-mode";
 import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
@@ -135,8 +136,12 @@ export function Step2DrinkName({ studio }: Step2DrinkNameProps) {
         }
       }
 
+      const apiMode = getStoredApiMode();
+      formData.append("apiMode", apiMode);
+
       const res = await fetch("/api/ai/suggest-name", {
         method: "POST",
+        headers: { [API_MODE_HEADER]: apiMode },
         body: formData,
       });
 

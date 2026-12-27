@@ -8,6 +8,7 @@ import {
   extractTextFromResponse,
   getGeminiClient,
   getTextModelCandidates,
+  resolveApiModeFromRequest,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
 import { buildCopywritingPrompt } from "@/lib/ai/prompts";
@@ -17,6 +18,7 @@ export const maxDuration = 300;
 
 const CopywritingRequestSchema = z
   .object({
+    apiMode: z.enum(["free", "paid"]).optional(),
     mode: z.enum(["translate", "generate"]),
     drinkName: z.string().default(""),
     ingredients: z.string().default(""),
@@ -65,13 +67,15 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const validated: CopywritingRequest = CopywritingRequestSchema.parse(rawBody);
+    const parsedInput = CopywritingRequestSchema.parse(rawBody);
+    const apiMode = resolveApiModeFromRequest(req, parsedInput.apiMode);
+    const validated: CopywritingRequest = parsedInput;
     const promptText = buildCopywritingPrompt(validated);
 
-    const ai = getGeminiClient();
+    const ai = getGeminiClient(apiMode);
 
     const { result: response } = await withModelFallback(
-      getTextModelCandidates(),
+      getTextModelCandidates(apiMode),
       (model) =>
         ai.models.generateContent({
           model,

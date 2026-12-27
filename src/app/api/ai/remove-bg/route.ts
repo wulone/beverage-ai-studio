@@ -12,6 +12,7 @@ import {
   getGeminiClient,
   getImageModelCandidates,
   getTextModelCandidates,
+  resolveApiModeFromRequest,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
 import { removeChromaBackgroundTo4kPng } from "@/lib/ai/image-utils";
@@ -31,6 +32,7 @@ const CutoutRevisionTranslationSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
+    const apiMode = resolveApiModeFromRequest(req, formData.get("apiMode"));
     const imageEntry = formData.get("image");
     const productCategory = parseProductCategory(
       String(formData.get("productCategory") ?? "auto")
@@ -49,7 +51,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const ai = getGeminiClient();
+    const ai = getGeminiClient(apiMode);
 
     // Auto-translate Traditional Chinese (or non-ASCII) cutout revision instructions
     // into crisp English before passing them to the image cutout model.
@@ -57,7 +59,7 @@ export async function POST(req: NextRequest) {
     if (revisionInstruction.length > 0) {
       if (containsNonAscii(revisionInstruction)) {
         const { result: translationResponse } = await withModelFallback(
-          getTextModelCandidates(),
+          getTextModelCandidates(apiMode),
           (model) =>
             ai.models.generateContent({
               model,
@@ -100,7 +102,7 @@ export async function POST(req: NextRequest) {
     > = [{ inlineData: rawInlineData }, { text: promptUsedEn }];
 
     const { result: response } = await withModelFallback(
-      getImageModelCandidates(),
+      getImageModelCandidates(apiMode),
       (model) =>
         ai.models.generateContent({
           model,

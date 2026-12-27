@@ -83,6 +83,7 @@ import {
   saveAnnouncementState,
   saveMediaBlob,
 } from "@/lib/storage/workspace-db";
+import { API_MODE_HEADER, getStoredApiMode } from "@/lib/ai/api-mode";
 import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import {
@@ -1289,11 +1290,16 @@ export function AnnouncementStudio({
     setStudioError(null);
     try {
       const lang = normalizePosterLanguage(state.displayLanguage);
+      const apiMode = getStoredApiMode();
       const res = await fetch("/api/announcement/auto-fill", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          [API_MODE_HEADER]: apiMode,
+        },
         cache: "no-store",
         body: JSON.stringify({
+          apiMode,
           customScenePrompt: promptText,
           selectedPaletteHex: state.selectedPaletteHex,
           displayLanguage: lang,
@@ -1408,11 +1414,16 @@ export function AnnouncementStudio({
     setIsPolishing(true);
     setStudioError(null);
     try {
+      const apiMode = getStoredApiMode();
       const res = await fetch("/api/announcement/polish-copy", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          [API_MODE_HEADER]: apiMode,
+        },
         cache: "no-store",
         body: JSON.stringify({
+          apiMode,
           illustrationTheme: state.illustrationTheme,
           customScenePrompt: state.customScenePrompt,
           category: state.category,
@@ -1492,11 +1503,16 @@ export function AnnouncementStudio({
       setCopySyncMessage(`Syncing from ${srcLabel.zh} → ${targetLabels}…`);
 
       try {
+        const apiMode = getStoredApiMode();
         const res = await fetch("/api/announcement/sync-copy", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            [API_MODE_HEADER]: apiMode,
+          },
           cache: "no-store",
           body: JSON.stringify({
+            apiMode,
             sourceLang,
             fields: fieldsToSend,
             context: readAllCopyFieldsForLang(currentDraft, sourceLang),
@@ -2113,8 +2129,12 @@ export function AnnouncementStudio({
         }
       }
 
+      const apiMode = getStoredApiMode();
+      formData.append("apiMode", apiMode);
+
       const res = await fetch("/api/announcement/generate-bg", {
         method: "POST",
+        headers: { [API_MODE_HEADER]: apiMode },
         body: formData,
         cache: "no-store",
       });

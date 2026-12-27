@@ -18,6 +18,7 @@ import {
   getGeminiClient,
   getTextModelCandidates,
   getVideoModelCandidates,
+  resolveApiModeFromRequest,
   withModelFallback,
   withRetry,
 } from "@/lib/ai/gemini-client";
@@ -702,9 +703,10 @@ export async function POST(req: NextRequest) {
           .map((r) => r.data)
       : [];
 
+    const apiMode = resolveApiModeFromRequest(req, formData.get("apiMode"));
     let apiKey: string | null = null;
     try {
-      apiKey = getGeminiApiKey();
+      apiKey = getGeminiApiKey(apiMode);
     } catch {
       apiKey = null;
     }
@@ -713,9 +715,9 @@ export async function POST(req: NextRequest) {
     let drinkNameEn = drinkName || "Signature Craft Product";
     if (apiKey && drinkName && containsNonAscii(drinkName)) {
       try {
-        const ai = getGeminiClient();
+        const ai = getGeminiClient(apiMode);
         const { result: normResponse } = await withModelFallback(
-          getTextModelCandidates(),
+          getTextModelCandidates(apiMode),
           (model) =>
             ai.models.generateContent({
               model,
@@ -746,9 +748,9 @@ export async function POST(req: NextRequest) {
       if (containsNonAscii(motionDirectionInput)) {
         if (apiKey) {
           try {
-            const ai = getGeminiClient();
+            const ai = getGeminiClient(apiMode);
             const { result: transResponse } = await withModelFallback(
-              getTextModelCandidates(),
+              getTextModelCandidates(apiMode),
               (model) =>
                 ai.models.generateContent({
                   model,
@@ -794,18 +796,22 @@ export async function POST(req: NextRequest) {
       productCategory,
     });
 
-    // 1. Try Google AI Studio Veo first if GEMINI_API_KEY has Veo models available.
+    // 1. In Paid mode, try Google AI Studio Veo first if GEMINI_API_KEY_PAID has Veo enabled.
+    //    In Free mode, Veo is paid-only so we route straight to FFmpeg Commercial Motion Studio.
     let fallbackReason: string | undefined;
 
-    if (!apiKey) {
+    if (apiMode === "free") {
       fallbackReason =
-        "GEMINI_API_KEY is not configured; rendered with FFmpeg Commercial Motion Studio.";
+        "Free Testing Mode active — Veo is paid-only, rendered smoothly via built-in FFmpeg Commercial Motion Studio.";
+    } else if (!apiKey) {
+      fallbackReason =
+        "GEMINI_API_KEY_PAID is not configured; rendered with FFmpeg Commercial Motion Studio.";
     } else {
       const discovery = await discoverAvailableVeoModels(apiKey);
       if (discovery.availableModels.length === 0) {
         fallbackReason =
           discovery.reason ||
-          "Veo video models are not enabled on this Google AI Studio API key.";
+          "Veo video models are not enabled on GEMINI_API_KEY_PAID.";
       } else {
         try {
           const firstFrame = await cropMasterToVideoFirstFramePng(

@@ -35,6 +35,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
+import { API_MODE_HEADER, getStoredApiMode } from "@/lib/ai/api-mode";
 import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
@@ -204,10 +205,13 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
             type: rawBlob.type || item.mimeType || "image/png",
           })
         );
+        const apiMode = getStoredApiMode();
         formData.append("productCategory", state.productCategory ?? "auto");
+        formData.append("apiMode", apiMode);
 
         const res = await fetch("/api/ai/remove-bg", {
           method: "POST",
+          headers: { [API_MODE_HEADER]: apiMode },
           body: formData,
           cache: "no-store",
         });
@@ -353,7 +357,9 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
             type: rawBlob.type || item.mimeType || "image/png",
           })
         );
+        const apiMode = getStoredApiMode();
         formData.append("productCategory", state.productCategory ?? "auto");
+        formData.append("apiMode", apiMode);
 
         const trimmedInstruction = refineInstruction.trim();
         if (trimmedInstruction) {
@@ -365,6 +371,7 @@ export function Step1UploadCutout({ studio }: Step1UploadCutoutProps) {
           `/api/ai/remove-bg?t=${encodeURIComponent(revisionNonce)}`,
           {
             method: "POST",
+            headers: { [API_MODE_HEADER]: apiMode },
             body: formData,
             cache: "no-store",
           }

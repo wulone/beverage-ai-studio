@@ -38,51 +38,109 @@ export class GeminiApiError extends Error {
   }
 }
 
-let cachedClient: GoogleGenAI | null = null;
-let cachedApiKey: string | null = null;
+export type GeminiApiMode = "free" | "paid";
+
+export const DEFAULT_GEMINI_API_MODE: GeminiApiMode = "free";
+export const API_MODE_HEADER = "x-gemini-api-mode";
+
+export function parseApiMode(raw?: unknown): GeminiApiMode {
+  if (typeof raw === "string" && raw.trim().toLowerCase() === "paid") {
+    return "paid";
+  }
+  return "free";
+}
 
 /**
- * Reads and validates `GEMINI_API_KEY` from the server environment.
- * Throws a structured HTTP 503 GeminiApiError if missing so the UI
- * can render a clear configuration banner instead of an unhandled crash.
+ * Resolves `apiMode` ("free" | "paid") from explicit request body/form field first,
+ * then `x-gemini-api-mode` request header, defaulting safely to `"free"`.
+ * Strictly ignores any client-supplied API key values.
  */
-export function getGeminiApiKey(): string {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+export function resolveApiModeFromRequest(
+  req: Request,
+  bodyApiMode?: unknown
+): GeminiApiMode {
+  if (typeof bodyApiMode === "string" && bodyApiMode.trim().length > 0) {
+    return parseApiMode(bodyApiMode);
+  }
+  const headerMode = req.headers.get(API_MODE_HEADER);
+  if (headerMode && headerMode.trim().length > 0) {
+    return parseApiMode(headerMode);
+  }
+  return DEFAULT_GEMINI_API_MODE;
+}
+
+const clientCache = new Map<
+  GeminiApiMode,
+  { apiKey: string; client: GoogleGenAI }
+>();
+
+function readEnvKeyForMode(mode: GeminiApiMode): string | undefined {
+  const envName =
+    mode === "paid" ? "GEMINI_API_KEY_PAID" : "GEMINI_API_KEY_FREE";
+  const value = process.env[envName]?.trim();
+  return value || undefined;
+}
+
+export function hasGeminiApiKey(mode: GeminiApiMode = "free"): boolean {
+  return Boolean(readEnvKeyForMode(mode));
+}
+
+export function getApiModeConfigStatus(): {
+  freeConfigured: boolean;
+  paidConfigured: boolean;
+} {
+  return {
+    freeConfigured: hasGeminiApiKey("free"),
+    paidConfigured: hasGeminiApiKey("paid"),
+  };
+}
+
+/**
+ * Reads and validates `GEMINI_API_KEY_FREE` or `GEMINI_API_KEY_PAID` strictly
+ * from server environment variables based on `apiMode`.
+ * Never reads client-supplied keys and never falls back to a legacy single key.
+ */
+export function getGeminiApiKey(mode: GeminiApiMode = "free"): string {
+  const normalizedMode = parseApiMode(mode);
+  const envName =
+    normalizedMode === "paid" ? "GEMINI_API_KEY_PAID" : "GEMINI_API_KEY_FREE";
+  const apiKey = readEnvKeyForMode(normalizedMode);
   if (!apiKey) {
     throw new GeminiApiError({
-      message:
-        "GEMINI_API_KEY is not configured. Please add GEMINI_API_KEY to your .env.local file and restart the server.",
+      message: `${envName} is not configured on the server for "${normalizedMode}" mode. Please set ${envName} in your server .env file and restart the service.`,
       status: 503,
       retryable: false,
       code: "MISSING_API_KEY",
-      details:
-        "Required environment variable GEMINI_API_KEY is missing or empty.",
+      details: `Required environment variable ${envName} is missing or empty.`,
     });
   }
   return apiKey;
 }
 
 /**
- * Returns a configured GoogleGenAI client initialized from `process.env.GEMINI_API_KEY`.
+ * Returns a mode-isolated GoogleGenAI client initialized strictly from
+ * `process.env.GEMINI_API_KEY_FREE` (mode="free") or
+ * `process.env.GEMINI_API_KEY_PAID` (mode="paid").
  */
-export function getGeminiClient(): GoogleGenAI {
-  const apiKey = getGeminiApiKey();
-  if (!cachedClient || cachedApiKey !== apiKey) {
-    cachedClient = new GoogleGenAI({ apiKey });
-    cachedApiKey = apiKey;
+export function getGeminiClient(mode: GeminiApiMode = "free"): GoogleGenAI {
+  const normalizedMode = parseApiMode(mode);
+  const apiKey = getGeminiApiKey(normalizedMode);
+  const cached = clientCache.get(normalizedMode);
+  if (!cached || cached.apiKey !== apiKey) {
+    const client = new GoogleGenAI({ apiKey });
+    clientCache.set(normalizedMode, { apiKey, client });
+    return client;
   }
-  return cachedClient;
+  return cached.client;
 }
 
-export const DEFAULT_TEXT_MODEL = "gemini-3.5-flash-lite";
-export const DEFAULT_IMAGE_MODEL = "gemini-2.5-flash-image";
+export const DEFAULT_FREE_TEXT_MODEL = "gemini-2.5-flash";
+export const DEFAULT_PAID_TEXT_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_TEXT_MODEL = DEFAULT_PAID_TEXT_MODEL;
+export const DEFAULT_FREE_IMAGE_MODEL = "gemini-2.5-flash-image";
+export const DEFAULT_PAID_IMAGE_MODEL = "gemini-nano-banana-3";
+export const DEFAULT_IMAGE_MODEL = DEFAULT_FREE_IMAGE_MODEL;
 export const DEFAULT_VIDEO_MODEL = "veo-3.0-generate-001";
-
-const DEPRECATED_TEXT_MODEL_MAP: Record<string, string> = {
-  "gemini-2.5-flash": DEFAULT_TEXT_MODEL,
-  "gemini-2.5-pro": "gemini-3.8-flash",
-  "gemini-2.0-flash": DEFAULT_TEXT_MODEL,
-};
 
 const DEPRECATED_VIDEO_MODEL_MAP: Record<string, string> = {
   "veo-3.1-generate-preview": DEFAULT_VIDEO_MODEL,
@@ -90,11 +148,11 @@ const DEPRECATED_VIDEO_MODEL_MAP: Record<string, string> = {
   "veo-3.1-lite-generate-preview": "veo-3.0-fast-generate-001",
 };
 
-function dedupeModels(models: string[]): string[] {
+function dedupeModels(models: Array<string | undefined>): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const m of models) {
-    const clean = m.trim();
+    const clean = (m ?? "").trim();
     if (clean && !seen.has(clean)) {
       seen.add(clean);
       out.push(clean);
@@ -103,32 +161,78 @@ function dedupeModels(models: string[]): string[] {
   return out;
 }
 
-export function getTextModel(): string {
-  const raw = process.env.GEMINI_TEXT_MODEL?.trim();
-  if (!raw) return DEFAULT_TEXT_MODEL;
-  return DEPRECATED_TEXT_MODEL_MAP[raw] ?? raw;
+export function getTextModel(mode: GeminiApiMode = "free"): string {
+  if (mode === "free") {
+    return (
+      process.env.GEMINI_TEXT_MODEL_FREE?.trim() || DEFAULT_FREE_TEXT_MODEL
+    );
+  }
+  return (
+    process.env.GEMINI_TEXT_MODEL_PAID?.trim() ||
+    process.env.GEMINI_TEXT_MODEL?.trim() ||
+    DEFAULT_PAID_TEXT_MODEL
+  );
 }
 
-export function getTextModelCandidates(): string[] {
+/**
+ * Mode-aware text/reasoning model candidates:
+ * - Free mode: strictly lightweight free-tier flash models (`gemini-2.5-flash` first,
+ *   with automatic 404 fallback to `gemini-2.5-flash-lite` / `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`).
+ * - Paid mode: full production flash models (`gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-2.5-flash`).
+ */
+export function getTextModelCandidates(mode: GeminiApiMode = "free"): string[] {
+  if (mode === "free") {
+    return dedupeModels([
+      process.env.GEMINI_TEXT_MODEL_FREE,
+      DEFAULT_FREE_TEXT_MODEL,
+      "gemini-2.5-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+    ]);
+  }
   return dedupeModels([
-    getTextModel(),
-    DEFAULT_TEXT_MODEL,
+    process.env.GEMINI_TEXT_MODEL_PAID,
+    process.env.GEMINI_TEXT_MODEL,
+    DEFAULT_PAID_TEXT_MODEL,
     "gemini-3.8-flash",
+    "gemini-2.5-flash",
     "gemini-3.1-flash-lite",
   ]);
 }
 
-export function getImageModel(): string {
-  return process.env.GEMINI_IMAGE_MODEL?.trim() || DEFAULT_IMAGE_MODEL;
+export function getImageModel(mode: GeminiApiMode = "free"): string {
+  if (mode === "free") {
+    return (
+      process.env.GEMINI_IMAGE_MODEL_FREE?.trim() || DEFAULT_FREE_IMAGE_MODEL
+    );
+  }
+  return (
+    process.env.GEMINI_IMAGE_MODEL_PAID?.trim() ||
+    process.env.GEMINI_IMAGE_MODEL?.trim() ||
+    DEFAULT_PAID_IMAGE_MODEL
+  );
 }
 
-export function getImageModelCandidates(): string[] {
+/**
+ * Mode-aware image generation/editing model candidates:
+ * - Free mode: lightweight flash-image models only (avoids paid-only pro image tiers).
+ * - Paid mode: full commercial high-res image models (Nano Banana 3 / 3 Pro Image + fallbacks).
+ */
+export function getImageModelCandidates(mode: GeminiApiMode = "free"): string[] {
+  if (mode === "free") {
+    return dedupeModels([
+      process.env.GEMINI_IMAGE_MODEL_FREE,
+      DEFAULT_FREE_IMAGE_MODEL,
+      "gemini-3.1-flash-image",
+    ]);
+  }
   return dedupeModels([
-    getImageModel(),
-    DEFAULT_IMAGE_MODEL,
-    "gemini-nano-banana-3",
-    "gemini-nano-banana-2.1",
+    process.env.GEMINI_IMAGE_MODEL_PAID,
+    process.env.GEMINI_IMAGE_MODEL,
+    DEFAULT_PAID_IMAGE_MODEL,
     "gemini-3-pro-image",
+    "gemini-2.5-flash-image",
+    "gemini-nano-banana-2.1",
     "gemini-3.1-flash-image",
   ]);
 }
@@ -139,7 +243,16 @@ export function getVideoModel(): string {
   return DEPRECATED_VIDEO_MODEL_MAP[raw] ?? raw;
 }
 
-export function getVideoModelCandidates(): string[] {
+/**
+ * Mode-aware Veo video generation model candidates:
+ * - Free mode: returns `[]` because Veo is paid-tier only (video route uses built-in
+ *   FFmpeg Commercial Motion Studio seamlessly in Free mode without triggering 403/404 errors).
+ * - Paid mode: returns full Veo 3.0 / 2.0 video generation models.
+ */
+export function getVideoModelCandidates(mode: GeminiApiMode = "paid"): string[] {
+  if (mode === "free") {
+    return [];
+  }
   return dedupeModels([
     getVideoModel(),
     DEFAULT_VIDEO_MODEL,
@@ -596,7 +709,7 @@ export function errorToApiResponse(
     return NextResponse.json<ApiErrorPayload>(
       {
         error:
-          "Google AI authentication failed. Please verify your GEMINI_API_KEY and enabled API permissions.",
+          "Google AI authentication failed. Please verify your GEMINI_API_KEY_FREE / GEMINI_API_KEY_PAID in server .env and enabled API permissions.",
         details: rawMessage,
         retryable: false,
         code: "AUTH_ERROR",

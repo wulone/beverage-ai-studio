@@ -6,6 +6,7 @@ import {
   Aperture,
   CheckCircle2,
   CloudUpload,
+  Crown,
   CupSoda,
   Database,
   FolderArchive,
@@ -14,6 +15,7 @@ import {
   Megaphone,
   Moon,
   RotateCcw,
+  Sparkles,
   Sun,
   Trash2,
 } from "lucide-react";
@@ -28,6 +30,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { useApiMode } from "@/lib/ai/api-mode";
 import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { formatBytes } from "@/lib/storage/workspace-db";
 import { cn } from "@/lib/utils";
@@ -65,6 +68,7 @@ export function StudioHeader({
 }: StudioHeaderProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const { locale, setLocale, tx } = useUiLocale();
+  const { apiMode, setApiMode, keyStatus } = useApiMode();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
 
@@ -268,6 +272,62 @@ export function StudioHeader({
               </>
             )}
           </Button>
+
+          {/* Gemini API Mode Switcher: Free Testing (Default) vs. Paid Production */}
+          <div
+            className="inline-flex h-9 items-center rounded-lg border border-border/80 bg-muted/60 p-0.5 shadow-2xs"
+            role="group"
+            aria-label={tx(
+              "切換 Gemini API 免費／付費模式",
+              "Switch Gemini API Free / Paid Mode"
+            )}
+            title={
+              apiMode === "paid"
+                ? tx(
+                    `目前：付費正式模式 (Paid · GEMINI_API_KEY_PAID${keyStatus?.paidConfigured === false ? " 未設定" : " 已就緒"}) — 啟用高畫質商業生圖與 Veo 影音模型`,
+                    `Active: Paid Production Mode (GEMINI_API_KEY_PAID${keyStatus?.paidConfigured === false ? " missing" : " ready"}) — full commercial image & Veo video models`
+                  )
+                : tx(
+                    `目前：免費測試模式 (Free · GEMINI_API_KEY_FREE${keyStatus?.freeConfigured === false ? " 未設定" : " 已就緒"}) — 使用輕量免費層模型 (gemini-2.5-flash)`,
+                    `Active: Free Testing Mode (GEMINI_API_KEY_FREE${keyStatus?.freeConfigured === false ? " missing" : " ready"}) — lightweight free-tier models (gemini-2.5-flash)`
+                  )
+            }
+          >
+            <button
+              type="button"
+              onClick={() => setApiMode("free")}
+              aria-pressed={apiMode === "free"}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition-all cursor-pointer",
+                apiMode === "free"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Sparkles className="size-3 shrink-0" />
+              <span className="hidden lg:inline">
+                {tx("免費測試 (Free)", "Free")}
+              </span>
+              <span className="lg:hidden">{tx("免費", "Free")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setApiMode("paid")}
+              aria-pressed={apiMode === "paid"}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold transition-all cursor-pointer",
+                apiMode === "paid"
+                  ? "bg-amber-500 text-white shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Crown className="size-3 shrink-0" />
+              <span className="hidden lg:inline">
+                {tx("付費正式 (Paid)", "Paid")}
+              </span>
+              <span className="lg:hidden">{tx("付費", "Paid")}</span>
+            </button>
+          </div>
 
           {/* UI Language Switcher: 繁體中文 / English */}
           <div

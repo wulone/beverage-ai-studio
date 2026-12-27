@@ -8,6 +8,7 @@ import {
   fileToInlineData,
   getGeminiClient,
   getTextModelCandidates,
+  resolveApiModeFromRequest,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
 import {
@@ -36,6 +37,7 @@ const AtmosphereOutputSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
+    const apiMode = resolveApiModeFromRequest(req, formData.get("apiMode"));
     const imageEntry = formData.get("image");
     const drinkName = String(formData.get("drinkName") ?? "").trim();
     const ingredients = String(formData.get("ingredients") ?? "").trim();
@@ -72,10 +74,10 @@ export async function POST(req: NextRequest) {
     });
     parts.push({ text: promptText });
 
-    const ai = getGeminiClient();
+    const ai = getGeminiClient(apiMode);
 
     const { result: response } = await withModelFallback(
-      getTextModelCandidates(),
+      getTextModelCandidates(apiMode),
       (model) =>
         ai.models.generateContent({
           model,

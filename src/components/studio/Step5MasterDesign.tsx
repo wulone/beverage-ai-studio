@@ -42,6 +42,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
+import { API_MODE_HEADER, getStoredApiMode } from "@/lib/ai/api-mode";
 import { useUiLocale } from "@/lib/i18n/ui-locale";
 import {
   KAWAII_HYBRID_PRESET,
@@ -386,8 +387,12 @@ export function Step5MasterDesign({ studio }: Step5MasterDesignProps) {
         formData.append("revisionInstruction", effectiveRevisionText);
       }
 
+      const apiMode = getStoredApiMode();
+      formData.append("apiMode", apiMode);
+
       const res = await fetch("/api/ai/generate-master", {
         method: "POST",
+        headers: { [API_MODE_HEADER]: apiMode },
         body: formData,
       });
 

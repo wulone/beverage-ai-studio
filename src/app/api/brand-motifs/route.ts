@@ -5,6 +5,8 @@ import {
   extractTextFromResponse,
   getGeminiClient,
   getTextModelCandidates,
+  hasGeminiApiKey,
+  resolveApiModeFromRequest,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
 import {
@@ -17,6 +19,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const CreateMotifRequestSchema = z.object({
+  apiMode: z.enum(["free", "paid"]).optional(),
   input: z
     .string()
     .trim()
@@ -80,6 +83,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { input, emoji: requestedEmoji, category } = parsed.data;
+    const apiMode = resolveApiModeFromRequest(req, parsed.data.apiMode);
 
     let labelZh = input.slice(0, 32);
     let labelEn = input.slice(0, 48);
@@ -89,9 +93,9 @@ export async function POST(req: NextRequest) {
     let promptFragmentEn = `charming commercial-poster illustration of ${input}, harmonized cleanly with the active art style along the outer framing edges or around the hero product (strictly NO garbled text or brand logos)`;
 
     // Use Gemini to enrich into clean bilingual labels + vivid English visual prompt
-    if (process.env.GEMINI_API_KEY?.trim()) {
+    if (hasGeminiApiKey(apiMode)) {
       try {
-        const ai = getGeminiClient();
+        const ai = getGeminiClient(apiMode);
         const prompt = [
           "You are an art director for GOTCHA Drinks & Dessert (a cozy, playful craft boba tea & dim sum/bakery brand in Orlando, FL; brand teal #4E8D7C, terracotta #D97A4A, warm cream #F7F4EB).",
           `The user wants to pre-build a reusable illustrated character or visual element for future marketing posters and announcements: "${input}"`,
@@ -108,7 +112,7 @@ export async function POST(req: NextRequest) {
         ].join("\n");
 
         const rawJson = await withModelFallback(
-          getTextModelCandidates(),
+          getTextModelCandidates(apiMode),
           async (model) => {
             const response = await ai.models.generateContent({
               model,

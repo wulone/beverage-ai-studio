@@ -29,6 +29,7 @@ import {
   KAWAII_HYBRID_PRESET,
   isKawaiiHybridStyleText,
 } from "@/lib/ai/prompts";
+import { API_MODE_HEADER, getStoredApiMode } from "@/lib/ai/api-mode";
 import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
@@ -156,8 +157,12 @@ export function Step3Atmosphere({ studio }: Step3AtmosphereProps) {
         }
       }
 
+      const apiMode = getStoredApiMode();
+      formData.append("apiMode", apiMode);
+
       const res = await fetch("/api/ai/atmosphere", {
         method: "POST",
+        headers: { [API_MODE_HEADER]: apiMode },
         body: formData,
       });
 

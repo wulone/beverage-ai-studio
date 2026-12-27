@@ -16,6 +16,7 @@ import {
   getGeminiClient,
   getImageModelCandidates,
   getTextModelCandidates,
+  resolveApiModeFromRequest,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
 import { resizeTo4kSquareMasterPng } from "@/lib/ai/image-utils";
@@ -157,7 +158,8 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const ai = getGeminiClient();
+    const apiMode = resolveApiModeFromRequest(req, formData.get("apiMode"));
+    const ai = getGeminiClient(apiMode);
 
     // Ensure 100% pure English art direction before calling the image generation model.
     let drinkNameEn = drinkName;
@@ -175,7 +177,7 @@ export async function POST(req: NextRequest) {
       });
 
       const { result: dirResponse } = await withModelFallback(
-        getTextModelCandidates(),
+        getTextModelCandidates(apiMode),
         (model) =>
           ai.models.generateContent({
             model,
@@ -230,7 +232,7 @@ export async function POST(req: NextRequest) {
       });
 
       const { result: normResponse } = await withModelFallback(
-        getTextModelCandidates(),
+        getTextModelCandidates(apiMode),
         (model) =>
           ai.models.generateContent({
             model,
@@ -254,7 +256,7 @@ export async function POST(req: NextRequest) {
     // CRITICAL FIX: ALWAYS generate from the clean, background-free 4K transparent cutout ONLY.
     const cutoutData = await fileToInlineData(cutoutEntry, "cutoutImage");
 
-    const imageModelCandidates = getImageModelCandidates();
+    const imageModelCandidates = getImageModelCandidates(apiMode);
     const variantStyles: readonly MasterVariantStyleSpec[] =
       mode === "revise" && revisionVariantStyles
         ? revisionVariantStyles

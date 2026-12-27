@@ -12,6 +12,7 @@ import {
   extractTextFromResponse,
   getGeminiClient,
   getTextModelCandidates,
+  resolveApiModeFromRequest,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
 import { buildVideoDirectionPrompt } from "@/lib/ai/prompts";
@@ -20,6 +21,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const VideoDirectionRequestSchema = z.object({
+  apiMode: z.enum(["free", "paid"]).optional(),
   drinkName: z.string().default(""),
   ingredients: z.string().default(""),
   atmosphereEn: z.string().default(""),
@@ -76,11 +78,12 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const ai = getGeminiClient();
+    const apiMode = resolveApiModeFromRequest(req, parsedReq.data.apiMode);
+    const ai = getGeminiClient(apiMode);
     const prompt = buildVideoDirectionPrompt(parsedReq.data);
 
     const { result: response } = await withModelFallback(
-      getTextModelCandidates(),
+      getTextModelCandidates(apiMode),
       (model) =>
         ai.models.generateContent({
           model,

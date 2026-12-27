@@ -36,6 +36,7 @@ import {
   resolveActiveSocialCaption,
   resolveExportProductTitle,
 } from "@/lib/studio/language-utils";
+import { API_MODE_HEADER, getStoredApiMode } from "@/lib/ai/api-mode";
 import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import type { StudioController } from "@/hooks/useStudioState";
@@ -98,10 +99,14 @@ export function Step4Copywriting({ studio }: Step4CopywritingProps) {
             : state.detectedProductCategory ?? "auto",
       };
 
+      const apiMode = getStoredApiMode();
       const res = await fetch("/api/ai/copywriting", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        headers: {
+          "Content-Type": "application/json",
+          [API_MODE_HEADER]: apiMode,
+        },
+        body: JSON.stringify({ ...payload, apiMode }),
       });
 
       if (!res.ok) {

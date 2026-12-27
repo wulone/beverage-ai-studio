@@ -36,6 +36,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { base64ToBlob } from "@/lib/storage/workspace-db";
+import { API_MODE_HEADER, getStoredApiMode } from "@/lib/ai/api-mode";
 import { useUiLocale } from "@/lib/i18n/ui-locale";
 import {
   getPromoLanguageTag,
@@ -240,11 +241,16 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
     setIsDirecting(true);
     setDirectorError(null);
     try {
+      const apiMode = getStoredApiMode();
       const res = await fetch("/api/ai/video-direction", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          [API_MODE_HEADER]: apiMode,
+        },
         cache: "no-store",
         body: JSON.stringify({
+          apiMode,
           drinkName: state.drinkName.trim() || "Signature Craft Product",
           ingredients: state.ingredients.trim(),
           atmosphereEn:
@@ -356,10 +362,14 @@ export function Step6VideoGen({ studio }: Step6VideoGenProps) {
         formData.append("preferredSpriteThemes", suggestedSprites.join(","));
       }
 
+      const apiMode = getStoredApiMode();
+      formData.append("apiMode", apiMode);
+
       const res = await fetch(
         `/api/ai/generate-video?s=${encodeURIComponent(String(freshSeed))}`,
         {
           method: "POST",
+          headers: { [API_MODE_HEADER]: apiMode },
           body: formData,
           cache: "no-store",
         }

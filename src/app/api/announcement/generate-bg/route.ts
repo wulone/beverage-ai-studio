@@ -17,6 +17,7 @@ import {
   getGeminiClient,
   getImageModelCandidates,
   getTextModelCandidates,
+  resolveApiModeFromRequest,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
 import { resizeTo4kSquareMasterPng } from "@/lib/ai/image-utils";
@@ -377,7 +378,8 @@ export async function POST(req: NextRequest): Promise<Response> {
       formData.get("baseSurfaceTone") ?? "light"
     ).trim();
 
-    const ai = getGeminiClient();
+    const apiMode = resolveApiModeFromRequest(req, formData.get("apiMode"));
+    const ai = getGeminiClient(apiMode);
 
     let translatedRevisionEn: string | undefined;
     let resolvedBgPromptEn = bgPromptEnInput;
@@ -390,7 +392,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
     if (customSceneRaw) {
       const { result: sceneRes } = await withModelFallback(
-        getTextModelCandidates(),
+        getTextModelCandidates(apiMode),
         (model) =>
           ai.models.generateContent({
             model,
@@ -428,7 +430,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
     } else if (needsOtherTranslation) {
       const { result: normRes } = await withModelFallback(
-        getTextModelCandidates(),
+        getTextModelCandidates(apiMode),
         (model) =>
           ai.models.generateContent({
             model,
@@ -520,7 +522,7 @@ export async function POST(req: NextRequest): Promise<Response> {
         parts.push({ text: promptEn });
 
         const { result: response } = await withModelFallback(
-          getImageModelCandidates(),
+          getImageModelCandidates(apiMode),
           (model) =>
             ai.models.generateContent({
               model,

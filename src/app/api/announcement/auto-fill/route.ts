@@ -16,6 +16,7 @@ import {
   extractTextFromResponse,
   getGeminiClient,
   getTextModelCandidates,
+  resolveApiModeFromRequest,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
 
@@ -23,6 +24,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 const AutoFillRequestSchema = z.object({
+  apiMode: z.enum(["free", "paid"]).optional(),
   customScenePrompt: z
     .string()
     .trim()
@@ -137,9 +139,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       ),
     ].join("\n\n");
 
-    const ai = getGeminiClient();
+    const apiMode = resolveApiModeFromRequest(req, parsedReq.data.apiMode);
+    const ai = getGeminiClient(apiMode);
     const { result: response } = await withModelFallback(
-      getTextModelCandidates(),
+      getTextModelCandidates(apiMode),
       (model) =>
         ai.models.generateContent({
           model,

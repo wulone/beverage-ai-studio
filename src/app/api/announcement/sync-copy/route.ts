@@ -16,6 +16,7 @@ import {
   extractTextFromResponse,
   getGeminiClient,
   getTextModelCandidates,
+  resolveApiModeFromRequest,
   withModelFallback,
 } from "@/lib/ai/gemini-client";
 
@@ -30,6 +31,7 @@ const PartialFieldsSchema = z.object({
 });
 
 const SyncCopyRequestSchema = z.object({
+  apiMode: z.enum(["free", "paid"]).optional(),
   sourceLang: z.enum(["en", "es", "zh-TW"]),
   fields: PartialFieldsSchema,
   context: PartialFieldsSchema.optional(),
@@ -41,9 +43,9 @@ const SyncCopyModelOutputSchema = z.object({
 
 /**
  * POST /api/announcement/sync-copy
- * Uses Gemini (gemini-3.5-flash-lite) to translate edited Trilingual Poster Copy
- * Bank fields from one source language (`en`, `es`, or `zh-TW`) into the other
- * two languages with natural US-hospitality storefront phrasing.
+ * Uses Gemini (free or paid tier based on `apiMode`) to translate edited
+ * Trilingual Poster Copy Bank fields from one source language (`en`, `es`, or `zh-TW`)
+ * into the other two languages with natural US-hospitality storefront phrasing.
  */
 export async function POST(req: NextRequest): Promise<Response> {
   try {
@@ -61,6 +63,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     }
 
     const { sourceLang, fields, context } = parsedReq.data;
+    const apiMode = resolveApiModeFromRequest(req, parsedReq.data.apiMode);
 
     const syncedFields: CopyBankField[] = COPY_BANK_FIELDS.filter(
       (key) => typeof fields[key] === "string"
@@ -110,9 +113,9 @@ export async function POST(req: NextRequest): Promise<Response> {
       context,
     });
 
-    const ai = getGeminiClient();
+    const ai = getGeminiClient(apiMode);
     const { result: response } = await withModelFallback(
-      getTextModelCandidates(),
+      getTextModelCandidates(apiMode),
       (model) =>
         ai.models.generateContent({
           model,

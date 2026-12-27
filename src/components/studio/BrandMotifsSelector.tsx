@@ -28,6 +28,7 @@ import {
   type GotchaIllustrationMotifId,
   type GotchaMotifCategory,
 } from "@/lib/brand/illustration-motifs";
+import { API_MODE_HEADER, getStoredApiMode } from "@/lib/ai/api-mode";
 import { useUiLocale } from "@/lib/i18n/ui-locale";
 import { cn } from "@/lib/utils";
 import type { AnnouncementIllustrationTheme } from "@/types/announcement";
@@ -157,11 +158,16 @@ export function BrandMotifsSelector({
     setErrorNotice(null);
     setStatusNotice(null);
     try {
+      const apiMode = getStoredApiMode();
       const emoji = QUICK_EMOJIS[emojiIdx] ?? "⭐";
       const res = await fetch("/api/brand-motifs", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          [API_MODE_HEADER]: apiMode,
+        },
         body: JSON.stringify({
+          apiMode,
           input: trimmed,
           emoji,
           category: activeCategory === "all" ? "custom" : activeCategory,
